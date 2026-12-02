@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" fill="none">
+  <title>Wavly GitHub Banner</title>
+  <defs>
+    <linearGradient id="gh-bg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#09090D"/>
+      <stop offset="100%" stop-color="#050508"/>
+    </linearGradient>
+    <radialGradient id="gh-g1" cx="26%" cy="32%" r="52%">
+      <stop offset="0%" stop-color="#FA2D55" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FA2D55" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gh-g2" cx="78%" cy="74%" r="54%">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="gh-dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="1" fill="rgba(255,255,255,0.055)"/>
+    </pattern>
+    
+    <linearGradient id="gh-r2" x1="380.27" y1="305.54" x2="433.17" y2="238.84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0B0B6"/>
+      <stop offset="30%" stop-color="#D2D2D8"/>
+      <stop offset="68%" stop-color="#F2F2F5"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="gh-r3" x1="430.87" y1="290.59" x2="463.07" y2="254.94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A9AA2"/>
+      <stop offset="55%" stop-color="#BDBDC4"/>
+      <stop offset="100%" stop-color="#D4D4DA"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#gh-bg)"/>
+  <rect width="1280" height="640" fill="url(#gh-dots)"/>
+  <rect width="1280" height="640" fill="url(#gh-g1)"/>
+  <rect width="1280" height="640" fill="url(#gh-g2)"/>
+  
+  <g id="gh-mark">
+    <path d="M 421.67 280.24 L 452.15 241.14 L 474.57 268.74 L 438.92 305.54 Z" fill="url(#gh-r3)"/>
+    <path d="M 363.60 290.59 L 401.20 238.38 C 408.79 227.57 418.68 225.04 427.19 225.04 C 438.35 225.04 447.89 231.02 455.94 243.44 L 459.05 248.27 C 451.80 247.47 446.51 252.07 442.14 259.08 L 404.19 318.77 L 364.17 325.09 Z" fill="url(#gh-r2)"/>
+    <path d="M 290.92 260.69 A 26.57 26.57 0 1 1 335.88 233.32 L 386.25 309.68 C 391.54 316.81 397.98 318.77 404.19 317.27 C 398.67 326.24 389.70 335.79 378.43 339.81 C 372.68 341.54 366.24 341.77 359.92 340.62 C 348.65 338.43 339.22 332.22 331.86 321.64 Z" fill="#FFFFFF"/>
+    <path d="M 484.23 267.82 L 484.23 183.64 C 484.23 173.52 491.13 168.23 500.33 168.23 C 504.93 168.23 509.76 170.07 516.66 173.75 L 544.95 188.93 C 558.75 196.52 565.19 206.64 565.19 222.17 L 565.19 239.99 C 565.19 249.88 563.12 257.93 559.44 264.37 C 559.44 250.80 556.45 239.30 545.30 231.94 C 538.40 227.57 525.40 222.28 504.59 214.12 L 503.90 284.27 C 503.90 310.37 489.52 329.12 468.25 329.12 C 449.04 329.12 434.90 314.74 434.90 296.11 C 434.90 277.48 449.27 262.99 468.25 262.99 C 474.57 262.99 479.75 264.72 484.23 267.82 Z" fill="#FFFFFF"/>
+  </g>
+  <path d="M 607.05 215.50 L 626.60 215.50 L 643.28 274.72 L 661.79 215.50 L 680.77 215.50 L 699.17 274.72 L 716.30 215.50 L 735.62 215.50 L 709.17 303.82 L 689.39 303.82 L 671.22 245.97 L 652.36 303.82 L 632.81 303.82 Z M 770.12 232.63 C 790.59 232.63 807.04 248.73 807.04 269.20 L 807.04 303.82 L 789.21 303.82 L 789.21 297.03 C 783.92 302.55 776.79 305.54 768.51 305.54 C 748.50 305.54 733.32 289.67 733.32 269.09 C 733.32 248.50 748.50 232.63 770.12 232.63 Z M 770.12 249.88 C 759.31 249.88 751.26 258.16 751.26 269.09 C 751.26 280.01 759.31 288.52 770.12 288.52 C 781.05 288.52 789.21 280.01 789.21 269.09 C 789.21 258.16 781.05 249.88 770.12 249.88 Z M 809.22 234.70 L 829.00 234.70 L 846.48 279.55 L 864.19 234.70 L 883.74 234.70 L 856.26 303.82 L 836.82 303.82 Z M 892.60 209.29 L 911.00 209.29 L 911.00 303.82 L 892.60 303.82 Z M 919.62 234.70 L 939.40 234.70 L 956.65 278.17 L 973.90 234.70 L 993.57 234.70 L 960.10 315.89 C 954.81 328.08 946.53 332.68 933.42 332.68 C 929.05 332.68 924.91 331.99 921.69 330.61 L 924.45 314.97 C 927.21 315.78 930.20 316.12 933.19 316.12 C 938.94 316.12 942.85 313.36 945.84 306.46 L 947.45 302.55 Z" fill="#FFFFFF" fill-rule="evenodd"/>
+  <text x="640" y="410" text-anchor="middle" fill="#B4B4C2" font-family="Segoe UI, -apple-system, Inter, Arial, sans-serif" font-size="24" font-weight="500" letter-spacing="0.3">Aesthetic music streaming built for pure listening.</text>
+  <!-- Feature chips -->
+  <g transform="translate(316, 462)">
+    <rect x="0" y="0" width="196" height="42" rx="21" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.12)"/>
+    <text x="98" y="26" text-anchor="middle" fill="#F0F0F5" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="600">Fluid Liquid Glass UI</text>
+    <rect x="216" y="0" width="196" height="42" rx="21" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.12)"/>
+    <text x="314" y="26" text-anchor="middle" fill="#F0F0F5" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="600">Word-Synced Lyrics</text>
+    <rect x="432" y="0" width="216" height="42" rx="21" fill="rgba(250,45,85,0.14)" stroke="rgba(250,45,85,0.40)"/>
+    <text x="540" y="26" text-anchor="middle" fill="#FF85A1" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="600">Seamless Crossfade</text>
+  </g>
+</svg>

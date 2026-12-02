@@ -1,0 +1,126 @@
+import { ChevronLeft, ChevronRight, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
+import type { Track } from '@/data/music/types';
+import { useLocalLibrary } from '@/state/localLibrary';
+import { usePlayer } from '@/state/player';
+
+function PlaylistChoices({ track, onDone, onBack }: { track: Track; onDone: () => void; onBack: () => void }) {
+  const playlists = useLocalLibrary((s) => s.playlists);
+  const addTrack = useLocalLibrary((s) => s.addTrackToPlaylist);
+  const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
+
+  return (
+    <>
+      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+        Back
+      </MenuItem>
+      <MenuSeparator />
+      <MenuHeader>Add to Local Playlist</MenuHeader>
+      <MenuItem
+        icon={<Plus size={14} />}
+        onSelect={() => {
+          const name = window.prompt('New playlist name:', track.album?.name || 'My Wavly Mix');
+          if (name && name.trim()) {
+            createPlaylist(name.trim(), track);
+          }
+          onDone();
+        }}
+      >
+        New Playlist…
+      </MenuItem>
+      {playlists.length > 0 && <MenuSeparator />}
+      {playlists.map((pl) => (
+        <MenuItem
+          key={pl.id}
+          onSelect={() => {
+            addTrack(pl.id, track);
+            onDone();
+          }}
+        >
+          {pl.name}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
+function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void }) {
+  const [view, setView] = useState<'main' | 'playlists'>('main');
+  const liked = useLocalLibrary((s) => s.liked.some((t) => t.videoId === track.videoId));
+  const toggleLike = useLocalLibrary((s) => s.toggleLike);
+
+  if (view === 'playlists') {
+    return <PlaylistChoices track={track} onDone={onClose} onBack={() => setView('main')} />;
+  }
+  const { playNext, addToQueue } = usePlayer.getState();
+  return (
+    <>
+      <MenuItem icon={<ListStart size={15} />} onSelect={() => (onClose(), playNext([track]))}>
+        Play Next
+      </MenuItem>
+      <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
+        Add to Queue
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        icon={<Heart size={15} className={liked ? 'text-key' : undefined} fill={liked ? 'currentColor' : 'none'} />}
+        onSelect={() => {
+          toggleLike(track);
+          onClose();
+        }}
+      >
+        {liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
+      </MenuItem>
+      <MenuItem icon={<ListPlus size={15} />} trailing={<ChevronRight size={14} />} onSelect={() => setView('playlists')}>
+        Add to Playlist
+      </MenuItem>
+    </>
+  );
+}
+
+/**
+ * The ⋯ button at the end of a track row: Play Next, Add to Queue,
+ * Favorite, and Add to Local Playlist — all working with zero login/extension.
+ */
+export function TrackMenu({
+  track,
+  className,
+  placement,
+  onOpenChange,
+}: {
+  track: Track;
+  className?: string;
+  placement?: MenuPlacement;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+  useEffect(() => {
+    onOpenChange?.(anchor !== null);
+  }, [anchor, onOpenChange]);
+
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label={`More actions for ${track.title}`}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        onClick={(event) => {
+          event.stopPropagation();
+          const el = event.currentTarget;
+          setAnchor((open) => (open ? null : el));
+        }}
+      >
+        <MoreHorizontal size={18} />
+      </button>
+      {anchor && (
+        <Menu anchor={anchor} label={track.title} placement={placement} onClose={close}>
+          <TrackMenuItems track={track} onClose={close} />
+        </Menu>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <title>Wavly Open Graph Card</title>
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0B10"/>
+      <stop offset="55%" stop-color="#060609"/>
+      <stop offset="100%" stop-color="#0A0710"/>
+    </linearGradient>
+    <radialGradient id="og-glow1" cx="34%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#FA2D55" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#FA2D55" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FA2D55" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="og-glow2" cx="72%" cy="52%" r="50%">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#7C3AED" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="og-wave" x1="0" y1="315" x2="1200" y2="315" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FA2D55" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#FA2D55" stop-opacity="0.25"/>
+      <stop offset="70%" stop-color="#8B5CF6" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="og-border" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="50%" stop-color="#FA2D55" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.16"/>
+    </linearGradient>
+    
+    <linearGradient id="og-r2" x1="356.08" y1="319.47" x2="405.76" y2="256.83" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0B0B6"/>
+      <stop offset="30%" stop-color="#D2D2D8"/>
+      <stop offset="68%" stop-color="#F2F2F5"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="og-r3" x1="403.60" y1="305.43" x2="433.84" y2="271.95" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A9AA2"/>
+      <stop offset="55%" stop-color="#BDBDC4"/>
+      <stop offset="100%" stop-color="#D4D4DA"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#og-bg)"/>
+  <rect width="1200" height="630" fill="url(#og-glow1)"/>
+  <rect width="1200" height="630" fill="url(#og-glow2)"/>
+  <!-- Subtle kinetic acoustic wave lines -->
+  <path d="M 0 430 Q 150 375 300 420 T 600 410 T 900 430 T 1200 395" stroke="url(#og-wave)" stroke-width="1.5" fill="none"/>
+  <path d="M 0 455 Q 170 495 340 450 T 680 465 T 1020 442 T 1200 460" stroke="url(#og-wave)" stroke-width="1" opacity="0.65" fill="none"/>
+  <circle cx="600" cy="272" r="245" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
+  <circle cx="600" cy="272" r="355" stroke="rgba(255,255,255,0.025)" stroke-width="1"/>
+  <!-- Brand Lockup -->
+  
+  <g id="og-mark">
+    <path d="M 394.96 295.71 L 423.58 258.99 L 444.64 284.91 L 411.16 319.47 Z" fill="url(#og-r3)"/>
+    <path d="M 340.42 305.43 L 375.74 256.39 C 382.87 246.24 392.15 243.87 400.15 243.87 C 410.62 243.87 419.59 249.48 427.15 261.15 L 430.06 265.68 C 423.26 264.93 418.29 269.25 414.19 275.83 L 378.55 331.89 L 340.96 337.83 Z" fill="url(#og-r2)"/>
+    <path d="M 272.17 277.35 A 24.95 24.95 0 1 1 314.39 251.64 L 361.70 323.35 C 366.67 330.05 372.71 331.89 378.55 330.48 C 373.36 338.91 364.94 347.87 354.35 351.65 C 348.95 353.27 342.91 353.49 336.97 352.41 C 326.38 350.35 317.53 344.52 310.61 334.59 Z" fill="#FFFFFF"/>
+    <path d="M 453.71 284.04 L 453.71 204.99 C 453.71 195.48 460.19 190.51 468.83 190.51 C 473.15 190.51 477.69 192.24 484.17 195.70 L 510.74 209.95 C 523.70 217.08 529.75 226.59 529.75 241.17 L 529.75 257.91 C 529.75 267.19 527.80 274.75 524.35 280.80 C 524.35 268.06 521.54 257.26 511.06 250.35 C 504.58 246.24 492.38 241.27 472.83 233.61 L 472.18 299.49 C 472.18 324.00 458.68 341.61 438.70 341.61 C 420.67 341.61 407.38 328.11 407.38 310.61 C 407.38 293.11 420.88 279.51 438.70 279.51 C 444.64 279.51 449.50 281.13 453.71 284.04 Z" fill="#FFFFFF"/>
+  </g>
+  <path d="M 569.06 234.90 L 587.42 234.90 L 603.08 290.52 L 620.47 234.90 L 638.29 234.90 L 655.57 290.52 L 671.66 234.90 L 689.80 234.90 L 664.96 317.85 L 646.39 317.85 L 629.32 263.52 L 611.61 317.85 L 593.25 317.85 Z M 722.20 250.99 C 741.43 250.99 756.87 266.11 756.87 285.34 L 756.87 317.85 L 740.13 317.85 L 740.13 311.47 C 735.16 316.66 728.47 319.47 720.69 319.47 C 701.90 319.47 687.64 304.56 687.64 285.23 C 687.64 265.90 701.90 250.99 722.20 250.99 Z M 722.20 267.19 C 712.05 267.19 704.49 274.97 704.49 285.23 C 704.49 295.49 712.05 303.48 722.20 303.48 C 732.46 303.48 740.13 295.49 740.13 285.23 C 740.13 274.97 732.46 267.19 722.20 267.19 Z M 758.92 252.94 L 777.50 252.94 L 793.91 295.06 L 810.55 252.94 L 828.91 252.94 L 803.09 317.85 L 784.84 317.85 Z M 837.22 229.07 L 854.50 229.07 L 854.50 317.85 L 837.22 317.85 Z M 862.60 252.94 L 881.18 252.94 L 897.38 293.76 L 913.58 252.94 L 932.05 252.94 L 900.62 329.19 C 895.65 340.63 887.87 344.95 875.56 344.95 C 871.46 344.95 867.57 344.31 864.55 343.01 L 867.14 328.32 C 869.73 329.08 872.54 329.40 875.35 329.40 C 880.75 329.40 884.42 326.81 887.23 320.33 L 888.74 316.66 Z" fill="#FFFFFF" fill-rule="evenodd"/>
+  <!-- Tagline -->
+  <text x="600" y="422" text-anchor="middle" fill="#A8A8B6" font-family="Segoe UI, -apple-system, Inter, Arial, sans-serif" font-size="25" font-weight="500" letter-spacing="0.4">Music, effortlessly fluid.</text>
+  <!-- Glass status pill -->
+  <rect x="444" y="468" width="312" height="40" rx="20" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+  <circle cx="472" cy="488" r="5" fill="#FA2D55"/>
+  <text x="610" y="494" text-anchor="middle" fill="#E4E4EC" font-family="Segoe UI, -apple-system, Inter, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="1.8">WAVLY AUDIO EXPERIENCE</text>
+  <!-- Crisp frame accent -->
+  <rect x="20" y="20" width="1160" height="590" rx="24" stroke="url(#og-border)" stroke-width="1.5"/>
+</svg>

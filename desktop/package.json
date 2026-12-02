@@ -1,0 +1,58 @@
+{
+  "name": "wavly-desktop",
+  "productName": "Wavly",
+  "version": "1.0.0",
+  "description": "Wavly — Music, effortlessly fluid. Obsidian & Sonic Glass desktop music player for Windows.",
+  "author": "Wavly",
+  "license": "GPL-3.0",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "dev": "electron .",
+    "prepare:web": "pnpm --dir ../web --filter @wavly/app build",
+    "build:exe": "pnpm prepare:web && electron-builder --win nsis portable",
+    "build:portable": "pnpm prepare:web && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.wavly.music.desktop",
+    "productName": "Wavly",
+    "copyright": "Copyright © Wavly Contributors (GPLv3)",
+    "directories": {
+      "buildResources": "resources",
+      "output": "release"
+    },
+    "files": [
+      "main.mjs",
+      "proxy.mjs",
+      "preload.mjs",
+      "resources/icon.ico",
+      "resources/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/app/dist",
+        "to": "web-dist",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "icon": "resources/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "artifactName": "${productName}-${version}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Wavly"
+    }
+  }
+}

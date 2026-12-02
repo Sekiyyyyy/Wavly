@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <title>Wavly App Icon (Gradient)</title>
+  <defs><clipPath id="tile-clip-gradient"><rect width="512" height="512" rx="114"/></clipPath>
+    <linearGradient id="bg-grad" x1="36" y1="20" x2="480" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5478"/>
+      <stop offset="48%" stop-color="#FA2D55"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <radialGradient id="grad-sheen" cx="28%" cy="16%" r="60%">
+      <stop offset="0%" stop-color="#FF9EB5" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FF5478" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="grad-depth" cx="85%" cy="90%" r="55%">
+      <stop offset="0%" stop-color="#3B0764" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#6D28D9" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="mark-shadow-g" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#4A0428" flood-opacity="0.40"/>
+    </filter>
+    <linearGradient id="app-gradient-r2" x1="196.18" y1="320.17" x2="263.34" y2="235.49" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0B0B6"/>
+      <stop offset="30%" stop-color="#D2D2D8"/>
+      <stop offset="68%" stop-color="#F2F2F5"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="app-gradient-r3" x1="260.42" y1="301.19" x2="301.30" y2="255.93" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A9AA2"/>
+      <stop offset="55%" stop-color="#BDBDC4"/>
+      <stop offset="100%" stop-color="#D4D4DA"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tile-clip-gradient)">
+    <rect width="512" height="512" fill="url(#bg-grad)"/>
+    <rect width="512" height="512" fill="url(#grad-sheen)"/>
+    <rect width="512" height="512" fill="url(#grad-depth)"/>
+    <g filter="url(#mark-shadow-g)">
+  <g id="app-gradient-mark">
+    <path d="M 248.74 288.05 L 287.43 238.41 L 315.90 273.45 L 270.64 320.17 Z" fill="url(#app-gradient-r3)"/>
+    <path d="M 175.01 301.19 L 222.76 234.90 C 232.39 221.18 244.95 217.97 255.75 217.97 C 269.91 217.97 282.03 225.56 292.25 241.33 L 296.19 247.46 C 287.00 246.44 280.28 252.28 274.73 261.18 L 226.55 336.96 L 175.74 344.99 Z" fill="url(#app-gradient-r2)"/>
+    <path d="M 82.74 263.23 A 33.73 33.73 0 1 1 139.83 228.48 L 203.78 325.42 C 210.49 334.48 218.67 336.96 226.55 335.06 C 219.54 346.45 208.16 358.56 193.85 363.68 C 186.55 365.87 178.37 366.16 170.34 364.70 C 156.03 361.92 144.06 354.04 134.72 340.61 Z" fill="#FFFFFF"/>
+    <path d="M 328.17 272.28 L 328.17 165.41 C 328.17 152.56 336.93 145.84 348.61 145.84 C 354.45 145.84 360.58 148.18 369.34 152.85 L 405.26 172.12 C 422.78 181.76 430.95 194.61 430.95 214.32 L 430.95 236.95 C 430.95 249.50 428.32 259.72 423.65 267.90 C 423.65 250.67 419.86 236.07 405.69 226.73 C 396.93 221.18 380.44 214.46 354.01 204.10 L 353.13 293.16 C 353.13 326.30 334.88 350.10 307.87 350.10 C 283.49 350.10 265.53 331.85 265.53 308.19 C 265.53 284.54 283.78 266.15 307.87 266.15 C 315.90 266.15 322.47 268.34 328.17 272.28 Z" fill="#FFFFFF"/>
+  </g>
+    </g>
+    <rect x="1.5" y="1.5" width="509" height="509" rx="114" stroke="rgba(255,255,255,0.22)" stroke-width="3"/>
+  </g>
+</svg>

@@ -1,0 +1,44 @@
+/* ==========================================================================
+   Wavly Brand Design Tokens
+   Generated for Wavly Logo & Brand Kit
+   ========================================================================== */
+
+:root {
+  /* Core Neutrals */
+  --wavly-black: #000000;
+  --wavly-obsidian: #0A0A0E;
+  --wavly-surface-dark: #14141A;
+  --wavly-surface-elevated: #1E1E26;
+  --wavly-charcoal: #0E0E12;
+  --wavly-muted: #8E8E9E;
+  --wavly-silver: #D2D2D8;
+  --wavly-pearl: #F4F4F7;
+  --wavly-white: #FFFFFF;
+
+  /* Signature Sonic Accents */
+  --wavly-pulse-rose: #FA2D55;
+  --wavly-rose-bright: #FF4D7D;
+  --wavly-violet: #7C3AED;
+  --wavly-violet-bright: #8B5CF6;
+
+  /* Gradients */
+  --wavly-gradient-brand: linear-gradient(135deg, #FF4D7D 0%, #FA2D55 48%, #8B5CF6 100%);
+  --wavly-gradient-tile-dark: linear-gradient(180deg, #19191F 0%, #0B0B0E 48%, #040406 100%);
+  --wavly-gradient-tile-accent: linear-gradient(135deg, #FF5478 0%, #FA2D55 48%, #6D28D9 100%);
+
+  /* Liquid Glass Materials */
+  --wavly-glass-dark: rgba(24, 24, 30, 0.68);
+  --wavly-glass-light: rgba(245, 245, 248, 0.72);
+  --wavly-glass-border-dark: rgba(255, 255, 255, 0.14);
+  --wavly-glass-border-light: rgba(14, 14, 18, 0.10);
+  --wavly-glass-blur: saturate(200%) blur(20px);
+
+  /* Typography */
+  --wavly-font-display: "Plus Jakarta Sans", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --wavly-font-ui: "DM Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Logo Spacing & Radii */
+  --wavly-icon-radius: 22.37%; /* Apple squircle proportion */
+  --wavly-min-lockup-width: 96px;
+  --wavly-min-icon-width: 24px;
+}

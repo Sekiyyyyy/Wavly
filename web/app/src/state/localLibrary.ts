@@ -1,0 +1,157 @@
+import { create } from 'zustand';
+import type { Track } from '@/data/music/types';
+import { usePlayer } from '@/state/player';
+
+const STORAGE_KEY = 'wavly:local-library:v1';
+const MAX_HISTORY = 100;
+
+export interface LocalPlaylist {
+  id: string;
+  name: string;
+  tracks: Track[];
+  createdAt: number;
+}
+
+interface PersistedLibrary {
+  liked: Track[];
+  history: Track[];
+  playlists: LocalPlaylist[];
+}
+
+function loadPersisted(): PersistedLibrary {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { liked: [], history: [], playlists: [] };
+    const parsed = JSON.parse(raw) as Partial<PersistedLibrary>;
+    return {
+      liked: Array.isArray(parsed.liked) ? parsed.liked : [],
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+      playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+    };
+  } catch {
+    return { liked: [], history: [], playlists: [] };
+  }
+}
+
+function savePersisted(data: PersistedLibrary) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+interface LocalLibraryState extends PersistedLibrary {
+  isLiked: (videoId: string | null | undefined) => boolean;
+  toggleLike: (track: Track) => boolean;
+  recordPlay: (track: Track) => void;
+  createPlaylist: (name: string, initialTrack?: Track) => LocalPlaylist;
+  addTrackToPlaylist: (playlistId: string, track: Track) => void;
+  removeTrackFromPlaylist: (playlistId: string, videoId: string) => void;
+  deletePlaylist: (playlistId: string) => void;
+  clearHistory: () => void;
+  clearAll: () => void;
+}
+
+const initial = loadPersisted();
+
+export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
+  ...initial,
+
+  isLiked: (videoId) => !!videoId && get().liked.some((t) => t.videoId === videoId),
+
+  toggleLike: (track) => {
+    const exists = get().liked.some((t) => t.videoId === track.videoId);
+    const liked = exists ? get().liked.filter((t) => t.videoId !== track.videoId) : [track, ...get().liked];
+    set({ liked });
+    savePersisted({ liked, history: get().history, playlists: get().playlists });
+    return !exists;
+  },
+
+  recordPlay: (track) => {
+    if (!track.videoId || !track.title) return;
+    const history = [track, ...get().history.filter((t) => t.videoId !== track.videoId)].slice(0, MAX_HISTORY);
+    set({ history });
+    savePersisted({ liked: get().liked, history, playlists: get().playlists });
+  },
+
+  createPlaylist: (rawName, initialTrack) => {
+    const name = rawName.trim() || 'Untitled Playlist';
+    const playlist: LocalPlaylist = {
+      id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      tracks: initialTrack ? [initialTrack] : [],
+      createdAt: Date.now(),
+    };
+    const playlists = [playlist, ...get().playlists];
+    set({ playlists });
+    savePersisted({ liked: get().liked, history: get().history, playlists });
+    return playlist;
+  },
+
+  addTrackToPlaylist: (playlistId, track) => {
+    const playlists = get().playlists.map((pl) => {
+      if (pl.id !== playlistId) return pl;
+      if (pl.tracks.some((t) => t.videoId === track.videoId)) return pl;
+      return { ...pl, tracks: [...pl.tracks, track] };
+    });
+    set({ playlists });
+    savePersisted({ liked: get().liked, history: get().history, playlists });
+  },
+
+  removeTrackFromPlaylist: (playlistId, videoId) => {
+    const playlists = get().playlists.map((pl) =>
+      pl.id === playlistId ? { ...pl, tracks: pl.tracks.filter((t) => t.videoId !== videoId) } : pl,
+    );
+    set({ playlists });
+    savePersisted({ liked: get().liked, history: get().history, playlists });
+  },
+
+  deletePlaylist: (playlistId) => {
+    const playlists = get().playlists.filter((pl) => pl.id !== playlistId);
+    set({ playlists });
+    savePersisted({ liked: get().liked, history: get().history, playlists });
+  },
+
+  clearHistory: () => {
+    set({ history: [] });
+    savePersisted({ liked: get().liked, history: [], playlists: get().playlists });
+  },
+
+  clearAll: () => {
+    set({ liked: [], history: [], playlists: [] });
+    savePersisted({ liked: [], history: [], playlists: [] });
+  },
+}));
+
+/**
+ * Records every played song into Wavly's local Recently Played history.
+ * Called once from AppShell.
+ */
+export function startLocalHistoryTracking(): () => void {
+  let lastRecordedId: string | null = null;
+  return usePlayer.subscribe((state) => {
+    const np = state.nowPlaying;
+    if (!np?.videoId || !np.title) return;
+    if (state.status !== 'playing') return;
+    if (np.videoId === lastRecordedId) return;
+    lastRecordedId = np.videoId;
+
+    const queueTrack = state.queue[state.index]?.track;
+    const track: Track =
+      queueTrack && queueTrack.videoId === np.videoId
+        ? queueTrack
+        : {
+            videoId: np.videoId,
+            title: np.title,
+            artists: np.artist ? [{ name: np.artist, id: null }] : [],
+            album: null,
+            durationSec: np.durationSec || null,
+            explicit: false,
+            thumbnail: np.artworkUrl,
+            index: null,
+            plays: null,
+          };
+    useLocalLibrary.getState().recordPlay(track);
+  });
+}

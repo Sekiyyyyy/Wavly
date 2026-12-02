@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+  <path android:pathData="M 500.13 559.99 L 558.07 485.65 L 600.71 538.13 L 532.93 608.10 Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:startX="517.6" android:startY="579.7" android:endX="578.8" android:endY="511.9" android:type="linear">
+        <item android:color="#FF9A9AA2" android:offset="0.0"/>
+        <item android:color="#FFD4D4DA" android:offset="1.0"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+  <path android:pathData="M 389.71 579.67 L 461.21 480.41 C 475.64 459.85 494.44 455.04 510.62 455.04 C 531.83 455.04 549.98 466.41 565.29 490.03 L 571.19 499.21 C 557.41 497.68 547.36 506.42 539.05 519.76 L 466.89 633.24 L 390.81 645.27 Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:startX="421.4" android:startY="608.1" android:endX="522.0" android:endY="481.3" android:type="linear">
+        <item android:color="#FFB0B0B6" android:offset="0.0"/>
+        <item android:color="#FFD8D8DF" android:offset="0.38"/>
+        <item android:color="#FFFFFFFF" android:offset="1.0"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+  <path android:fillColor="#FFFFFFFF" android:pathData="M 251.53 522.82 A 50.51 50.51 0 1 1 337.02 470.79 L 432.79 615.97 C 442.84 629.52 455.09 633.24 466.89 630.40 C 456.40 647.45 439.34 665.60 417.92 673.25 C 406.99 676.53 394.74 676.97 382.72 674.78 C 361.29 670.63 343.36 658.82 329.37 638.71 Z"/>
+  <path android:fillColor="#FFFFFFFF" android:pathData="M 619.07 536.38 L 619.07 376.33 C 619.07 357.09 632.19 347.03 649.68 347.03 C 658.43 347.03 667.61 350.53 680.73 357.53 L 734.52 386.39 C 760.76 400.82 773.00 420.06 773.00 449.58 L 773.00 483.47 C 773.00 502.27 769.06 517.58 762.07 529.82 C 762.07 504.02 756.38 482.15 735.17 468.16 C 722.06 459.85 697.35 449.79 657.77 434.27 L 656.46 567.65 C 656.46 617.28 629.13 652.92 588.68 652.92 C 552.17 652.92 525.27 625.59 525.27 590.17 C 525.27 554.75 552.60 527.20 588.68 527.20 C 600.71 527.20 610.55 530.48 619.07 536.38 Z"/>
+</vector>

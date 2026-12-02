@@ -1,0 +1,276 @@
+/*
+ * Wavly Obsidian & Sonic Glass Design Tokens
+ *
+ * Signature visual identity for Wavly Web:
+ * - Deep Obsidian dark surfaces (#09090D) with frosted sonic glass chrome
+ * - Pulse Rose (#FA2D55) -> Electric Violet (#7C3AED) signature sonic accents
+ * - Plus Jakarta Sans display titles paired with DM Sans UI typography
+ */
+
+:root {
+  /* ---- Type ------------------------------------------------------------ */
+  --font-display: 'Plus Jakarta Sans', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --header-emphasized: 800 34px / 40px var(--font-display);
+  --large-title: 500 26px / 32px var(--font-display);
+  --large-title-emphasized: 700 26px / 32px var(--font-display);
+  --title-1-emphasized: 700 22px / 26px var(--font-display);
+  --title-2: 400 17px / 22px var(--font-display);
+  --title-2-emphasized: 700 17px / 22px var(--font-display);
+  --title-3: 400 15px / 20px var(--font-family);
+  --title-3-emphasized: 600 15px / 20px var(--font-family);
+  --body: 400 13px / 16px var(--font-family);
+  --body-emphasized: 600 13px / 16px var(--font-family);
+  --body-tall: 400 13px / 18px var(--font-family);
+  --headline: 700 13px / 16px var(--font-family);
+  --body-reduced: 400 14px / 20px var(--font-family);
+  --callout: 400 12px / 15px var(--font-family);
+  --callout-medium: 500 12px / 15px var(--font-family);
+  --callout-emphasized: 600 12px / 15px var(--font-family);
+  --subhead-emphasized: 600 11px / 14px var(--font-family);
+  --caption-2: 500 10px / 13px var(--font-family);
+  --footnote: 400 11px / 14px var(--font-family);
+
+  /* ---- Layout ------------------------------------------------------------ */
+  --web-navigation-width: 264px;
+  --body-gutter: 25px;
+  --player-pill-height: 62px;
+  --player-bottom-offset: 20px;
+  --side-panel-width: 312px;
+  --mobile-top-bar-height: 54px;
+  --mini-player-height: 54px;
+
+  /* ---- Radii ------------------------------------------------------------- */
+  --radius-artwork-small: 7px;
+  --radius-artwork-medium: 10px;
+  --radius-artwork-large: 14px;
+  --radius-nav-item: 10px;
+  --radius-track-row: 9px;
+  --radius-pill: 1000px;
+
+  /* ---- Motion ------------------------------------------------------------ */
+  --ease-out-panel: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --duration-panel: 0.3s;
+  --global-transition: opacity 0.14s ease-out;
+  --duration-arrow: 0.25s;
+
+  /* ---- z-index ----------------------------------------------------------- */
+  --z-default: 1;
+  --z-bubbles: 50;
+  --z-gpu: 1001;
+  --z-web-chrome: 9901;
+  --z-contextual-menus: 9951;
+  --z-modal: 10001;
+
+  /* ---- Wavly Brand Accents ----------------------------------------------- */
+  --wavly-rose: #fa2d55;
+  --wavly-rose-bright: #ff4d7d;
+  --wavly-violet: #7c3aed;
+  --wavly-violet-bright: #8b5cf6;
+  --wavly-gradient: linear-gradient(135deg, #ff4d7d 0%, #fa2d55 48%, #8b5cf6 100%);
+  --wavly-gradient-soft: linear-gradient(135deg, rgba(250, 45, 85, 0.16) 0%, rgba(124, 58, 237, 0.16) 100%);
+  --wavly-glow-shadow: 0 8px 28px rgba(250, 45, 85, 0.28);
+
+  /* ---- Colour: light (Frosted Pearl) ------------------------------------- */
+  color-scheme: light;
+
+  --pageBG: #f8f8fc;
+  --pageBG-rgb: 248, 248, 252;
+
+  --systemPrimary: #0e0e14eb;
+  --systemSecondary: #0e0e148f;
+  --systemTertiary: #0e0e1466;
+  --systemQuaternary: #0e0e141a;
+  --systemQuinary: #0e0e140c;
+
+  --systemPrimary-onDark: #f7f7fcf0;
+  --systemSecondary-onDark: #d6d6e6a6;
+  --systemTertiary-onDark: #b4b4c870;
+
+  --keyColor: #e11d48;
+  --keyColor-rgb: 225, 29, 72;
+  --keyColor-rollover: #be123c;
+  --keyColor-pressed: #9f1239;
+  --keyColorBG: #fa2d55;
+  --selectionColor: #fa2d55;
+  --keyColor-focus-color: rgba(var(--keyColor-rgb), 0.55);
+
+  --systemRed: #ff3b30;
+  --systemGreen: #22c55e;
+  --systemBlue: #3b82f6;
+  --systemGray: #8e8e9e;
+  --systemGray2: #a8a8b8;
+  --systemGray3: #c7c7d4;
+  --systemGray4: #d8d8e4;
+  --systemGray5: #e8e8f0;
+  --systemGray6: #f2f2f8;
+
+  --labelDivider: #0e0e141c;
+  --vibrantDivider: #3c3c5433;
+
+  --glassMaterialBackground: rgba(255, 255, 255, 0.78);
+  --glassMaterialShadowColor: rgba(14, 14, 24, 0.12);
+  --glassMaterialInnerStroke: #0e0e14;
+  --glassMaterialInnerStrokeAlpha: 0.08;
+  --glassMaterialBackdropFilter: saturate(200%) blur(22px);
+
+  --systemStandardThinMaterialSover: rgba(255, 255, 255, 0.66);
+  --systemStandardThickMaterialSover: rgba(255, 255, 255, 0.84);
+  --systemHeaderMaterialSover: rgba(248, 248, 252, 0.86);
+
+  --navSidebarSelectedState: rgba(250, 45, 85, 0.10);
+  --tracklistHoverColor: rgba(14, 14, 24, 0.05);
+  --shelfBG: rgba(14, 14, 24, 0.04);
+  --opaqueShelfBG: #efeff6;
+  --footerBg: #f1f1f7;
+  --lockupHoverBGColor: rgba(14, 14, 24, 0.30);
+  --genericJoeColor: #e6e6ef;
+  --modalScrimColor: rgba(8, 8, 14, 0.48);
+  --searchBarBorderColor: rgba(14, 14, 24, 0.14);
+  --segmentedControlBG: rgba(118, 118, 140, 0.14);
+  --segmentedControlSelectedBG: #ffffff;
+  --button-pill-color: #ffffff;
+  --button-pill-background-color: #0e0e14;
+  --radiosityShadowColor: rgba(14, 14, 24, 0.12);
+  --dialogShadowColor: rgba(14, 14, 24, 0.25);
+  --contextMenuOverrideTextColor: #ef4444;
+  --nowPlayingBackdropBG: #181424;
+
+  --containerInnerStroke: #0e0e14;
+  --containerInnerStrokeAlpha: 0.09;
+
+  --skeleton-fill: rgba(14, 14, 24, 0.06);
+  --skeleton-shimmer: rgba(255, 255, 255, 0.72);
+}
+
+@media (min-width: 1000px) {
+  :root {
+    --body-gutter: 40px;
+  }
+}
+
+@media (min-width: 484px) and (max-width: 767.31px) {
+  :root {
+    --web-navigation-width: 33.8842975207vw;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    /* Signature Wavly Obsidian Surfaces */
+    --pageBG: #09090d;
+    --pageBG-rgb: 9, 9, 13;
+
+    --systemPrimary: #f6f6fbf2;
+    --systemSecondary: #c8c8dca6;
+    --systemTertiary: #9898b275;
+    --systemQuaternary: rgba(255, 255, 255, 0.11);
+    --systemQuinary: rgba(255, 255, 255, 0.055);
+
+    --keyColor: #fa2d55;
+    --keyColor-rgb: 250, 45, 85;
+    --keyColor-rollover: #ff4d7d;
+    --keyColor-pressed: #e11d48;
+    --keyColorBG: #fa2d55;
+    --selectionColor: #fa2d55;
+
+    --systemRed: #ff453a;
+    --systemGreen: #32d74b;
+    --systemBlue: #3b82f6;
+    --systemGray: #9898a8;
+    --systemGray2: #666678;
+    --systemGray3: #484858;
+    --systemGray4: #343442;
+    --systemGray5: #242430;
+    --systemGray6: #161620;
+
+    --labelDivider: rgba(255, 255, 255, 0.09);
+    --vibrantDivider: rgba(220, 220, 245, 0.16);
+
+    /* Sonic Glass Materials */
+    --glassMaterialBackground: rgba(14, 14, 21, 0.76);
+    --glassMaterialShadowColor: rgba(0, 0, 0, 0.52);
+    --glassMaterialInnerStroke: #ffffff;
+    --glassMaterialInnerStrokeAlpha: 0.16;
+
+    --systemStandardThinMaterialSover: rgba(20, 20, 30, 0.65);
+    --systemStandardThickMaterialSover: rgba(20, 20, 30, 0.84);
+    --systemHeaderMaterialSover: rgba(12, 12, 18, 0.84);
+
+    --navSidebarSelectedState: rgba(250, 45, 85, 0.14);
+    --tracklistHoverColor: rgba(255, 255, 255, 0.06);
+    --shelfBG: rgba(255, 255, 255, 0.045);
+    --opaqueShelfBG: #15151e;
+    --footerBg: #0e0e14;
+    --genericJoeColor: #191924;
+    --searchBarBorderColor: rgba(255, 255, 255, 0.15);
+    --segmentedControlBG: rgba(118, 118, 148, 0.22);
+    --segmentedControlSelectedBG: rgba(250, 45, 85, 0.28);
+    --button-pill-color: #09090d;
+    --button-pill-background-color: #ffffff;
+    --radiosityShadowColor: rgba(0, 0, 0, 0.45);
+    --dialogShadowColor: rgba(0, 0, 0, 0.70);
+
+    --containerInnerStroke: #ffffff;
+    --containerInnerStrokeAlpha: 0.16;
+
+    --skeleton-fill: rgba(255, 255, 255, 0.065);
+    --skeleton-shimmer: rgba(250, 45, 85, 0.09);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --glassMaterialBackground: #f2f2f6;
+    --glassMaterialBackdropFilter: none;
+    --systemSecondary: #000000c2;
+    --labelDivider: #0000004d;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --glassMaterialBackground: #0c0c10;
+    --systemSecondary: #ffffffc0;
+    --labelDivider: #ffffff4d;
+  }
+}
+
+[data-tint='dark'] {
+  --systemPrimary: #ffffffeb;
+  --systemSecondary: color-mix(in srgb, #ffffff 64%, var(--page-tint));
+  --systemTertiary: color-mix(in srgb, #ffffff 40%, var(--page-tint));
+  --labelDivider: #ffffff1f;
+  --tracklistHoverColor: #ffffff14;
+  --systemQuinary: #ffffff12;
+  --systemQuaternary: #ffffff24;
+  --button-pill-color: #09090d;
+  --button-pill-background-color: #ffffff;
+  --genericJoeColor: color-mix(in srgb, #ffffff 10%, var(--page-tint));
+}
+
+[data-tint='light'] {
+  --systemPrimary: #0e0e14e0;
+  --systemSecondary: color-mix(in srgb, #0e0e14 60%, var(--page-tint));
+  --systemTertiary: color-mix(in srgb, #0e0e14 40%, var(--page-tint));
+  --labelDivider: #0e0e141f;
+  --tracklistHoverColor: #0e0e1412;
+  --systemQuinary: #0e0e140f;
+  --systemQuaternary: #0e0e1424;
+  --button-pill-color: #ffffff;
+  --button-pill-background-color: #0e0e14;
+  --genericJoeColor: color-mix(in srgb, #0e0e14 8%, var(--page-tint));
+  color: var(--systemPrimary);
+}
+
+[data-full-screen] {
+  color-scheme: dark;
+  --systemPrimary: var(--systemPrimary-onDark);
+  --systemSecondary: var(--systemSecondary-onDark);
+  --systemTertiary: var(--systemTertiary-onDark);
+  --systemQuaternary: rgba(255, 255, 255, 0.18);
+  --systemQuinary: rgba(255, 255, 255, 0.10);
+}

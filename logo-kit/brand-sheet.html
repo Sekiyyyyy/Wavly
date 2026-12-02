@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wavly — Official Logo &amp; Brand Kit</title>
+  <link rel="icon" href="favicons/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: #060609;
+      color: #F4F4F8;
+      font-family: var(--wavly-font-ui);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    /* Ambient Hero Backdrop */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 60% 45% at 22% 8%, rgba(250, 45, 85, 0.14), transparent 70%),
+        radial-gradient(ellipse 55% 45% at 82% 14%, rgba(124, 58, 237, 0.14), transparent 70%),
+        #060609;
+    }
+
+    /* Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: saturate(180%) blur(20px);
+      background: rgba(10, 10, 14, 0.72);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #fff;
+    }
+    .topbar-brand img { height: 26px; width: auto; display: block; }
+    .topbar-badge {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #FF85A1;
+      background: rgba(250, 45, 85, 0.14);
+      border: 1px solid rgba(250, 45, 85, 0.32);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .nav-links {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      color: #A0A0B0;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: color 0.18s ease;
+    }
+    .nav-links a:hover { color: #FFFFFF; }
+
+    /* Layout Container */
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 28px 96px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 48px;
+      text-align: center;
+    }
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: 28px;
+      padding: 72px 32px 64px;
+      background:
+        radial-gradient(circle at 32% 45%, rgba(250, 45, 85, 0.18), transparent 55%),
+        radial-gradient(circle at 70% 55%, rgba(124, 58, 237, 0.18), transparent 55%),
+        linear-gradient(180deg, #111116 0%, #09090D 100%);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+    }
+    .hero-logo {
+      width: min(440px, 82%);
+      height: auto;
+      display: block;
+      margin: 0 auto 28px;
+    }
+    .hero-sub {
+      color: #A8A8B8;
+      font-size: 17px;
+      max-width: 580px;
+      margin: 0 auto 28px;
+    }
+    .hero-meta {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    .pill {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #E2E2EC;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+
+    /* Sections */
+    section {
+      margin-top: 64px;
+      scroll-margin-top: 76px;
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+    }
+    .section-eyebrow {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #FA2D55;
+      margin-bottom: 4px;
+    }
+    .section-title {
+      font-family: var(--wavly-font-display);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .section-desc {
+      color: #9A9AAA;
+      font-size: 14px;
+      margin: 4px 0 0;
+    }
+
+    /* Grid & Cards */
+    .grid {
+      display: grid;
+      gap: 18px;
+    }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+    .grid-4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .grid-5 { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+
+    .card {
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: #101016;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 28px;
+      min-height: 168px;
+      position: relative;
+    }
+    .stage.tall { min-height: 220px; }
+    .stage.dark { background: #07070A; }
+    .stage.obsidian { background: linear-gradient(180deg, #15151C 0%, #09090D 100%); }
+    .stage.light { background: #F5F5F8; }
+    .stage.white { background: #FFFFFF; }
+    .stage.checker {
+      background-color: #16161C;
+      background-image:
+        linear-gradient(45deg, #21212A 25%, transparent 25%),
+        linear-gradient(-45deg, #21212A 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #21212A 75%),
+        linear-gradient(-45deg, transparent 75%, #21212A 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    .stage img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+    .stage.lockup-h img { max-height: 68px; }
+    .stage.lockup-s img { max-height: 148px; }
+    .stage.mark img { max-height: 76px; }
+    .stage.wm img { max-height: 48px; }
+    .stage.appicon img { width: 136px; height: 136px; border-radius: 30px; }
+    .stage.appicon.fullbleed img { border-radius: 16px; }
+
+    .card-foot {
+      padding: 13px 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #101016;
+    }
+    .card-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #F2F2F7;
+    }
+    .card-file {
+      font-size: 11.5px;
+      color: #8A8A9C;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      margin-top: 2px;
+    }
+    .dl-links {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .dl-btn {
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+      color: #E2E2EE;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      padding: 4px 9px;
+      border-radius: 7px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .dl-btn:hover {
+      background: rgba(250, 45, 85, 0.22);
+      border-color: rgba(250, 45, 85, 0.5);
+      color: #fff;
+    }
+
+    /* Clear Space Blueprint */
+    .blueprint {
+      border-radius: 22px;
+      background: #0B0B10;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 44px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+    .clearspace-box {
+      position: relative;
+      padding: 36px 42px;
+      border: 1.5px dashed rgba(250, 45, 85, 0.65);
+      background: rgba(250, 45, 85, 0.05);
+      border-radius: 8px;
+    }
+    .clearspace-inner {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 10px;
+      background: #0B0B10;
+    }
+    .clearspace-inner img { height: 78px; display: block; }
+    .cs-tag {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 700;
+      color: #FF6B8A;
+      font-family: ui-monospace, monospace;
+    }
+    .cs-top { top: 9px; left: 50%; transform: translateX(-50%); }
+    .cs-bot { bottom: 9px; left: 50%; transform: translateX(-50%); }
+    .cs-left { left: 12px; top: 50%; transform: translateY(-50%); }
+    .cs-right { right: 12px; top: 50%; transform: translateY(-50%); }
+
+    .minsize-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 36px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      width: 100%;
+    }
+    .minsize-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .minsize-label {
+      font-size: 12px;
+      color: #9A9AAA;
+      font-family: ui-monospace, monospace;
+    }
+
+    /* Color Swatches */
+    .swatch {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: #101016;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .swatch:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.24); }
+    .swatch-color { height: 92px; }
+    .swatch-info { padding: 12px 14px; }
+    .swatch-name { font-size: 13.5px; font-weight: 600; }
+    .swatch-hex {
+      font-size: 12px;
+      color: #9090A2;
+      font-family: ui-monospace, monospace;
+      margin-top: 2px;
+    }
+
+    /* Browser Tab & Favicon Preview */
+    .favicon-bar {
+      border-radius: 18px;
+      background: #121218;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .browser-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: #1E1E26;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px 12px 0 0;
+      padding: 9px 18px 9px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #ECECF2;
+    }
+    .favicon-sizes {
+      display: flex;
+      align-items: flex-end;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+    .fav-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #8E8EA0;
+      font-family: ui-monospace, monospace;
+    }
+
+    /* Social Preview Grid */
+    .social-card .stage {
+      padding: 18px;
+      min-height: auto;
+      background: #0B0B10;
+    }
+    .social-card .stage img {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #FA2D55;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(250, 45, 85, 0.35);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="topbar-brand" href="#top">
+        <img src="svg/horizontal/wavly-horizontal-dark.svg" alt="Wavly" />
+        <span class="topbar-badge">Logo Kit v1.0</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#horizontal">Horizontal</a>
+        <a href="#stacked">Stacked</a>
+        <a href="#marks">Icon &amp; Wordmark</a>
+        <a href="#app-icons">App Icons</a>
+        <a href="#favicons">Favicons</a>
+        <a href="#colors">Colors</a>
+        <a href="#clearspace">Guidelines</a>
+        <a href="#social">Social</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <div class="hero">
+      <div class="hero-card">
+        <img class="hero-logo" src="svg/horizontal/wavly-horizontal-dark.svg" alt="Wavly Primary Logo" />
+        <p class="hero-sub">
+          Identitas visual lengkap untuk <strong>Wavly</strong> — master vektor SVG presisi, ekspor PNG transparan resolusi tinggi, ikon iOS/Android/PWA, favicon, design tokens, dan aset media sosial.
+        </p>
+        <div class="hero-meta">
+          <span class="pill">27 Master SVG</span>
+          <span class="pill">49 High-Res PNG</span>
+          <span class="pill">Multi-Size .ICO &amp; PWA</span>
+          <span class="pill">iOS + Android Adaptive</span>
+          <span class="pill">CSS &amp; JSON Tokens</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. HORIZONTAL LOCKUPS -->
+    <section id="horizontal">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">01 · Primary Lockups</div>
+          <h2 class="section-title">Horizontal Lockups</h2>
+          <p class="section-desc">Lockup utama untuk navbar, header website, presentasi, dan dokumentasi.</p>
+        </div>
+      </div>
+      <div class="grid grid-3">
+        <div class="card">
+          <div class="stage dark lockup-h"><img src="svg/horizontal/wavly-horizontal-dark.svg" alt="Horizontal Dark" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Primary Dark (Original)</div><div class="card-file">wavly-horizontal-dark</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/horizontal/wavly-horizontal-dark.svg" download>SVG</a><a class="dl-btn" href="png/horizontal/wavly-horizontal-dark-2048w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage light lockup-h"><img src="svg/horizontal/wavly-horizontal-light.svg" alt="Horizontal Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Primary Light</div><div class="card-file">wavly-horizontal-light</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/horizontal/wavly-horizontal-light.svg" download>SVG</a><a class="dl-btn" href="png/horizontal/wavly-horizontal-light-2048w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage obsidian lockup-h"><img src="svg/horizontal/wavly-horizontal-accent.svg" alt="Horizontal Accent Dark" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Sonic Accent (Dark UI)</div><div class="card-file">wavly-horizontal-accent</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/horizontal/wavly-horizontal-accent.svg" download>SVG</a><a class="dl-btn" href="png/horizontal/wavly-horizontal-accent-2048w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage white lockup-h"><img src="svg/horizontal/wavly-horizontal-accent-light.svg" alt="Horizontal Accent Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Sonic Accent (Light UI)</div><div class="card-file">wavly-horizontal-accent-light</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/horizontal/wavly-horizontal-accent-light.svg" download>SVG</a><a class="dl-btn" href="png/horizontal/wavly-horizontal-accent-light-2048w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage dark lockup-h"><img src="svg/horizontal/wavly-horizontal-mono-white.svg" alt="Mono White" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">1-Color Mono White</div><div class="card-file">wavly-horizontal-mono-white</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/horizontal/wavly-horizontal-mono-white.svg" download>SVG</a><a class="dl-btn" href="png/horizontal/wavly-horizontal-mono-white-2048w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage white lockup-h"><img src="svg/horizontal/wavly-horizontal-mono-black.svg" alt="Mono Black" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">1-Color Mono Black</div><div class="card-file">wavly-horizontal-mono-black</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/horizontal/wavly-horizontal-mono-black.svg" download>SVG</a><a class="dl-btn" href="png/horizontal/wavly-horizontal-mono-black-2048w.png" download>PNG</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. STACKED LOCKUPS -->
+    <section id="stacked">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">02 · Vertical Lockups</div>
+          <h2 class="section-title">Stacked Lockups</h2>
+          <p class="section-desc">Ideal untuk splash screen, halaman autentikasi, poster, dan tata letak simetris.</p>
+        </div>
+      </div>
+      <div class="grid grid-4">
+        <div class="card">
+          <div class="stage dark tall lockup-s"><img src="svg/stacked/wavly-stacked-dark.svg" alt="Stacked Dark" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Stacked Dark</div><div class="card-file">wavly-stacked-dark</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/stacked/wavly-stacked-dark.svg" download>SVG</a><a class="dl-btn" href="png/stacked/wavly-stacked-dark-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage light tall lockup-s"><img src="svg/stacked/wavly-stacked-light.svg" alt="Stacked Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Stacked Light</div><div class="card-file">wavly-stacked-light</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/stacked/wavly-stacked-light.svg" download>SVG</a><a class="dl-btn" href="png/stacked/wavly-stacked-light-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage obsidian tall lockup-s"><img src="svg/stacked/wavly-stacked-accent.svg" alt="Stacked Accent" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Stacked Accent</div><div class="card-file">wavly-stacked-accent</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/stacked/wavly-stacked-accent.svg" download>SVG</a><a class="dl-btn" href="png/stacked/wavly-stacked-accent-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage white tall lockup-s"><img src="svg/stacked/wavly-stacked-accent-light.svg" alt="Stacked Accent Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Stacked Accent Light</div><div class="card-file">wavly-stacked-accent-light</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/stacked/wavly-stacked-accent-light.svg" download>SVG</a><a class="dl-btn" href="png/stacked/wavly-stacked-accent-light-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. ICON MARKS & WORDMARKS -->
+    <section id="marks">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">03 · Standalone Elements</div>
+          <h2 class="section-title">Logomark &amp; Wordmark</h2>
+          <p class="section-desc">Simbol gelombang-not dan teks vektor independen untuk ruang ringkas atau komponen UI.</p>
+        </div>
+      </div>
+      <div class="grid grid-5" style="margin-bottom:18px;">
+        <div class="card">
+          <div class="stage dark mark"><img src="svg/icon/wavly-icon-dark.svg" alt="Icon Dark" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Icon Dark</div><div class="card-file">wavly-icon-dark</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/icon/wavly-icon-dark.svg" download>SVG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage light mark"><img src="svg/icon/wavly-icon-light.svg" alt="Icon Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Icon Light</div><div class="card-file">wavly-icon-light</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/icon/wavly-icon-light.svg" download>SVG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage obsidian mark"><img src="svg/icon/wavly-icon-accent.svg" alt="Icon Accent" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Icon Accent</div><div class="card-file">wavly-icon-accent</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/icon/wavly-icon-accent.svg" download>SVG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage dark mark"><img src="svg/icon/wavly-icon-mono-white.svg" alt="Icon Mono White" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Mono White</div><div class="card-file">wavly-icon-mono-white</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/icon/wavly-icon-mono-white.svg" download>SVG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage white mark"><img src="svg/icon/wavly-icon-mono-black.svg" alt="Icon Mono Black" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Mono Black</div><div class="card-file">wavly-icon-mono-black</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/icon/wavly-icon-mono-black.svg" download>SVG</a></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="card">
+          <div class="stage dark wm"><img src="svg/wordmark/wavly-wordmark-dark.svg" alt="Wordmark Dark" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Wordmark Dark</div><div class="card-file">wavly-wordmark-dark</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/wordmark/wavly-wordmark-dark.svg" download>SVG</a><a class="dl-btn" href="png/wordmark/wavly-wordmark-dark-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage light wm"><img src="svg/wordmark/wavly-wordmark-light.svg" alt="Wordmark Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Wordmark Light</div><div class="card-file">wavly-wordmark-light</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/wordmark/wavly-wordmark-light.svg" download>SVG</a><a class="dl-btn" href="png/wordmark/wavly-wordmark-light-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage obsidian wm"><img src="svg/wordmark/wavly-wordmark-accent.svg" alt="Wordmark Accent" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Wordmark Accent</div><div class="card-file">wavly-wordmark-accent</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/wordmark/wavly-wordmark-accent.svg" download>SVG</a><a class="dl-btn" href="png/wordmark/wavly-wordmark-accent-1024w.png" download>PNG</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. APP ICONS -->
+    <section id="app-icons">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">04 · Mobile &amp; Desktop Icons</div>
+          <h2 class="section-title">App Icon Tiles</h2>
+          <p class="section-desc">Siap untuk iOS App Store (1024px full-bleed), Android Adaptive Icon (foreground + background), macOS, dan PWA.</p>
+        </div>
+      </div>
+      <div class="grid grid-4">
+        <div class="card">
+          <div class="stage checker appicon"><img src="svg/app-icon/wavly-app-icon-obsidian.svg" alt="App Icon Obsidian" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Obsidian Glass (Primary)</div><div class="card-file">icon-obsidian-1024.png</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/app-icon/wavly-app-icon-obsidian.svg" download>SVG</a><a class="dl-btn" href="app-icons/icon-obsidian-1024.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage checker appicon"><img src="svg/app-icon/wavly-app-icon-gradient.svg" alt="App Icon Gradient" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Sonic Gradient (Alt)</div><div class="card-file">icon-gradient-1024.png</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/app-icon/wavly-app-icon-gradient.svg" download>SVG</a><a class="dl-btn" href="app-icons/icon-gradient-1024.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage checker appicon"><img src="svg/app-icon/wavly-app-icon-light.svg" alt="App Icon Light" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Frosted Pearl (Light)</div><div class="card-file">icon-light-512.png</div></div>
+            <div class="dl-links"><a class="dl-btn" href="svg/app-icon/wavly-app-icon-light.svg" download>SVG</a><a class="dl-btn" href="app-icons/icon-light-512.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stage dark appicon fullbleed"><img src="app-icons/ios-app-icon-obsidian-1024.png" alt="iOS Full Bleed" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">iOS Full-Bleed (Opaque)</div><div class="card-file">ios-app-icon-obsidian-1024</div></div>
+            <div class="dl-links"><a class="dl-btn" href="app-icons/ios-app-icon-obsidian-1024.png" download>PNG</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FAVICONS & PWA -->
+    <section id="favicons">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">05 · Browser &amp; PWA</div>
+          <h2 class="section-title">Favicons &amp; Web Manifest</h2>
+          <p class="section-desc">Termasuk <code>favicon.svg</code>, multi-size <code>favicon.ico</code> (16/32/48px), <code>apple-touch-icon.png</code>, dan ikon PWA maskable.</p>
+        </div>
+      </div>
+      <div class="favicon-bar">
+        <div>
+          <div style="font-size:12px;color:#8E8EA0;margin-bottom:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;">Live Browser Tab Preview</div>
+          <div class="browser-tab">
+            <img src="favicons/favicon-16x16.png" width="16" height="16" alt="Favicon 16" />
+            <span>Wavly — Listen Now</span>
+            <span style="color:#6E6E7E;margin-left:14px;">×</span>
+          </div>
+        </div>
+        <div class="favicon-sizes">
+          <div class="fav-chip"><img src="favicons/favicon-16x16.png" width="16" height="16" alt="16px" /><span>16px</span></div>
+          <div class="fav-chip"><img src="favicons/favicon-32x32.png" width="32" height="32" alt="32px" /><span>32px</span></div>
+          <div class="fav-chip"><img src="favicons/favicon-48x48.png" width="48" height="48" alt="48px" /><span>48px</span></div>
+          <div class="fav-chip"><img src="favicons/apple-touch-icon.png" width="60" height="60" style="border-radius:14px;" alt="180px" /><span>180px iOS</span></div>
+          <div class="fav-chip"><img src="favicons/pwa-maskable-512x512.png" width="60" height="60" style="border-radius:50%;" alt="Maskable" /><span>Maskable</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. COLOR PALETTE -->
+    <section id="colors">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">06 · Color System</div>
+          <h2 class="section-title">Brand Palette &amp; Gradients</h2>
+          <p class="section-desc">Klik swatch mana saja untuk menyalin kode warna ke clipboard.</p>
+        </div>
+      </div>
+      <div class="grid grid-5">
+        <div class="swatch" data-copy="#0A0A0E">
+          <div class="swatch-color" style="background:#0A0A0E;border-bottom:1px solid rgba(255,255,255,0.06);"></div>
+          <div class="swatch-info"><div class="swatch-name">Obsidian</div><div class="swatch-hex">#0A0A0E</div></div>
+        </div>
+        <div class="swatch" data-copy="#FFFFFF">
+          <div class="swatch-color" style="background:#FFFFFF;"></div>
+          <div class="swatch-info"><div class="swatch-name">Pure White</div><div class="swatch-hex">#FFFFFF</div></div>
+        </div>
+        <div class="swatch" data-copy="#D2D2D8">
+          <div class="swatch-color" style="background:#D2D2D8;"></div>
+          <div class="swatch-info"><div class="swatch-name">Ribbon Silver</div><div class="swatch-hex">#D2D2D8</div></div>
+        </div>
+        <div class="swatch" data-copy="#FA2D55">
+          <div class="swatch-color" style="background:#FA2D55;"></div>
+          <div class="swatch-info"><div class="swatch-name">Pulse Rose</div><div class="swatch-hex">#FA2D55</div></div>
+        </div>
+        <div class="swatch" data-copy="#7C3AED">
+          <div class="swatch-color" style="background:#7C3AED;"></div>
+          <div class="swatch-info"><div class="swatch-name">Electric Violet</div><div class="swatch-hex">#7C3AED</div></div>
+        </div>
+      </div>
+      <div style="margin-top:16px;" class="grid grid-2">
+        <div class="swatch" data-copy="linear-gradient(135deg, #FF4D7D 0%, #FA2D55 48%, #8B5CF6 100%)">
+          <div class="swatch-color" style="height:64px;background:linear-gradient(135deg, #FF4D7D 0%, #FA2D55 48%, #8B5CF6 100%);"></div>
+          <div class="swatch-info"><div class="swatch-name">Signature Brand Gradient</div><div class="swatch-hex">#FF4D7D → #FA2D55 → #8B5CF6</div></div>
+        </div>
+        <div class="swatch" data-copy="linear-gradient(180deg, #19191F 0%, #0B0B0E 48%, #040406 100%)">
+          <div class="swatch-color" style="height:64px;background:linear-gradient(180deg, #19191F 0%, #0B0B0E 48%, #040406 100%);border-bottom:1px solid rgba(255,255,255,0.06);"></div>
+          <div class="swatch-info"><div class="swatch-name">Obsidian Tile Gradient</div><div class="swatch-hex">#19191F → #0B0B0E → #040406</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. CLEAR SPACE & MINIMUM SIZES -->
+    <section id="clearspace">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">07 · Usage Rules</div>
+          <h2 class="section-title">Clear Space &amp; Minimum Sizes</h2>
+          <p class="section-desc">Jaga ruang bernapas minimal <code>1x</code> (tinggi huruf <code>a</code>) di sekeliling logo agar tetap tajam dan terbaca.</p>
+        </div>
+      </div>
+      <div class="blueprint">
+        <div class="clearspace-box">
+          <span class="cs-tag cs-top">1x</span>
+          <span class="cs-tag cs-bot">1x</span>
+          <span class="cs-tag cs-left">1x</span>
+          <span class="cs-tag cs-right">1x</span>
+          <div class="clearspace-inner">
+            <img src="svg/horizontal/wavly-horizontal-dark.svg" alt="Clear Space Diagram" />
+          </div>
+        </div>
+        <div class="minsize-row">
+          <div class="minsize-item">
+            <img src="svg/horizontal/wavly-horizontal-dark.svg" width="96" alt="Min Horizontal" />
+            <div class="minsize-label">Min Horizontal · 96px</div>
+          </div>
+          <div class="minsize-item">
+            <img src="svg/stacked/wavly-stacked-dark.svg" width="72" alt="Min Stacked" />
+            <div class="minsize-label">Min Stacked · 72px</div>
+          </div>
+          <div class="minsize-item">
+            <img src="svg/icon/wavly-icon-dark.svg" width="24" alt="Min Icon" />
+            <div class="minsize-label">Min Mark · 24px</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. SOCIAL ASSETS -->
+    <section id="social">
+      <div class="section-head">
+        <div>
+          <div class="section-eyebrow">08 · Social &amp; Promo</div>
+          <h2 class="section-title">Social Media &amp; Link Preview Banners</h2>
+          <p class="section-desc">Siap pakai untuk Open Graph, GitHub README, header X/LinkedIn, dan foto profil.</p>
+        </div>
+      </div>
+      <div class="grid grid-2">
+        <div class="card social-card">
+          <div class="stage"><img src="social/og-image-1200x630.png" alt="OG Image" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Open Graph Card</div><div class="card-file">social/og-image-1200x630.png (1200×630)</div></div>
+            <div class="dl-links"><a class="dl-btn" href="social/og-image-1200x630.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card social-card">
+          <div class="stage"><img src="social/github-banner-1280x640.png" alt="GitHub Banner" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">GitHub / README Banner</div><div class="card-file">social/github-banner-1280x640.png (1280×640)</div></div>
+            <div class="dl-links"><a class="dl-btn" href="social/github-banner-1280x640.png" download>PNG</a></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-2" style="margin-top:18px;grid-template-columns:2fr 1fr;">
+        <div class="card social-card">
+          <div class="stage"><img src="social/x-header-1500x500.png" alt="X Header" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">X / LinkedIn Cover Header</div><div class="card-file">social/x-header-1500x500.png (1500×500)</div></div>
+            <div class="dl-links"><a class="dl-btn" href="social/x-header-1500x500.png" download>PNG</a></div>
+          </div>
+        </div>
+        <div class="card social-card">
+          <div class="stage"><img src="social/avatar-1000x1000.png" style="max-width:210px;border-radius:50%;" alt="Social Avatar" /></div>
+          <div class="card-foot">
+            <div><div class="card-name">Social Avatar (Circle Safe)</div><div class="card-file">social/avatar-1000x1000.png</div></div>
+            <div class="dl-links"><a class="dl-btn" href="social/avatar-1000x1000.png" download>PNG</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast">Disalin ke clipboard</div>
+
+  <script>
+    const toast = document.getElementById('toast');
+    let timer;
+    document.querySelectorAll('.swatch[data-copy]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        const val = el.getAttribute('data-copy');
+        try {
+          await navigator.clipboard.writeText(val);
+          toast.textContent = 'Disalin: ' + val;
+          toast.classList.add('show');
+          clearTimeout(timer);
+          timer = setTimeout(() => toast.classList.remove('show'), 1800);
+        } catch {}
+      });
+    });
+  </script>
+</body>
+</html>

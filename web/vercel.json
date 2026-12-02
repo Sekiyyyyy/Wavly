@@ -1,0 +1,15 @@
+{
+  "buildCommand": "pnpm --filter @wavly/app build",
+  "outputDirectory": "app/dist",
+  "installCommand": "pnpm install",
+  "functions": {
+    "api/__wavly_proxy.js": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/__wavly_proxy/health", "destination": "/api/__wavly_proxy?health=1" },
+    { "source": "/__wavly_proxy", "destination": "/api/__wavly_proxy" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

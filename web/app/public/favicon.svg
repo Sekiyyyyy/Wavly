@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <title>Wavly App Icon (Obsidian)</title>
+  <defs><clipPath id="tile-clip-obsidian"><rect width="512" height="512" rx="114"/></clipPath>
+    <linearGradient id="bg-obsidian" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#19191F"/>
+      <stop offset="45%" stop-color="#0B0B0E"/>
+      <stop offset="100%" stop-color="#040406"/>
+    </linearGradient>
+    <radialGradient id="glow-obsidian" cx="50%" cy="22%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="accent-hint" cx="72%" cy="85%" r="55%">
+      <stop offset="0%" stop-color="#FA2D55" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#7C3AED" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="mark-shadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+    <linearGradient id="app-obsidian-r2" x1="192.22" y1="324.56" x2="263.98" y2="234.08" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0B0B6"/>
+      <stop offset="30%" stop-color="#D2D2D8"/>
+      <stop offset="68%" stop-color="#F2F2F5"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="app-obsidian-r3" x1="260.86" y1="304.28" x2="304.54" y2="255.92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A9AA2"/>
+      <stop offset="55%" stop-color="#BDBDC4"/>
+      <stop offset="100%" stop-color="#D4D4DA"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tile-clip-obsidian)">
+    <rect width="512" height="512" fill="url(#bg-obsidian)"/>
+    <rect width="512" height="512" fill="url(#glow-obsidian)"/>
+    <rect width="512" height="512" fill="url(#accent-hint)"/>
+    <g filter="url(#mark-shadow)">
+  <g id="app-obsidian-mark">
+    <path d="M 248.38 290.24 L 289.72 237.20 L 320.14 274.64 L 271.78 324.56 Z" fill="url(#app-obsidian-r3)"/>
+    <path d="M 169.60 304.28 L 220.62 233.46 C 230.91 218.79 244.33 215.36 255.87 215.36 C 271.00 215.36 283.95 223.47 294.87 240.32 L 299.08 246.87 C 289.26 245.78 282.08 252.02 276.15 261.54 L 224.67 342.50 L 170.38 351.08 Z" fill="url(#app-obsidian-r2)"/>
+    <path d="M 71.01 263.72 A 36.04 36.04 0 1 1 132.01 226.59 L 200.34 330.18 C 207.51 339.85 216.25 342.50 224.67 340.47 C 217.18 352.64 205.02 365.59 189.73 371.05 C 181.93 373.39 173.19 373.70 164.61 372.14 C 149.32 369.18 136.53 360.75 126.55 346.40 Z" fill="#FFFFFF"/>
+    <path d="M 333.25 273.39 L 333.25 159.20 C 333.25 145.47 342.61 138.30 355.09 138.30 C 361.33 138.30 367.88 140.79 377.24 145.79 L 415.62 166.38 C 434.34 176.67 443.07 190.40 443.07 211.46 L 443.07 235.64 C 443.07 249.06 440.26 259.98 435.27 268.71 C 435.27 250.31 431.22 234.71 416.08 224.72 C 406.72 218.79 389.10 211.62 360.86 200.54 L 359.92 295.70 C 359.92 331.11 340.42 356.54 311.56 356.54 C 285.51 356.54 266.32 337.04 266.32 311.77 C 266.32 286.50 285.82 266.84 311.56 266.84 C 320.14 266.84 327.16 269.18 333.25 273.39 Z" fill="#FFFFFF"/>
+  </g>
+    </g>
+    <rect x="1.5" y="1.5" width="509" height="509" rx="114" stroke="rgba(255,255,255,0.14)" stroke-width="3"/>
+  </g>
+</svg>
