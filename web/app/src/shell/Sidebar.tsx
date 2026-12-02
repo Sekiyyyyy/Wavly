@@ -1,9 +1,8 @@
-import { ArrowUpRight, Clock, Heart, ListMusic, Plus, Radio, Settings } from 'lucide-react';
+import { Clock, Download, Heart, ListMusic, Plus, Radio, Settings } from 'lucide-react';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicEqualizerBars } from '@/components/SonicWaveVisualizer';
 import { HomeIcon, NewIcon, SearchIcon, type NavIconProps } from '@/components/icons/NavIcons';
-import { config } from '@/config';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
@@ -161,15 +160,14 @@ export function Sidebar() {
             </div>
           )}
           <div className="flex items-center justify-between pt-1">
-            <a
-              className="inline-flex items-center gap-1 ps-1 type-callout text-secondary transition-colors hover:text-primary"
-              href={config.androidAppUrl}
-              target="_blank"
-              rel="noreferrer"
+            <PrefetchNavLink
+              className="inline-flex items-center gap-1.5 rounded-nav px-2 py-1 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:font-semibold aria-[current=page]:text-key"
+              to="/download"
+              onClick={close}
             >
+              <Download size={14} strokeWidth={2.2} />
               <span>Download APK / EXE</span>
-              <ArrowUpRight size={14} strokeWidth={2} />
-            </a>
+            </PrefetchNavLink>
             <PrefetchNavLink
               to="/settings"
               className="grid size-7 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary"

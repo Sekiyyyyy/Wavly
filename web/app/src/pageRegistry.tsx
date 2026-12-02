@@ -30,6 +30,7 @@ export const pages: PageRoute[] = [
   { path: '/library/:section', load: () => import('@/pages/LibraryPage'), skeleton: <PlainSkeleton /> },
   { path: '/library/playlist/:id', load: () => import('@/pages/LibraryPage'), skeleton: <PlainSkeleton /> },
   { path: '/listen-together', load: () => import('@/pages/ListenTogetherPage'), skeleton: <PlainSkeleton /> },
+  { path: '/download', load: () => import('@/pages/DownloadPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings', load: () => import('@/pages/SettingsPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings/listen-together', load: () => import('@/pages/ListenTogetherPage'), skeleton: <PlainSkeleton /> },
   { path: '/invite/:code', load: () => import('@/pages/ListenTogetherPage'), skeleton: <PlainSkeleton /> },

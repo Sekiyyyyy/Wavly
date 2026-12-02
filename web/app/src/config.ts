@@ -4,9 +4,18 @@ export const config = {
   extensionChromeUrl: '',
   extensionFirefoxUrl: '',
   extensionManifestUrl: '',
-  androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/Sekiyyyyy/Wavly/releases/latest',
-  desktopAppUrl: import.meta.env.VITE_DESKTOP_APP_URL || 'https://github.com/Sekiyyyyy/Wavly/releases/latest',
-  repoUrl: 'https://github.com/Sekiyyyyy/Wavly',
+  /**
+   * Direct download URLs served inside Wavly's built-in Download Portal (`/download`).
+   * Configure these in Vercel Environment Variables (e.g. Cloudflare R2, Google Drive direct link,
+   * or your own file host) so users download directly without leaving the portal for GitHub.
+   */
+  windowsSetupUrl: (import.meta.env.VITE_WINDOWS_SETUP_URL ?? '').trim(),
+  windowsPortableUrl: (import.meta.env.VITE_WINDOWS_PORTABLE_URL ?? '').trim(),
+  androidApkUrl: (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim(),
+  appVersion: {
+    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.0.0',
+    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.10.1',
+  },
   /** Wavly's Listen Together party server (optional; works without it for solo playback). */
   partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
 } as const;

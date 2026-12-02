@@ -1,4 +1,4 @@
-import { Menu } from 'lucide-react';
+import { Download, Menu } from 'lucide-react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { useUi } from '@/state/ui';
@@ -15,7 +15,14 @@ export function MobileTopBar() {
         <LogoMark size={24} variant="accent" />
         <span>Wavly</span>
       </PrefetchLink>
-      <span className="w-11" />
+      <PrefetchLink
+        to="/download"
+        className="grid size-11 place-items-center rounded-full text-secondary transition-colors hover:text-primary"
+        aria-label="Download Wavly APK / EXE"
+        title="Download Portal"
+      >
+        <Download size={19} strokeWidth={2.1} />
+      </PrefetchLink>
     </header>
   );
 }
