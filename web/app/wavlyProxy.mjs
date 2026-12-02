@@ -251,10 +251,16 @@ export async function handleWavlyProxy(req, res, next) {
       return;
     }
 
-    upstreamRes.on('error', () => {
-      if (!res.writableEnded) res.end();
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      res.once('finish', done);
+      res.once('close', done);
+      upstreamRes.once('error', () => {
+        if (!res.writableEnded) res.end();
+        done();
+      });
+      upstreamRes.pipe(res);
     });
-    upstreamRes.pipe(res);
   } catch (err) {
     if (!res.headersSent) {
       res.statusCode = 502;

@@ -8,13 +8,13 @@ Aplikasi Desktop Windows untuk **Wavly** berbasis Electron yang menjalankan Web 
 ## Build `.exe` (Installer NSIS + Portable)
 
 ```bash
-pnpm install
-pnpm build:exe
+npm install
+npm run build:exe
 ```
 
 Hasil build tersimpan di `desktop/release/`:
-* `Wavly-1.0.0-nsis.exe` — Installer Windows
-* `Wavly-1.0.0-portable.exe` — Portable executable (tanpa install)
+* `Wavly-1.0.0-Setup.exe` — Installer Windows (NSIS)
+* `Wavly-1.0.0-Portable.exe` — Portable executable (tanpa install)
 
 ## Mode Pengembangan (Dev)
 

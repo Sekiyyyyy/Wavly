@@ -4,7 +4,7 @@ Web player **Wavly** (*Obsidian & Sonic Glass*) — berjalan mandiri tanpa ekste
 
 ## Stack
 * **Frontend (`app/`):** React 19, Vite, TypeScript, Tailwind CSS v4, React Router, TanStack Query, Zustand.
-* **Built-in Direct Proxy (`app/wavlyProxy.mjs` & `api/__wavly_proxy.js`):** Menangani katalog musik dan *byte-range streaming* secara otomatis (lokal maupun Vercel).
+* **Built-in Direct Proxy (`app/wavlyProxy.mjs` & `api/proxy.js`):** Menangani katalog musik dan *byte-range streaming* secara otomatis (lokal maupun Vercel).
 * **Local Library:** Menyimpan *Liked Songs*, *Recently Played*, dan *Custom Playlists* langsung di browser (`localStorage`).
 
 ## Menjalankan Secara Lokal (Node 22+)
@@ -26,7 +26,7 @@ corepack pnpm start
 ## Deploy ke Vercel
 1. Hubungkan repo di Vercel.
 2. Pilih **Root Directory**: `web`.
-3. Vercel otomatis memakai [`vercel.json`](./vercel.json) dan [`api/__wavly_proxy.js`](./api/__wavly_proxy.js).
+3. Vercel otomatis memakai [`vercel.json`](./vercel.json) dan [`api/proxy.js`](./api/proxy.js).
 
 ## Verifikasi
 

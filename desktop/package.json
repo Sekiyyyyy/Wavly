@@ -9,9 +9,9 @@
   "main": "main.mjs",
   "scripts": {
     "dev": "electron .",
-    "prepare:web": "pnpm --dir ../web --filter @wavly/app build",
-    "build:exe": "pnpm prepare:web && electron-builder --win nsis portable",
-    "build:portable": "pnpm prepare:web && electron-builder --win portable"
+    "prepare:web": "corepack pnpm --dir ../web --filter @wavly/app build",
+    "build:exe": "npm run prepare:web && npx electron-builder --win nsis portable",
+    "build:portable": "npm run prepare:web && npx electron-builder --win portable"
   },
   "devDependencies": {
     "electron": "^35.2.0",
@@ -44,15 +44,18 @@
       "target": [
         { "target": "nsis", "arch": ["x64"] },
         { "target": "portable", "arch": ["x64"] }
-      ],
-      "artifactName": "${productName}-${version}-${target}.${ext}"
+      ]
     },
     "nsis": {
+      "artifactName": "${productName}-${version}-Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Wavly"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-Portable.${ext}"
     }
   }
 }

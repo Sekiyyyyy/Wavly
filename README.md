@@ -84,14 +84,14 @@ Aplikasi desktop Electron ini membungkus Wavly Web + *Direct Stream Proxy* secar
 
 ```bash
 cd desktop
-pnpm install
-pnpm build:exe
+npm install
+npm run build:exe
 ```
 Hasil file siap distribusi akan tersimpan di `desktop/release/`:
-* `Wavly-1.0.0-nsis.exe` *(Installer Windows lengkap dengan shortcut)*
-* `Wavly-1.0.0-portable.exe` *(Versi portabel, langsung klik jalan)*
+* `Wavly-1.0.0-Setup.exe` *(Installer Windows lengkap dengan shortcut)*
+* `Wavly-1.0.0-Portable.exe` *(Versi portabel, langsung klik jalan)*
 
-> Ingin tes jalan langsung tanpa mem-build installer? Jalankan `pnpm --dir web build` lalu `pnpm --dir desktop dev`.
+> Ingin tes jalan langsung tanpa mem-build installer? Jalankan `corepack pnpm --dir web build` lalu `npm --prefix desktop run dev`.
 
 ---
 
@@ -111,7 +111,7 @@ Hasil `.apk` berada di `app/build/outputs/apk/dev/debug/`.
 
 ## ☁️ Deploy Web ke Vercel
 
-Wavly sudah dilengkapi [`web/vercel.json`](web/vercel.json) dan Serverless Proxy [`web/api/__wavly_proxy.js`](web/api/__wavly_proxy.js).
+Wavly sudah dilengkapi [`web/vercel.json`](web/vercel.json) dan Serverless Proxy [`web/api/proxy.js`](web/api/proxy.js).
 
 1. Import repositori ini (`https://github.com/Sekiyyyyy/Wavly`) di [Vercel](https://vercel.com/new).
 2. Atur **Root Directory** ke `web`.
