@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleWavlyDownload } from './app/wavlyDownload.mjs';
 import { handleWavlyProxy } from './app/wavlyProxy.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -26,19 +27,21 @@ const MIME = {
 };
 
 const server = createServer((req, res) => {
-  void handleWavlyProxy(req, res, () => {
-    const reqPath = (req.url || '/').split('?')[0];
-    const clean = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-    let filePath = resolve(DIST, clean);
-    if (!filePath.startsWith(DIST) || !existsSync(filePath) || statSync(filePath).isDirectory()) {
-      filePath = join(DIST, 'index.html');
-    }
-    const ext = extname(filePath).toLowerCase();
-    res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
-    if (ext === '.zip') {
-      res.setHeader('Content-Disposition', `attachment; filename="${filePath.split(/[\\/]/).pop()}"`);
-    }
-    createReadStream(filePath).pipe(res);
+  void handleWavlyDownload(req, res, () => {
+    void handleWavlyProxy(req, res, () => {
+      const reqPath = (req.url || '/').split('?')[0];
+      const clean = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+      let filePath = resolve(DIST, clean);
+      if (!filePath.startsWith(DIST) || !existsSync(filePath) || statSync(filePath).isDirectory()) {
+        filePath = join(DIST, 'index.html');
+      }
+      const ext = extname(filePath).toLowerCase();
+      res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
+      if (ext === '.zip') {
+        res.setHeader('Content-Disposition', `attachment; filename="${filePath.split(/[\\/]/).pop()}"`);
+      }
+      createReadStream(filePath).pipe(res);
+    });
   });
 });
 

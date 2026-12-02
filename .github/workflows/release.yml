@@ -1,0 +1,127 @@
+name: Build & Publish Wavly Installers (.exe & .apk)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Wavly Web bundle
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @wavly/app build
+
+      - name: Build Windows Installer & Portable (.exe)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install
+          npx electron-builder --win nsis portable
+
+      - name: Prepare clean release filenames
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          $setup = Get-ChildItem "desktop\release\*Setup*.exe" | Select-Object -First 1
+          $portable = Get-ChildItem "desktop\release\*Portable*.exe" | Select-Object -First 1
+          Copy-Item $setup.FullName "dist-release\Wavly-Setup.exe"
+          Copy-Item $portable.FullName "dist-release\Wavly-Portable.exe"
+          Get-ChildItem dist-release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavly-windows-exe
+          path: dist-release/*.exe
+
+  build-android:
+    name: Build Android (.apk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build installable Android APK (prodDebug universal)
+        run: ./gradlew :app:assembleProdDebug -Pwavly.bundleWear=false --no-daemon
+
+      - name: Prepare clean Android APK filename
+        run: |
+          mkdir -p dist-release
+          APK=$(ls app/build/outputs/apk/prod/debug/*universal*.apk 2>/dev/null | head -n 1 || ls app/build/outputs/apk/prod/debug/*.apk | head -n 1)
+          cp "$APK" dist-release/Wavly-Android.apk
+          ls -lh dist-release/Wavly-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavly-android-apk
+          path: dist-release/Wavly-Android.apk
+
+  publish-release:
+    name: Publish Installers to Download Portal
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${{ github.event.inputs.tag || 'v1.0.0' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Wavly ${{ steps.tag.outputs.name }}
+          make_latest: true
+          generate_release_notes: true
+          files: |
+            release-assets/Wavly-Setup.exe
+            release-assets/Wavly-Portable.exe
+            release-assets/Wavly-Android.apk

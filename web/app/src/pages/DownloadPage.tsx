@@ -2,15 +2,16 @@ import {
   CheckCircle2,
   Download,
   Globe,
-  Info,
   Laptop,
+  Loader2,
   Package,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Waves,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicWaveVisualizer } from '@/components/SonicWaveVisualizer';
@@ -20,6 +21,23 @@ import { usePlayer } from '@/state/player';
 
 type DeviceKind = 'windows' | 'android' | 'other';
 
+interface DownloadFileInfo {
+  ready: boolean;
+  name: string | null;
+  size: number;
+  url: string | null;
+}
+
+interface DownloadPortalInfo {
+  version: string;
+  publishedAt: string | null;
+  files: {
+    windowsSetup: DownloadFileInfo;
+    windowsPortable: DownloadFileInfo;
+    androidApk: DownloadFileInfo;
+  };
+}
+
 function detectDevice(): DeviceKind {
   if (typeof navigator === 'undefined') return 'other';
   const ua = navigator.userAgent.toLowerCase();
@@ -28,20 +46,28 @@ function detectDevice(): DeviceKind {
   return 'other';
 }
 
+function formatSize(bytes: number, fallback: string): string {
+  if (!bytes || bytes <= 0) return fallback;
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(1)} MB`;
+}
+
 function DownloadAction({
   href,
   filename,
   label,
   meta,
   primary,
-  onUnavailable,
+  loading,
+  onPendingClick,
 }: {
   href: string;
   filename: string;
   label: string;
   meta: string;
   primary?: boolean;
-  onUnavailable: () => void;
+  loading?: boolean;
+  onPendingClick: () => void;
 }) {
   const base = primary
     ? 'wavly-gradient-bg text-white shadow-[var(--wavly-glow-shadow)] hover:scale-[1.01] active:scale-[0.99]'
@@ -49,7 +75,11 @@ function DownloadAction({
 
   const content = (
     <>
-      <Download size={16} strokeWidth={2.3} className="flex-none" />
+      {loading ? (
+        <Loader2 size={16} strokeWidth={2.3} className="flex-none animate-spin" />
+      ) : (
+        <Download size={16} strokeWidth={2.3} className="flex-none" />
+      )}
       <span className="min-w-0 flex-1 text-left">
         <span className="block type-body-emphasized leading-tight">{label}</span>
         <span className={`block type-caption-1 leading-tight ${primary ? 'text-white/80' : 'text-secondary'}`}>{meta}</span>
@@ -62,11 +92,16 @@ function DownloadAction({
       <a
         href={href}
         download={filename}
-        target="_blank"
-        rel="noopener noreferrer"
         className={`flex w-full items-center gap-3 rounded-[14px] px-4 py-3 transition-all duration-150 ${base}`}
       >
         {content}
+        <span
+          className={`flex-none rounded-pill px-2.5 py-0.5 type-caption-2 uppercase tracking-[0.06em] ${
+            primary ? 'bg-white/20 text-white' : 'bg-green/15 text-green'
+          }`}
+        >
+          Ready
+        </span>
       </a>
     );
   }
@@ -74,7 +109,7 @@ function DownloadAction({
   return (
     <button
       type="button"
-      onClick={onUnavailable}
+      onClick={onPendingClick}
       className={`flex w-full cursor-pointer items-center gap-3 rounded-[14px] px-4 py-3 transition-all duration-150 ${base}`}
     >
       {content}
@@ -83,22 +118,54 @@ function DownloadAction({
           primary ? 'bg-white/20 text-white' : 'bg-quaternary text-secondary'
         }`}
       >
-        Soon
+        {loading ? 'Checking' : 'Preparing'}
       </span>
     </button>
   );
 }
 
-/** Built-in Wavly Download Portal for Windows (.exe) and Android (.apk). */
+/** Built-in Wavly Download Portal for Windows (.exe) and Android (.apk) — direct download, zero GitHub redirect. */
 export default function DownloadPage() {
   const device = useMemo(() => detectDevice(), []);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const directProxy = useDirectProxy();
-  const [noticePlatform, setNoticePlatform] = useState<'windows' | 'android' | null>(null);
 
-  const windowsFilename = `Wavly-${config.appVersion.windows}-Setup.exe`;
-  const portableFilename = `Wavly-${config.appVersion.windows}-Portable.exe`;
-  const androidFilename = `Wavly-${config.appVersion.android}.apk`;
+  const [portalInfo, setPortalInfo] = useState<DownloadPortalInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pendingPlatform, setPendingPlatform] = useState<'windows' | 'android' | null>(null);
+
+  const loadInfo = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/download?info=1', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as DownloadPortalInfo;
+        setPortalInfo(data);
+      }
+    } catch {
+      // Offline or local dev without API — handled gracefully.
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadInfo();
+  }, [loadInfo]);
+
+  const winSetupInfo = portalInfo?.files.windowsSetup;
+  const winPortableInfo = portalInfo?.files.windowsPortable;
+  const androidInfo = portalInfo?.files.androidApk;
+
+  const winSetupHref = config.windowsSetupUrl || (winSetupInfo?.ready && winSetupInfo.url ? winSetupInfo.url : '');
+  const winPortableHref =
+    config.windowsPortableUrl || (winPortableInfo?.ready && winPortableInfo.url ? winPortableInfo.url : '');
+  const androidHref = config.androidApkUrl || (androidInfo?.ready && androidInfo.url ? androidInfo.url : '');
+
+  const windowsVersion = portalInfo?.version || config.appVersion.windows;
+  const windowsFilename = winSetupInfo?.name || `Wavly-${windowsVersion}-Setup.exe`;
+  const portableFilename = winPortableInfo?.name || `Wavly-${windowsVersion}-Portable.exe`;
+  const androidFilename = androidInfo?.name || `Wavly-${config.appVersion.android}.apk`;
 
   const deviceLabel =
     device === 'windows' ? 'Detected: Windows PC' : device === 'android' ? 'Detected: Android' : 'Web Browser';
@@ -118,7 +185,7 @@ export default function DownloadPage() {
           <div>
             <h2 className="type-title-2 text-primary">Wavly for Windows</h2>
             <p className="type-callout text-secondary">
-              v{config.appVersion.windows} · Windows 10 / 11 (64-bit)
+              v{windowsVersion} · Windows 10 / 11 (64-bit)
             </p>
           </div>
         </div>
@@ -152,34 +219,38 @@ export default function DownloadPage() {
 
       <div className="mt-6 flex flex-col gap-2.5">
         <DownloadAction
-          href={config.windowsSetupUrl}
+          href={winSetupHref}
           filename={windowsFilename}
           label="Download Windows Installer (.exe)"
-          meta={`${windowsFilename} · ~113 MB`}
+          meta={`${windowsFilename} · ${formatSize(winSetupInfo?.size ?? 0, '~113 MB')}`}
           primary
-          onUnavailable={() => setNoticePlatform('windows')}
+          loading={loading && !winSetupHref}
+          onPendingClick={() => setPendingPlatform('windows')}
         />
         <DownloadAction
-          href={config.windowsPortableUrl}
+          href={winPortableHref}
           filename={portableFilename}
           label="Download Windows Portable (.exe)"
-          meta={`${portableFilename} · ~106 MB · Langsung klik jalan`}
-          onUnavailable={() => setNoticePlatform('windows')}
+          meta={`${portableFilename} · ${formatSize(winPortableInfo?.size ?? 0, '~106 MB')} · Langsung klik jalan`}
+          loading={loading && !winPortableHref}
+          onPendingClick={() => setPendingPlatform('windows')}
         />
       </div>
 
-      {noticePlatform === 'windows' && (
-        <div className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-key/30 bg-nav-selected p-3.5 type-callout text-primary">
-          <Info size={16} className="mt-0.5 flex-none text-key" />
-          <div className="space-y-1">
-            <p className="font-semibold">Tautan unduhan Windows belum ditautkan</p>
-            <p className="text-secondary">
-              Upload file <code className="text-primary">{windowsFilename}</code> &amp;{' '}
-              <code className="text-primary">{portableFilename}</code> ke storage file (misal Google Drive / Cloudflare R2 /
-              hosting pribadi), lalu isi <code className="text-primary">VITE_WINDOWS_SETUP_URL</code> dan{' '}
-              <code className="text-primary">VITE_WINDOWS_PORTABLE_URL</code> di Environment Variables Vercel.
-            </p>
-          </div>
+      {pendingPlatform === 'windows' && !winSetupHref && (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-[12px] border border-key/30 bg-nav-selected p-3.5 type-callout text-primary">
+          <p className="text-secondary">
+            Paket Windows <code className="text-primary">.exe</code> sedang otomatis dibangun oleh server cloud (~3–5 menit).
+            Klik cek ulang sebentar lagi.
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadInfo()}
+            className="inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3 py-1.5 type-caption-1 font-semibold text-primary hover:bg-quaternary"
+          >
+            <RefreshCw size={12} />
+            <span>Cek lagi</span>
+          </button>
         </div>
       )}
     </article>
@@ -234,26 +305,30 @@ export default function DownloadPage() {
 
       <div className="mt-6 flex flex-col gap-2.5">
         <DownloadAction
-          href={config.androidApkUrl}
+          href={androidHref}
           filename={androidFilename}
           label="Download Android App (.apk)"
-          meta={`${androidFilename} · ARM64 / Universal`}
+          meta={`${androidFilename} · ${formatSize(androidInfo?.size ?? 0, 'ARM64 / Universal')}`}
           primary
-          onUnavailable={() => setNoticePlatform('android')}
+          loading={loading && !androidHref}
+          onPendingClick={() => setPendingPlatform('android')}
         />
       </div>
 
-      {noticePlatform === 'android' && (
-        <div className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-key/30 bg-nav-selected p-3.5 type-callout text-primary">
-          <Info size={16} className="mt-0.5 flex-none text-key" />
-          <div className="space-y-1">
-            <p className="font-semibold">Tautan unduhan Android APK belum ditautkan</p>
-            <p className="text-secondary">
-              Upload file <code className="text-primary">{androidFilename}</code> ke storage file (misal Google Drive /
-              Cloudflare R2 / hosting pribadi), lalu isi <code className="text-primary">VITE_ANDROID_APK_URL</code> di
-              Environment Variables Vercel.
-            </p>
-          </div>
+      {pendingPlatform === 'android' && !androidHref && (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-[12px] border border-key/30 bg-nav-selected p-3.5 type-callout text-primary">
+          <p className="text-secondary">
+            Paket Android <code className="text-primary">.apk</code> sedang otomatis dibangun oleh server cloud (~5 menit). Klik
+            cek ulang sebentar lagi.
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadInfo()}
+            className="inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3 py-1.5 type-caption-1 font-semibold text-primary hover:bg-quaternary"
+          >
+            <RefreshCw size={12} />
+            <span>Cek lagi</span>
+          </button>
         </div>
       )}
     </article>
@@ -301,8 +376,8 @@ export default function DownloadPage() {
                 Dengarkan Wavly di <span className="wavly-gradient-text">Windows &amp; Android</span>.
               </h2>
               <p className="mt-1.5 max-w-[600px] type-body-reduced text-secondary">
-                Unduh langsung dari portal ini tanpa ekstensi browser, tanpa login wajib, dan tanpa database server. Semua
-                library tersimpan aman di perangkatmu sendiri.
+                Unduh langsung dari portal ini tanpa pindah halaman, tanpa ekstensi browser, tanpa login wajib, dan tanpa
+                database server.
               </p>
             </div>
           </div>

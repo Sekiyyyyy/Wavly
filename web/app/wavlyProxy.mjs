@@ -1,5 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
+import { handleWavlyDownload } from './wavlyDownload.mjs';
 
 /**
  * Built-in Wavly Direct Proxy middleware.
@@ -272,14 +273,16 @@ export async function handleWavlyProxy(req, res, next) {
   }
 }
 
-/** Vite plugin that attaches Wavly Direct Proxy to both `vite dev` and `vite preview`. */
+/** Vite plugin that attaches Wavly Direct Proxy + Download Portal API to `vite dev` and `vite preview`. */
 export function wavlyDirectProxyPlugin() {
   return {
     name: 'wavly-direct-proxy',
     configureServer(server) {
+      server.middlewares.use(handleWavlyDownload);
       server.middlewares.use(handleWavlyProxy);
     },
     configurePreviewServer(server) {
+      server.middlewares.use(handleWavlyDownload);
       server.middlewares.use(handleWavlyProxy);
     },
   };

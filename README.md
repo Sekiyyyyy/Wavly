@@ -115,12 +115,9 @@ Wavly sudah dilengkapi [`web/vercel.json`](web/vercel.json) dan Serverless Proxy
 
 1. Import repositori ini (`https://github.com/Sekiyyyyy/Wavly`) di [Vercel](https://vercel.com/new).
 2. Atur **Root Directory** ke `web`.
-3. *(Opsional)* Tambahkan Environment Variables berikut di Vercel jika ingin mengaktifkan tautan unduhan langsung di **Portal Unduhan (`/download`)** atau server *Listen Together*:
-   * `VITE_WINDOWS_SETUP_URL` — link langsung ke `Wavly-1.0.0-Setup.exe` (misal Cloudflare R2 / Google Drive / server filemu)
-   * `VITE_WINDOWS_PORTABLE_URL` — link langsung ke `Wavly-1.0.0-Portable.exe`
-   * `VITE_ANDROID_APK_URL` — link langsung ke `Wavly.apk`
-   * `VITE_PARTY_SERVER_URL` — URL server *Listen Together* (`backend/`) jika di-deploy
-4. Klik **Deploy** — selesai!
+3. Klik **Deploy** — selesai!
+   * **Portal Unduhan (`/download`)** otomatis terhubung ke `/api/download` sehingga pengunjung bisa langsung mengunduh `.exe` & `.apk` tanpa pindah ke halaman GitHub dan tanpa perlu setting Environment Variables manual.
+   * *(Opsional)* Tambahkan `VITE_PARTY_SERVER_URL` jika kamu juga men-deploy server *Listen Together* (`backend/`), atau override tautan unduhan via `VITE_WINDOWS_SETUP_URL` / `VITE_WINDOWS_PORTABLE_URL` / `VITE_ANDROID_APK_URL`.
 
 > [!TIP]
 > Karena tidak memakai database server, aplikasi ini langsung jalan tanpa setup DB. Untuk performa streaming publik yang paling stabil dari IP rumah pengguna (tanpa batas timeout serverless), aplikasi **Windows `.exe`** dan **Android `.apk`** adalah pilihan terbaik.

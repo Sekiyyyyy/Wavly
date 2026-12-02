@@ -1,0 +1,282 @@
+import fs from 'node:fs';
+import https from 'node:https';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = 'Sekiyyyyy/Wavly';
+const CACHE_TTL_MS = 2 * 60 * 1000;
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const LOCAL_RELEASE_DIR = path.resolve(__dirname, '../../desktop/release');
+const LOCAL_APK_DIR = path.resolve(__dirname, '../../app/build/outputs/apk/prod/debug');
+
+let cachedRelease = null;
+let cachedAt = 0;
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        headers: {
+          'User-Agent': 'Wavly-Download-Portal/1.0',
+          Accept: 'application/vnd.github+json',
+        },
+        timeout: 10_000,
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              resolve(JSON.parse(text));
+            } catch (e) {
+              reject(e);
+            }
+          } else {
+            resolve(null);
+          }
+        });
+      },
+    );
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy(new Error('Timeout'));
+    });
+  });
+}
+
+function resolveDirectCdnUrl(downloadUrl) {
+  return new Promise((resolve) => {
+    try {
+      const req = https.request(
+        downloadUrl,
+        {
+          method: 'HEAD',
+          headers: { 'User-Agent': 'Wavly-Download-Portal/1.0' },
+          timeout: 8_000,
+        },
+        (res) => {
+          res.resume();
+          if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            resolve(res.headers.location);
+          } else {
+            resolve(downloadUrl);
+          }
+        },
+      );
+      req.on('error', () => resolve(downloadUrl));
+      req.on('timeout', () => {
+        req.destroy();
+        resolve(downloadUrl);
+      });
+      req.end();
+    } catch {
+      resolve(downloadUrl);
+    }
+  });
+}
+
+function findLocalFile(kind) {
+  try {
+    if (kind === 'windows-setup' || kind === 'windows-portable') {
+      if (!fs.existsSync(LOCAL_RELEASE_DIR)) return null;
+      const entries = fs.readdirSync(LOCAL_RELEASE_DIR);
+      const match = entries.find((name) => {
+        const low = name.toLowerCase();
+        if (!low.endsWith('.exe')) return false;
+        if (kind === 'windows-portable') return low.includes('portable');
+        return low.includes('setup') || (!low.includes('portable') && !low.includes('uninstaller'));
+      });
+      if (!match) return null;
+      const fullPath = path.join(LOCAL_RELEASE_DIR, match);
+      const stat = fs.statSync(fullPath);
+      return { name: match, size: stat.size, localPath: fullPath };
+    }
+    if (kind === 'android-apk') {
+      if (!fs.existsSync(LOCAL_APK_DIR)) return null;
+      const entries = fs.readdirSync(LOCAL_APK_DIR);
+      const match =
+        entries.find((n) => n.toLowerCase().includes('universal') && n.toLowerCase().endsWith('.apk')) ||
+        entries.find((n) => n.toLowerCase().endsWith('.apk'));
+      if (!match) return null;
+      const fullPath = path.join(LOCAL_APK_DIR, match);
+      const stat = fs.statSync(fullPath);
+      return { name: match, size: stat.size, localPath: fullPath };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function matchAsset(assets, kind) {
+  if (!Array.isArray(assets)) return null;
+  if (kind === 'windows-setup') {
+    return (
+      assets.find((a) => /^wavly.*setup.*\.exe$/i.test(a.name)) ||
+      assets.find((a) => /\.exe$/i.test(a.name) && !/portable|uninstaller/i.test(a.name)) ||
+      null
+    );
+  }
+  if (kind === 'windows-portable') {
+    return assets.find((a) => /portable.*\.exe$/i.test(a.name)) || null;
+  }
+  if (kind === 'android-apk') {
+    return (
+      assets.find((a) => /^wavly.*\.apk$/i.test(a.name)) ||
+      assets.find((a) => /universal.*\.apk$/i.test(a.name)) ||
+      assets.find((a) => /\.apk$/i.test(a.name)) ||
+      null
+    );
+  }
+  return null;
+}
+
+async function getLatestRelease() {
+  const now = Date.now();
+  if (cachedRelease && now - cachedAt < CACHE_TTL_MS) {
+    return cachedRelease;
+  }
+  try {
+    let data = await fetchJson(`https://api.github.com/repos/${REPO}/releases/latest`);
+    if (!data) {
+      const list = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=1`);
+      if (Array.isArray(list) && list.length > 0) data = list[0];
+    }
+    if (data && Array.isArray(data.assets)) {
+      cachedRelease = data;
+      cachedAt = now;
+      return data;
+    }
+  } catch {
+    // Fall back to local files when running offline/locally.
+  }
+  return null;
+}
+
+function buildFileEntry(kind, release) {
+  const asset = release ? matchAsset(release.assets, kind) : null;
+  if (asset) {
+    return {
+      ready: true,
+      name: asset.name,
+      size: asset.size,
+      url: `/api/download?file=${kind}`,
+      source: 'cloud',
+      downloadUrl: asset.browser_download_url,
+    };
+  }
+  const local = findLocalFile(kind);
+  if (local) {
+    return {
+      ready: true,
+      name: local.name,
+      size: local.size,
+      url: `/api/download?file=${kind}`,
+      source: 'local',
+      localPath: local.localPath,
+    };
+  }
+  return {
+    ready: false,
+    name: null,
+    size: 0,
+    url: null,
+    source: null,
+  };
+}
+
+/**
+ * Shared Node HTTP / Vercel Serverless handler for `/api/download`:
+ * - GET /api/download?info=1 -> JSON metadata & ready status for all installers
+ * - GET /api/download?file=windows-setup|windows-portable|android-apk -> direct binary download
+ */
+export async function handleWavlyDownload(req, res, next) {
+  const rawUrl = req.url || '';
+  if (!rawUrl.startsWith('/api/download')) {
+    return next ? next() : undefined;
+  }
+
+  const parsed = new URL(rawUrl, 'http://localhost');
+  const fileKind = parsed.searchParams.get('file');
+  const release = await getLatestRelease();
+
+  if (!fileKind || parsed.searchParams.get('info') === '1') {
+    const windowsSetup = buildFileEntry('windows-setup', release);
+    const windowsPortable = buildFileEntry('windows-portable', release);
+    const androidApk = buildFileEntry('android-apk', release);
+
+    const payload = {
+      version: release?.tag_name?.replace(/^v/i, '') || '1.0.0',
+      publishedAt: release?.published_at || null,
+      files: {
+        windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
+        windowsPortable: {
+          ready: windowsPortable.ready,
+          name: windowsPortable.name,
+          size: windowsPortable.size,
+          url: windowsPortable.url,
+        },
+        androidApk: { ready: androidApk.ready, name: androidApk.name, size: androidApk.size, url: androidApk.url },
+      },
+    };
+
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
+    res.end(JSON.stringify(payload));
+    return;
+  }
+
+  if (fileKind !== 'windows-setup' && fileKind !== 'windows-portable' && fileKind !== 'android-apk') {
+    res.statusCode = 400;
+    res.setHeader('Content-Type', 'text/plain');
+    res.end('Unknown download target');
+    return;
+  }
+
+  const entry = buildFileEntry(fileKind, release);
+  if (!entry.ready) {
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ready: false, message: 'Installer sedang disiapkan di server build.' }));
+    return;
+  }
+
+  if (entry.source === 'cloud' && entry.downloadUrl) {
+    const cdnUrl = await resolveDirectCdnUrl(entry.downloadUrl);
+    res.statusCode = 302;
+    res.setHeader('Location', cdnUrl);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end();
+    return;
+  }
+
+  if (entry.source === 'local' && entry.localPath && fs.existsSync(entry.localPath)) {
+    const stat = fs.statSync(entry.localPath);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Length', String(stat.size));
+    res.setHeader('Content-Disposition', `attachment; filename="${entry.name}"`);
+    await new Promise((resolve) => {
+      const stream = fs.createReadStream(entry.localPath);
+      stream.once('error', () => {
+        if (!res.writableEnded) res.end();
+        resolve();
+      });
+      res.once('finish', resolve);
+      res.once('close', () => {
+        stream.destroy();
+        resolve();
+      });
+      stream.pipe(res);
+    });
+    return;
+  }
+
+  res.statusCode = 404;
+  res.end('Not found');
+}

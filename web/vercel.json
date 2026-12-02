@@ -5,6 +5,9 @@
   "functions": {
     "api/proxy.js": {
       "maxDuration": 30
+    },
+    "api/download.js": {
+      "maxDuration": 15
     }
   },
   "rewrites": [
