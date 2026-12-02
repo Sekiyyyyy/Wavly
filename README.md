@@ -2,23 +2,23 @@
 
 <br/>
 
-<img src="Logo.png" alt="Wavly App Icon" width="150" />
+<img src="Logo.png" alt="Wavly App Icon" width="144" />
 
 # Wavly
 
 ### Music, effortlessly fluid.
 
-*Aplikasi musik bergaya **Obsidian & Sonic Glass** untuk **Web**, **Windows (`.exe`)**, dan **Android (`.apk`)** — tanpa perlu database, tanpa login wajib, dan tanpa ekstensi browser.*
+*A modern **Obsidian & Sonic Glass** music streaming experience for **Web**, **Windows (`.exe`)**, and **Android (`.apk`)** — no database, no mandatory login, and no browser extension required.*
 
 <br/>
 
-[![Platforms](https://img.shields.io/badge/Platforms-Web%20%7C%20Windows%20.exe%20%7C%20Android%20.apk-FA2D55?style=for-the-badge&labelColor=0A0A0E)](#quick-start)
+[![Platforms](https://img.shields.io/badge/Platforms-Web%20%7C%20Windows%20.exe%20%7C%20Android%20.apk-FA2D55?style=for-the-badge&labelColor=0A0A0E)](#get-wavly)
+[![Zero Extension](https://img.shields.io/badge/Web-Zero%20Extension%20Direct%20Mode-22C55E?style=for-the-badge&labelColor=0A0A0E)](#features)
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-7C3AED?style=for-the-badge&labelColor=0A0A0E)](LICENSE)
-[![Zero Extension](https://img.shields.io/badge/Web-Zero%20Extension%20Direct%20Mode-22C55E?style=for-the-badge&labelColor=0A0A0E)](#1-jalankan-versi-web-1-klik-paling-mudah)
 
 <br/>
 
-[**Fitur Utama**](#-fitur-utama) · [**Cara Menjalankan (Quick Start)**](#-quick-start) · [**Build `.exe` & `.apk`**](#-build-installer-exe--apk) · [**Deploy ke Vercel**](#-deploy-web-ke-vercel) · [**Logo Kit**](logo-kit/brand-sheet.html)
+[**Features**](#-features) · [**Get Wavly**](#-get-wavly) · [**Quick Start**](#-quick-start) · [**Deploy on Vercel**](#-deploy-on-vercel) · [**Contributing**](#-community--contact)
 
 </div>
 
@@ -30,27 +30,27 @@
 
 ---
 
-## ✨ Fitur Utama
+## ✨ Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
 
-### 🎧 Audio & Playback
-- **Langsung Putar Tanpa Ekstensi & Tanpa Login** — Dilengkapi *built-in Direct Stream Proxy* sehingga musik langsung mengalir di browser maupun aplikasi desktop.
-- **Dual-Deck Gapless Crossfade** — Transisi antar lagu mulus (0–12 detik) dengan kurva *equal-power* (`cos`/`sin`) + **AutoMix [Beta]** (*beat-matching*).
-- **AutoPlay Radio** — Antrean otomatis terisi lagu serupa saat playlist selesai.
-- **Bit-Perfect USB DAC & Offline Mode (Android)** — Mendukung output audio presisi tinggi & unduhan offline di Android.
+### 🎧 Playback & Audio
+- **Instant Streaming, Zero Extension** — Built-in Direct Stream engine lets you play music immediately in the browser or desktop app without installing any extension or creating an account.
+- **Seamless Crossfade & AutoMix** — Dual-deck equal-power crossfade (0–12 seconds) plus beat-matched **AutoMix** transitions.
+- **AutoPlay Radio** — Automatically keeps the queue flowing with similar tracks when your playlist ends.
+- **Native Android Audio** — Powered by Jetpack Compose & Media3 with background playback, offline support, Android Auto, Cast, and Wear OS companion.
 
     </td>
     <td width="50%" valign="top">
 
-### 🎨 Pengalaman Wavly Obsidian & Sonic Glass
-- **Identitas Visual Obsidian & Sonic Glass** — Latar gelap `#09090D` dengan sentuhan kaca frosted dan aksen gradien **Pulse Rose → Electric Violet** (`#FA2D55 → #7C3AED`).
-- **Live Sonic Wave Visualizer** — Gelombang audio real-time 60fps pada kartu Studio Hero, kapsul pemutar melayang, dan mode layar penuh.
-- **Lirik Tersinkronisasi Per Kata** — Mengambil lirik *time-synced* otomatis (LRCLIB, lrc.red, LyricsPlus, dll.) dengan klik-baris untuk *seek*.
-- **Local Library Tanpa Database** — Simpan **Liked Songs**, **Recently Played**, dan **Custom Playlists** langsung di perangkat pengguna.
-- **Listen Together** — Dengar musik bareng teman secara *real-time* (server Go bawaan di `backend/`).
+### 🎨 Obsidian & Sonic Glass Experience
+- **Signature Visual Design** — Deep obsidian surfaces (`#09090D`), frosted glass chrome, and **Pulse Rose → Electric Violet** (`#FA2D55 → #7C3AED`) accents.
+- **Live Sonic Wave Visualizer** — Smooth 60fps reactive wave visualizer across the Studio Hero, floating player bar, and full-screen player.
+- **Word-Synced Lyrics** — Automatic time-synced lyrics with click-to-seek lines.
+- **Private On-Device Library** — Save **Liked Songs**, **Recently Played**, and **Custom Playlists** locally on your device — no server database needed.
+- **Listen Together** — Host or join real-time synchronized listening rooms with friends.
 
     </td>
   </tr>
@@ -58,96 +58,85 @@
 
 ---
 
+## 📥 Get Wavly
+
+Wavly runs across all major platforms with no mandatory account setup:
+
+| Platform | Package | Highlights |
+| :--- | :--- | :--- |
+| **Web Player** | Browser / PWA | Instant playback via Direct Stream Mode, zero extensions, built-in Download Portal (`/download`). |
+| **Windows Desktop** | `.exe` (Installer & Portable) | Standalone Electron app with local Direct Stream proxy — no browser required. |
+| **Android** | `.apk` (Universal) | Native Jetpack Compose + Media3 player for Android 8.0+. |
+
+- **Download directly:** Open the built-in **Download Portal (`/download`)** inside the Wavly Web App, or grab the latest installers from the [Releases](https://github.com/Sekiyyyyy/Wavly/releases/latest) page.
+- **Windows SmartScreen note:** Because open-source builds are not signed with a paid EV certificate, click **More info → Run anyway** if Windows SmartScreen prompts on first launch.
+
+---
+
 ## 🚀 Quick Start
 
-### 1. Jalankan Versi Web (1 Klik — Paling Mudah di Windows)
-Cukup **double-click** file **`Start-Wavly.bat`** di folder utama proyek!
-Otomatis menjalankan:
-* Server **Listen Together** lokal di `http://localhost:8787` *(jika Go terpasang)*
-* **Wavly Web (Direct Stream Mode)** di `http://localhost:5173`
-* Langsung membuka browser ke halaman utama Wavly — **tanpa perlu install ekstensi apa pun**.
-
-> **Menjalankan via Terminal (Windows / macOS / Linux):**
-> ```bash
-> cd web
-> corepack pnpm install
-> corepack pnpm dev
-> ```
-> Buka `http://localhost:5173` di browser favoritmu.
-
----
-
-## 📦 Build Installer `.exe` & `.apk`
-
-### 💻 Windows Desktop App (`.exe`)
-Aplikasi desktop Electron ini membungkus Wavly Web + *Direct Stream Proxy* secara lokal, sehingga berjalan mandiri dari internet pengguna tanpa browser tambahan.
+### Run Wavly Web Locally
+Requires **Node.js 22+**.
 
 ```bash
-cd desktop
-npm install
-npm run build:exe
+cd web
+corepack pnpm install
+corepack pnpm dev
 ```
-Hasil file siap distribusi akan tersimpan di `desktop/release/`:
-* `Wavly-1.0.0-Setup.exe` *(Installer Windows lengkap dengan shortcut)*
-* `Wavly-1.0.0-Portable.exe` *(Versi portabel, langsung klik jalan)*
 
-> Ingin tes jalan langsung tanpa mem-build installer? Jalankan `corepack pnpm --dir web build` lalu `npm --prefix desktop run dev`.
+Open `http://localhost:5173` in your browser.  
+*(On Windows, you can also double-click `Start-Wavly.bat` in the project root to launch Wavly with one click.)*
 
----
+### Build Installers from Source
 
-### 📱 Android App (`.apk`)
-Membutuhkan **JDK 17**, **Android SDK (API 37)**, **NDK**, dan **CMake 3.22.1+**.
+- **Windows Desktop (`.exe`):**
+  ```bash
+  cd desktop
+  npm install
+  npm run build:exe
+  ```
+  Outputs are saved to `desktop/release/` (`Wavly-1.0.0-Setup.exe` & `Wavly-1.0.0-Portable.exe`). See [desktop/README.md](desktop/README.md) for details.
 
-```powershell
-# Build Debug APK
-.\gradlew.bat assembleDevDebug
-
-# Jalankan Unit Test Kotlin Multiplatform
-.\gradlew.bat :shared:jvmTest :sharedUi:jvmTest
-```
-Hasil `.apk` berada di `app/build/outputs/apk/dev/debug/`.
-
----
-
-## ☁️ Deploy Web ke Vercel
-
-Wavly sudah dilengkapi [`web/vercel.json`](web/vercel.json) dan Serverless Proxy [`web/api/proxy.js`](web/api/proxy.js).
-
-1. Import repositori ini (`https://github.com/Sekiyyyyy/Wavly`) di [Vercel](https://vercel.com/new).
-2. Atur **Root Directory** ke `web`.
-3. Klik **Deploy** — selesai!
-   * **Portal Unduhan (`/download`)** otomatis terhubung ke `/api/download` sehingga pengunjung bisa langsung mengunduh `.exe` & `.apk` tanpa pindah ke halaman GitHub dan tanpa perlu setting Environment Variables manual.
-   * *(Opsional)* Tambahkan `VITE_PARTY_SERVER_URL` jika kamu juga men-deploy server *Listen Together* (`backend/`), atau override tautan unduhan via `VITE_WINDOWS_SETUP_URL` / `VITE_WINDOWS_PORTABLE_URL` / `VITE_ANDROID_APK_URL`.
-
-> [!TIP]
-> Karena tidak memakai database server, aplikasi ini langsung jalan tanpa setup DB. Untuk performa streaming publik yang paling stabil dari IP rumah pengguna (tanpa batas timeout serverless), aplikasi **Windows `.exe`** dan **Android `.apk`** adalah pilihan terbaik.
+- **Android (`.apk`):**  
+  Requires **JDK 17**, **Android SDK (API 37)**, **NDK**, and **CMake 3.22.1+**.
+  ```bash
+  ./gradlew :app:assembleProdDebug
+  ```
 
 ---
 
-## 🗂️ Struktur Proyek
+## ☁️ Deploy on Vercel
 
-| Folder | Teknologi | Fungsi |
-| :--- | :--- | :--- |
-| `web/` | React 19, Vite, TypeScript, Tailwind CSS v4, Zustand | Web Player (*Zero-Extension Direct Stream* + Local Library + Vercel config) |
-| `desktop/` | Electron, `electron-builder` | Aplikasi Windows Desktop (`.exe` installer & portable) |
-| `app/`, `tv/`, `wearos/` | Kotlin, Jetpack Compose, Media3, C/C++ DSP | Aplikasi Native Android (`.apk`), Android TV, dan Wear OS (`com.wavly.music`) |
-| `shared/`, `sharedUi/` | Kotlin Multiplatform, Compose Multiplatform | Logika antrean, lirik, dan komponen UI bersama |
-| `backend/` | Go 1.27+, WebSocket | Server *Listen Together* real-time tanpa database |
-| `logo-kit/` | SVG, PNG, ICO, PWA, CSS/JSON Tokens | Paket Brand & Logo Kit lengkap Wavly ([buka preview](logo-kit/brand-sheet.html)) |
+Wavly Web includes pre-configured Vercel routing and serverless endpoints ([`web/vercel.json`](web/vercel.json), [`web/api/proxy.js`](web/api/proxy.js), and [`web/api/download.js`](web/api/download.js)):
+
+1. Import this repository in [Vercel](https://vercel.com/new).
+2. Set **Root Directory** to `web`.
+3. Click **Deploy** — no database or required environment variables needed.
+
+*(Optional: set `VITE_PARTY_SERVER_URL` if you host the `backend/` Listen Together server, or override download links with `VITE_WINDOWS_SETUP_URL`, `VITE_WINDOWS_PORTABLE_URL`, and `VITE_ANDROID_APK_URL`.)*
 
 ---
 
 ## 🎨 Brand & Logo Kit
 
-Seluruh aset logo resmi **Wavly** (27 master SVG, 49 PNG transparan resolusi tinggi, app icon iOS/Android/Windows, favicon, banner sosial, serta `tokens.css` & `tokens.json`) tersedia di folder [`logo-kit/`](logo-kit/). Buka [`logo-kit/brand-sheet.html`](logo-kit/brand-sheet.html) di browser untuk pratinjau interaktif.
+Official Wavly brand assets (vector SVGs, high-resolution PNGs, app icons, favicons, social banners, and design tokens) live in [`logo-kit/`](logo-kit/). Open [`logo-kit/brand-sheet.html`](logo-kit/brand-sheet.html) in a browser to preview the complete kit.
 
 ---
 
-## 📄 Lisensi & Atribusi
+## 🤝 Community & Contact
 
-**Wavly** adalah perangkat lunak *open-source* di bawah lisensi **GNU General Public License v3.0 (GPLv3)** — lihat [LICENSE](LICENSE).
+- **Contributing:** Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+- **Code of Conduct:** Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Security:** Report vulnerabilities privately following [SECURITY.md](SECURITY.md).
+- **Maintainer Contact:** `rzkyalfianno@gmail.com`
 
-Wavly merupakan pengembangan dan perombakan produk independen yang dibangun di atas basis *open-source* [BitChord](https://github.com/kushagrasinghx/BitChord). Daftar kredit dan atribusi lengkap tersedia di [NOTICE.md](NOTICE.md).
+---
+
+## 📄 License & Attribution
+
+**Wavly** is free and open-source software licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](LICENSE).
+
+Wavly is an independent rebrand and product evolution built upon the open-source [BitChord](https://github.com/kushagrasinghx/BitChord) codebase. Full credits and third-party attributions are documented in [NOTICE.md](NOTICE.md).
 
 > [!NOTE]
-> Wavly tidak berafiliasi dengan Google LLC, YouTube, Apple, maupun Spotify. Gunakan secara bertanggung jawab sesuai hukum yang berlaku.
+> Wavly is not affiliated with Google LLC, YouTube, Apple, or Spotify. Please use responsibly in accordance with applicable laws and terms of service.

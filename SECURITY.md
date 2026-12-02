@@ -14,12 +14,12 @@ Wavly ships often, so only the latest release gets security fixes. If you're on 
 
 **Please don't open a public issue, discussion or pull request for a security problem.**
 
-Report it privately through GitHub: go to the repository's **Security** tab and click **Report a vulnerability**. Only the maintainers can see the report.
+Report it privately through GitHub: go to the repository's **Security** tab and click **Report a vulnerability**, or email the maintainer directly at `rzkyalfianno@gmail.com`. Only the maintainers can see the report.
 
 Please include:
 
 - what the problem is and what an attacker could do with it
-- the affected part (Android app, TV, Wear OS, web app, browser extension or Listen Together server) and version
+- the affected part (Android app, TV, Wear OS, Windows desktop app, web app, or Listen Together server) and version
 - steps to reproduce, or a proof of concept
 - anything you know about a fix
 
@@ -29,7 +29,7 @@ Wavly is maintained by volunteers. We aim to acknowledge a report within 7 days 
 
 In scope:
 
-- The Wavly apps in this repository: Android (phone, TV, Wear OS), the web app and the browser extension
+- The Wavly apps in this repository: Android (phone, TV, Wear OS), Windows desktop app, and the web app
 - The Listen Together server in `backend/`
 - How Wavly stores and sends account data: Discord, Google and Drive sign-ins, SMB credentials, backups and party codes
 - The build and release pipeline in `.github/workflows`
