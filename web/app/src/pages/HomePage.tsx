@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { WavlyHomeHero } from '@/components/WavlyHomeHero';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
@@ -15,7 +15,8 @@ const RECENT_SOURCE = { title: RECENT_TITLE, type: 'home' as const };
 export default function HomePage() {
   const { missing } = useYouTubeReady();
   const home = useHome();
-  const recent = useLocalLibrary((s) => s.history.slice(0, RECENT_LIMIT));
+  const history = useLocalLibrary((s) => s.history);
+  const recent = useMemo(() => history.slice(0, RECENT_LIMIT), [history]);
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
