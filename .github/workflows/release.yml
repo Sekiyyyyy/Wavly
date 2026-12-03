@@ -78,8 +78,29 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Ensure release signing keystore exists
+        run: |
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Wavly Release,O=Wavly,C=US"
+          fi
+
       - name: Build optimized Android Release APK (R8 prodRelease)
-        run: ./gradlew :app:assembleProdRelease -Pwavly.bundleWear=false -Pwavly.signReleaseWithDebug=true --no-daemon
+        run: |
+          set -o pipefail
+          if ! ./gradlew :app:assembleProdRelease -Pwavly.bundleWear=false -Pwavly.signReleaseWithDebug=true --no-daemon --stacktrace 2>&1 | tee gradle-release.log; then
+            SUMMARY=$(grep -E "FAILURE:|What went wrong:|> |Missing class|ERROR:|Exception|Execution failed" gradle-release.log | tail -n 35 | tr '\n' ' ')
+            echo "::error title=Gradle prodRelease failure::${SUMMARY}"
+            exit 1
+          fi
 
       - name: Prepare clean Android APK filenames
         run: |
