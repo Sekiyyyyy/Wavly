@@ -342,7 +342,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<WindowsMark size={17} />}
               title="Windows Installer"
-              detail="Windows 10 / 11 (64-bit) · Pasang permanen dengan shortcut Start Menu"
+              detail="Windows 10/11 (64-bit) · Installer standar dengan shortcut"
               filename={windowsFilename}
               sizeBytes={winSetupInfo?.size ?? 0}
               href={winSetupHref}
@@ -352,7 +352,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<WindowsMark size={17} />}
               title="Windows Portable"
-              detail="Windows 10 / 11 (64-bit) · Langsung jalankan tanpa proses instalasi"
+              detail="Windows 10/11 (64-bit) · Langsung jalan tanpa install"
               filename={portableFilename}
               sizeBytes={winPortableInfo?.size ?? 0}
               href={winPortableHref}
@@ -369,7 +369,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<AndroidMark size={18} />}
               title="Android APK (ARM64)"
-              detail="Android 8.0+ · Ukuran lebih ringan, cocok untuk mayoritas HP modern"
+              detail="Android 8.0+ · Ringan, cocok untuk mayoritas HP"
               filename={androidFilename}
               sizeBytes={androidInfo?.size ?? 0}
               href={androidHref}
@@ -379,7 +379,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<AndroidMark size={18} />}
               title="Android APK (Universal)"
-              detail="Android 8.0+ · Untuk perangkat 32-bit atau jika versi ARM64 tidak kompatibel"
+              detail="Android 8.0+ · Kompatibel untuk perangkat 32-bit lama"
               filename={androidUniversalFilename}
               sizeBytes={androidUniversalInfo?.size ?? 0}
               href={androidUniversalHref}
@@ -389,7 +389,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<AppleMark size={18} />}
               title="iOS App (IPA)"
-              detail="iOS 16.0+ · Background audio, kontrol Lock Screen & Dynamic Island"
+              detail="iOS 16.0+ · Background audio & Lock Screen"
               filename={iosFilename}
               sizeBytes={iosInfo?.size ?? 0}
               href={iosHref}
