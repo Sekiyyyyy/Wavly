@@ -1,13 +1,13 @@
 import { Download, Menu, Search } from 'lucide-react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
-import { isDesktopApp } from '@/lib/platform';
+import { isInstalledNativeApp } from '@/lib/platform';
 import { useUi } from '@/state/ui';
 
 /** Below 484px the sidebar folds into this sticky top bar and a slide-over drawer. */
 export function MobileTopBar() {
   const setDrawerOpen = useUi((s) => s.setDrawerOpen);
-  const desktopApp = isDesktopApp();
+  const nativeApp = isInstalledNativeApp();
   return (
     <header className="hidden max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-[calc(var(--z-web-chrome)-2)] max-sm:grid max-sm:h-(--mobile-top-bar-height) max-sm:grid-cols-[72px_1fr_72px] max-sm:items-center max-sm:px-2.5 max-sm:glass-material">
       <button className="grid size-10 place-items-center rounded-full text-primary" aria-label="Open menu" onClick={() => setDrawerOpen(true)}>
@@ -31,11 +31,11 @@ export function MobileTopBar() {
         >
           <Search size={18} strokeWidth={2.1} />
         </PrefetchLink>
-        {!desktopApp && (
+        {!nativeApp && (
           <PrefetchLink
             to="/download"
             className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:text-primary"
-            aria-label="Download Wavly APK / EXE"
+            aria-label="Download Wavly App"
             title="Download Portal"
           >
             <Download size={18} strokeWidth={2.1} />

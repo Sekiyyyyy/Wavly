@@ -17,7 +17,7 @@ import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicEqualizerBars } from '@/components/SonicWaveVisualizer';
 import { HomeIcon, NewIcon, SearchIcon, type NavIconProps } from '@/components/icons/NavIcons';
-import { isDesktopApp } from '@/lib/platform';
+import { isInstalledNativeApp, isIosNativeApp } from '@/lib/platform';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
@@ -89,7 +89,8 @@ export function Sidebar() {
   const playlists = useLocalLibrary((s) => s.playlists);
   const openCreatePlaylistModal = useUi((s) => s.openCreatePlaylistModal);
   const close = () => setDrawerOpen(false);
-  const desktopApp = isDesktopApp();
+  const nativeApp = isInstalledNativeApp();
+  const iosApp = isIosNativeApp();
   const [importOpen, setImportOpen] = useState(false);
 
   // Mobile drawer always renders expanded labels when open.
@@ -310,7 +311,7 @@ export function Sidebar() {
             </div>
           )}
           <div className={collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center justify-between pt-0.5'}>
-            {!desktopApp ? (
+            {!nativeApp ? (
               <PrefetchNavLink
                 className={
                   collapsed
@@ -318,15 +319,15 @@ export function Sidebar() {
                     : 'inline-flex items-center gap-1.5 rounded-nav px-2 py-1 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:font-semibold aria-[current=page]:text-key'
                 }
                 to="/download"
-                title={collapsed ? 'Download APK / EXE' : undefined}
-                aria-label={collapsed ? 'Download APK / EXE' : undefined}
+                title={collapsed ? 'Download App' : undefined}
+                aria-label={collapsed ? 'Download App' : undefined}
                 onClick={close}
               >
                 <Download size={15} strokeWidth={2.1} />
-                {!collapsed && <span>Download APK / EXE</span>}
+                {!collapsed && <span>Download App</span>}
               </PrefetchNavLink>
             ) : !collapsed ? (
-              <span className="ps-1 type-caption-1 text-tertiary">Wavly Desktop</span>
+              <span className="ps-1 type-caption-1 text-tertiary">{iosApp ? 'Wavly iOS' : 'Wavly Desktop'}</span>
             ) : null}
             <PrefetchNavLink
               to="/settings"

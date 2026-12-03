@@ -1,4 +1,4 @@
-name: Build & Publish Wavly Installers (.exe & .apk)
+name: Build & Publish Wavly Installers (.exe, .apk & .ipa)
 
 on:
   push:
@@ -135,9 +135,74 @@ jobs:
           name: wavly-android-apk
           path: dist-release/*.apk
 
+  build-ios:
+    name: Build iOS (.ipa)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Wavly Web bundle
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @wavly/app build
+
+      - name: Bundle web assets and iOS app icon
+        run: |
+          rm -rf ios/Wavly/web-dist/*
+          rm -f ios/Wavly/web-dist/.gitkeep
+          cp -R web/app/dist/. ios/Wavly/web-dist/
+          sips -z 1024 1024 desktop/resources/icon.png --out ios/Wavly/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          ls -la ios/Wavly/web-dist/ | head -n 20
+
+      - name: Install XcodeGen and generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+
+      - name: Build unsigned iOS app (Wavly.app)
+        run: |
+          set -o pipefail
+          if ! xcodebuild \
+            -project ios/Wavly.xcodeproj \
+            -scheme Wavly \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ios-build.log; then
+            SUMMARY=$(grep -E "error:|fatal error:|BUILD FAILED" ios-build.log | tail -n 30 | tr '\n' ' ')
+            echo "::error title=Xcode iOS build failure::${SUMMARY}"
+            exit 1
+          fi
+
+      - name: Package Wavly-iOS.ipa
+        run: |
+          mkdir -p ios/ipa-stage/Payload dist-release
+          cp -R ios/DerivedData/Build/Products/Release-iphoneos/Wavly.app ios/ipa-stage/Payload/Wavly.app
+          (cd ios/ipa-stage && zip -qry "$GITHUB_WORKSPACE/dist-release/Wavly-iOS.ipa" Payload)
+          ls -lh dist-release/Wavly-iOS.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavly-ios-ipa
+          path: dist-release/Wavly-iOS.ipa
+
   publish-release:
     name: Publish Installers to Download Portal
-    needs: [build-windows, build-android]
+    needs: [build-windows, build-android, build-ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -168,3 +233,4 @@ jobs:
             release-assets/Wavly-Portable.exe
             release-assets/Wavly-Android.apk
             release-assets/Wavly-Android-Universal.apk
+            release-assets/Wavly-iOS.ipa

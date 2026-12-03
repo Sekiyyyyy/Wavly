@@ -12,6 +12,10 @@ const LOCAL_APK_DIRS = [
   path.resolve(__dirname, '../../app/build/outputs/apk/prod/release'),
   path.resolve(__dirname, '../../app/build/outputs/apk/prod/debug'),
 ];
+const LOCAL_IPA_DIRS = [
+  path.resolve(__dirname, '../../dist-release'),
+  path.resolve(__dirname, '../../ios/release'),
+];
 
 let cachedRelease = null;
 let cachedAt = 0;
@@ -115,6 +119,20 @@ function findLocalFile(kind) {
       }
       return null;
     }
+    if (kind === 'ios-ipa') {
+      for (const dir of LOCAL_IPA_DIRS) {
+        if (!fs.existsSync(dir)) continue;
+        const entries = fs.readdirSync(dir);
+        const match =
+          entries.find((n) => /^wavly.*ios.*\.ipa$/i.test(n)) ||
+          entries.find((n) => n.toLowerCase().endsWith('.ipa'));
+        if (!match) continue;
+        const fullPath = path.join(dir, match);
+        const stat = fs.statSync(fullPath);
+        return { name: match, size: stat.size, localPath: fullPath };
+      }
+      return null;
+    }
   } catch {
     return null;
   }
@@ -145,6 +163,14 @@ function matchAsset(assets, kind) {
   if (kind === 'android-apk-universal') {
     return (
       assets.find((a) => /universal.*\.apk$/i.test(a.name)) ||
+      null
+    );
+  }
+  if (kind === 'ios-ipa') {
+    return (
+      assets.find((a) => /^wavly-ios\.ipa$/i.test(a.name)) ||
+      assets.find((a) => /^wavly.*ios.*\.ipa$/i.test(a.name)) ||
+      assets.find((a) => /\.ipa$/i.test(a.name)) ||
       null
     );
   }
@@ -235,9 +261,10 @@ export async function handleWavlyDownload(req, res, next) {
     const windowsPortable = buildFileEntry('windows-portable', release);
     const androidApk = buildFileEntry('android-apk', release);
     const androidApkUniversal = buildFileEntry('android-apk-universal', release);
+    const iosIpa = buildFileEntry('ios-ipa', release);
 
     const payload = {
-      version: release?.tag_name?.replace(/^v/i, '') || '1.12.4',
+      version: release?.tag_name?.replace(/^v/i, '') || '1.13.0',
       publishedAt: release?.published_at || null,
       files: {
         windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
@@ -254,6 +281,7 @@ export async function handleWavlyDownload(req, res, next) {
           size: androidApkUniversal.size,
           url: androidApkUniversal.url,
         },
+        iosIpa: { ready: iosIpa.ready, name: iosIpa.name, size: iosIpa.size, url: iosIpa.url },
       },
     };
 
@@ -268,7 +296,8 @@ export async function handleWavlyDownload(req, res, next) {
     fileKind !== 'windows-setup' &&
     fileKind !== 'windows-portable' &&
     fileKind !== 'android-apk' &&
-    fileKind !== 'android-apk-universal'
+    fileKind !== 'android-apk-universal' &&
+    fileKind !== 'ios-ipa'
   ) {
     res.statusCode = 400;
     res.setHeader('Content-Type', 'text/plain');

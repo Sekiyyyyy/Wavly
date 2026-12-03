@@ -17,7 +17,7 @@ import { LogoMark } from '@/components/icons/LogoMark';
 import { config } from '@/config';
 import { useDirectProxy } from '@/lib/directProxy';
 
-type DeviceKind = 'windows' | 'android' | 'other';
+type DeviceKind = 'windows' | 'android' | 'ios' | 'other';
 
 interface DownloadFileInfo {
   ready: boolean;
@@ -34,12 +34,29 @@ interface DownloadPortalInfo {
     windowsPortable: DownloadFileInfo;
     androidApk: DownloadFileInfo;
     androidApkUniversal?: DownloadFileInfo;
+    iosIpa?: DownloadFileInfo;
   };
+}
+
+function AppleLogoIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M16.37 12.66c-.03-2.16 1.76-3.2 1.84-3.25-1.01-1.47-2.57-1.67-3.13-1.69-1.33-.14-2.61.79-3.29.79-.68 0-1.72-.77-2.83-.75-1.46.02-2.8.85-3.55 2.15-1.51 2.63-.39 6.52 1.09 8.65.72 1.04 1.58 2.21 2.71 2.17 1.09-.04 1.5-.7 2.81-.7 1.32 0 1.69.7 2.84.68 1.17-.02 1.91-1.06 2.63-2.11.83-1.21 1.17-2.38 1.19-2.44-.03-.01-2.29-.88-2.31-3.5ZM14.22 6.23c.6-.73 1.01-1.74.9-2.75-.87.04-1.93.58-2.55 1.31-.56.64-1.04 1.67-.91 2.66.97.08 1.96-.49 2.56-1.22Z" />
+    </svg>
+  );
 }
 
 function detectDevice(): DeviceKind {
   if (typeof navigator === 'undefined') return 'other';
   const ua = navigator.userAgent.toLowerCase();
+  if (
+    ua.includes('iphone') ||
+    ua.includes('ipad') ||
+    ua.includes('ipod') ||
+    (ua.includes('macintosh') && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1)
+  ) {
+    return 'ios';
+  }
   if (ua.includes('android')) return 'android';
   if (ua.includes('windows') || ua.includes('win64') || ua.includes('win32')) return 'windows';
   return 'other';
@@ -123,14 +140,14 @@ function DownloadAction({
   );
 }
 
-/** Built-in Wavly Download Portal for Windows (.exe) and Android (.apk) — direct download, zero GitHub redirect. */
+/** Built-in Wavly Download Portal for Windows (.exe), Android (.apk), and iOS (.ipa) — direct download, zero GitHub redirect. */
 export default function DownloadPage() {
   const device = useMemo(() => detectDevice(), []);
   const directProxy = useDirectProxy();
 
   const [portalInfo, setPortalInfo] = useState<DownloadPortalInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pendingPlatform, setPendingPlatform] = useState<'windows' | 'android' | null>(null);
+  const [pendingPlatform, setPendingPlatform] = useState<'windows' | 'android' | 'ios' | null>(null);
 
   const loadInfo = useCallback(async () => {
     setLoading(true);
@@ -155,6 +172,7 @@ export default function DownloadPage() {
   const winPortableInfo = portalInfo?.files.windowsPortable;
   const androidInfo = portalInfo?.files.androidApk;
   const androidUniversalInfo = portalInfo?.files.androidApkUniversal;
+  const iosInfo = portalInfo?.files.iosIpa;
 
   const winSetupHref = config.windowsSetupUrl || (winSetupInfo?.ready && winSetupInfo.url ? winSetupInfo.url : '');
   const winPortableHref =
@@ -162,15 +180,23 @@ export default function DownloadPage() {
   const androidHref = config.androidApkUrl || (androidInfo?.ready && androidInfo.url ? androidInfo.url : '');
   const androidUniversalHref =
     androidUniversalInfo?.ready && androidUniversalInfo.url ? androidUniversalInfo.url : '';
+  const iosHref = config.iosIpaUrl || (iosInfo?.ready && iosInfo.url ? iosInfo.url : '');
 
-  const windowsVersion = portalInfo?.version || config.appVersion.windows;
-  const windowsFilename = winSetupInfo?.name || `Wavly-${windowsVersion}-Setup.exe`;
-  const portableFilename = winPortableInfo?.name || `Wavly-${windowsVersion}-Portable.exe`;
+  const releaseVersion = portalInfo?.version || config.appVersion.windows;
+  const windowsFilename = winSetupInfo?.name || `Wavly-${releaseVersion}-Setup.exe`;
+  const portableFilename = winPortableInfo?.name || `Wavly-${releaseVersion}-Portable.exe`;
   const androidFilename = androidInfo?.name || `Wavly-${config.appVersion.android}.apk`;
   const androidUniversalFilename = androidUniversalInfo?.name || `Wavly-${config.appVersion.android}-Universal.apk`;
+  const iosFilename = iosInfo?.name || 'Wavly-iOS.ipa';
 
   const deviceLabel =
-    device === 'windows' ? 'Detected: Windows PC' : device === 'android' ? 'Detected: Android' : 'Web Browser';
+    device === 'windows'
+      ? 'Detected: Windows PC'
+      : device === 'android'
+        ? 'Detected: Android'
+        : device === 'ios'
+          ? 'Detected: iPhone / iPad'
+          : 'Web Browser';
 
   const windowsCard = (
     <article
@@ -187,7 +213,7 @@ export default function DownloadPage() {
           <div>
             <h2 className="type-title-2 text-primary">Wavly for Windows</h2>
             <p className="type-callout text-secondary">
-              v{windowsVersion} · Windows 10 / 11 (64-bit)
+              v{releaseVersion} · Windows 10 / 11 (64-bit)
             </p>
           </div>
         </div>
@@ -219,7 +245,7 @@ export default function DownloadPage() {
         </li>
       </ul>
 
-      <div className="mt-6 flex flex-col gap-2.5">
+      <div className="mt-auto pt-6 flex flex-col gap-2.5">
         <DownloadAction
           href={winSetupHref}
           filename={windowsFilename}
@@ -305,7 +331,7 @@ export default function DownloadPage() {
         </li>
       </ul>
 
-      <div className="mt-6 flex flex-col gap-2.5">
+      <div className="mt-auto pt-6 flex flex-col gap-2.5">
         <DownloadAction
           href={androidHref}
           filename={androidFilename}
@@ -345,10 +371,93 @@ export default function DownloadPage() {
     </article>
   );
 
-  const orderedCards = device === 'android' ? [androidCard, windowsCard] : [windowsCard, androidCard];
+  const iosCard = (
+    <article
+      key="ios"
+      className={`wavly-sonic-card relative flex flex-col rounded-[20px] p-6 transition-all ${
+        device === 'ios' ? 'ring-1 ring-key/50' : ''
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="grid size-12 flex-none place-items-center rounded-[14px] bg-[linear-gradient(135deg,#2a2a38,#fa2d55)] text-white shadow-[var(--wavly-glow-shadow)]">
+            <AppleLogoIcon size={23} />
+          </div>
+          <div>
+            <h2 className="type-title-2 text-primary">Wavly for iOS</h2>
+            <p className="type-callout text-secondary">
+              v{releaseVersion} · iOS 16.0+ (.ipa)
+            </p>
+          </div>
+        </div>
+        {device === 'ios' && (
+          <span className="inline-flex items-center gap-1 rounded-pill border border-key/35 bg-nav-selected px-2.5 py-1 type-caption-2 text-key uppercase tracking-[0.06em]">
+            <Sparkles size={11} />
+            Recommended
+          </span>
+        )}
+      </div>
+
+      <p className="mt-4 type-body-reduced text-secondary">
+        Aplikasi native iPhone &amp; iPad dengan audio latar belakang penuh, kontrol Lock Screen &amp; Dynamic Island, serta
+        Direct Stream Proxy bawaan.
+      </p>
+
+      <ul className="mt-4 space-y-2 type-callout text-secondary">
+        <li className="flex items-center gap-2">
+          <CheckCircle2 size={15} className="flex-none text-key" />
+          <span>Pemutaran layar mati, Lock Screen, AirPods &amp; Dynamic Island</span>
+        </li>
+        <li className="flex items-center gap-2">
+          <CheckCircle2 size={15} className="flex-none text-key" />
+          <span>Built-in Direct Stream Proxy &amp; unduhan lagu offline lokal</span>
+        </li>
+        <li className="flex items-center gap-2">
+          <CheckCircle2 size={15} className="flex-none text-key" />
+          <span>Tanpa akun wajib — library &amp; playlist tersimpan privat di iPhone</span>
+        </li>
+      </ul>
+
+      <div className="mt-auto pt-6 flex flex-col gap-2.5">
+        <DownloadAction
+          href={iosHref}
+          filename={iosFilename}
+          label="Download iOS App (.ipa)"
+          meta={`${iosFilename} · ${formatSize(iosInfo?.size ?? 0, 'Unsigned IPA')} · iPhone & iPad`}
+          primary
+          loading={loading && !iosHref}
+          onPendingClick={() => setPendingPlatform('ios')}
+        />
+      </div>
+
+      {pendingPlatform === 'ios' && !iosHref && (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-[12px] border border-key/30 bg-nav-selected p-3.5 type-callout text-primary">
+          <p className="text-secondary">
+            Paket iOS <code className="text-primary">.ipa</code> sedang otomatis dibangun oleh server cloud (~4–6 menit). Klik
+            cek ulang sebentar lagi.
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadInfo()}
+            className="inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3 py-1.5 type-caption-1 font-semibold text-primary hover:bg-quaternary"
+          >
+            <RefreshCw size={12} />
+            <span>Cek lagi</span>
+          </button>
+        </div>
+      )}
+    </article>
+  );
+
+  const orderedCards =
+    device === 'ios'
+      ? [iosCard, androidCard, windowsCard]
+      : device === 'android'
+        ? [androidCard, iosCard, windowsCard]
+        : [windowsCard, androidCard, iosCard];
 
   return (
-    <div className="mx-auto max-w-[calc(1040px+2*var(--body-gutter))] pb-[120px]">
+    <div className="mx-auto max-w-[calc(1140px+2*var(--body-gutter))] pb-[120px]">
       <PageHeader title="Download Portal" />
 
       <div className="mx-(--body-gutter) mt-4 space-y-6">
@@ -379,7 +488,7 @@ export default function DownloadPage() {
               </div>
 
               <h2 className="mt-3 type-[800_28px/34px] tracking-[-0.025em] text-primary max-sm:type-[800_22px/28px]">
-                Dengarkan Wavly di <span className="wavly-gradient-text">Windows &amp; Android</span>.
+                Dengarkan Wavly di <span className="wavly-gradient-text">Windows, Android &amp; iOS</span>.
               </h2>
               <p className="mt-1.5 max-w-[600px] type-body-reduced text-secondary">
                 Unduh langsung dari portal ini tanpa pindah halaman, tanpa ekstensi browser, tanpa login wajib, dan tanpa
@@ -390,7 +499,7 @@ export default function DownloadPage() {
         </section>
 
         {/* Platform Cards */}
-        <section className="grid grid-cols-2 gap-5 max-md:grid-cols-1" aria-label="Platform Downloads">
+        <section className="grid grid-cols-3 gap-5 max-lg:grid-cols-2 max-md:grid-cols-1" aria-label="Platform Downloads">
           {orderedCards}
         </section>
 
@@ -417,7 +526,7 @@ export default function DownloadPage() {
         </section>
 
         {/* Installation Guide */}
-        <section className="grid grid-cols-2 gap-5 max-md:grid-cols-1" aria-label="Panduan Instalasi">
+        <section className="grid grid-cols-3 gap-5 max-lg:grid-cols-1" aria-label="Panduan Instalasi">
           <div className="rounded-[16px] border border-divider bg-quinary p-5">
             <div className="flex items-center gap-2 text-primary">
               <Package size={17} className="text-key" />
@@ -451,6 +560,28 @@ export default function DownloadPage() {
               </li>
               <li>
                 Ketuk <strong className="text-primary">Install</strong> dan buka aplikasi Wavly.
+              </li>
+            </ol>
+          </div>
+
+          <div className="rounded-[16px] border border-divider bg-quinary p-5">
+            <div className="flex items-center gap-2 text-primary">
+              <AppleLogoIcon size={17} />
+              <h3 className="type-title-3-emphasized">Cara Install di iPhone (.ipa)</h3>
+            </div>
+            <ol className="mt-3 list-decimal space-y-1.5 ps-5 type-callout text-secondary">
+              <li>
+                Unduh file <strong className="text-primary">Wavly-iOS.ipa</strong> dari tombol iOS di atas.
+              </li>
+              <li>
+                Pasang ke iPhone dengan installer IPA pilihanmu (mis. <strong className="text-primary">Sideloadly</strong>{' '}
+                lewat PC/Mac, <strong className="text-primary">TrollStore</strong>, atau{' '}
+                <strong className="text-primary">E-Sign</strong>).
+              </li>
+              <li>
+                Jika muncul <em>Untrusted Developer</em>, buka{' '}
+                <strong className="text-primary">Settings → General → VPN &amp; Device Management</strong> lalu ketuk{' '}
+                <strong className="text-primary">Trust</strong>.
               </li>
             </ol>
           </div>

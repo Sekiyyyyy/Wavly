@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { config } from '@/config';
-import { isDesktopApp } from '@/lib/platform';
+import { isDesktopApp, isInstalledNativeApp } from '@/lib/platform';
 
 const DISMISSED_KEY = 'wavly:dismissed-update-version';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -29,6 +29,9 @@ export function isNewerVersion(remote: string, current: string): boolean {
 export function getCurrentAppVersion(): string {
   if (typeof window !== 'undefined' && window.wavlyDesktop?.version) {
     return window.wavlyDesktop.version;
+  }
+  if (typeof window !== 'undefined' && window.wavlyNative?.version) {
+    return window.wavlyNative.version;
   }
   return config.appVersion.windows;
 }
@@ -80,7 +83,7 @@ export const useAppUpdate = create<UpdateState>((set, get) => ({
         if (!res.ok) throw new Error(res.error || 'Unable to check updates');
         data = { version: res.version, publishedAt: res.publishedAt ?? null };
       } else {
-        const endpoint = isDesktopApp() ? config.downloadInfoApiUrl : '/api/download?info=1';
+        const endpoint = isInstalledNativeApp() ? config.downloadInfoApiUrl : '/api/download?info=1';
         const res = await fetch(endpoint, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         data = (await res.json()) as { version?: string; publishedAt?: string | null };
@@ -124,6 +127,10 @@ export const useAppUpdate = create<UpdateState>((set, get) => ({
     const url = config.downloadPortalUrl;
     if (typeof window !== 'undefined' && window.wavlyDesktop?.openExternal) {
       void window.wavlyDesktop.openExternal(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && window.wavlyNative?.openExternal) {
+      window.wavlyNative.openExternal(url);
       return;
     }
     if (typeof window !== 'undefined') {

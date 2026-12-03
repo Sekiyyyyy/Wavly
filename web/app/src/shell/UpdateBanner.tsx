@@ -1,6 +1,6 @@
 import { ArrowUpRight, Download, X } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { isDesktopApp } from '@/lib/platform';
+import { isInstalledNativeApp } from '@/lib/platform';
 import { useAppUpdate } from '@/state/appUpdate';
 
 /**
@@ -18,7 +18,7 @@ export function UpdateBanner() {
   if (!updateAvailable || dismissed || !latestVersion) return null;
 
   const handleUpdate = () => {
-    if (isDesktopApp()) {
+    if (isInstalledNativeApp()) {
       openDownloadPortal();
     } else {
       navigate('/download');

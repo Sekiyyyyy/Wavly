@@ -12,9 +12,11 @@ export const config = {
   windowsSetupUrl: (import.meta.env.VITE_WINDOWS_SETUP_URL ?? '').trim(),
   windowsPortableUrl: (import.meta.env.VITE_WINDOWS_PORTABLE_URL ?? '').trim(),
   androidApkUrl: (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim(),
+  iosIpaUrl: (import.meta.env.VITE_IOS_IPA_URL ?? '').trim(),
   appVersion: {
-    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.12.4',
-    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.12.4',
+    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.13.0',
+    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.13.0',
+    ios: (import.meta.env.VITE_IOS_VERSION ?? '').trim() || '1.13.0',
   },
   /** Public Wavly Download Portal URL used by in-app update notifications. */
   downloadPortalUrl: 'https://wavly-web.vercel.app/download',

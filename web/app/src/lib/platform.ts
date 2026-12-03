@@ -53,6 +53,21 @@ declare global {
         playlistId: string,
       ) => Promise<{ ok: boolean; title?: string; tracks?: DesktopImportedTrackMeta[]; error?: string }>;
     };
+    wavlyNative?: {
+      platform: 'ios';
+      isNativeApp: boolean;
+      version?: string;
+      openExternal?: (url: string) => void;
+      sendPlayerState?: (state: {
+        hasTrack: boolean;
+        playing: boolean;
+        title: string;
+        artist: string;
+        durationSec: number;
+        artworkUrl: string | null;
+      }) => void;
+    };
+    __wavlyNativeMediaCommand?: (cmd: 'play' | 'pause' | 'play-pause' | 'next' | 'previous') => void;
   }
 }
 
@@ -68,4 +83,14 @@ export function isDesktopApp(): boolean {
   if (typeof window === 'undefined') return false;
   if (window.wavlyDesktop?.isDesktopApp) return true;
   return typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent);
+}
+
+/** True when running inside the packaged Wavly iOS (.ipa) app. */
+export function isIosNativeApp(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.wavlyNative?.isNativeApp);
+}
+
+/** True when running inside any installed native Wavly app (.exe or .ipa). */
+export function isInstalledNativeApp(): boolean {
+  return isDesktopApp() || isIosNativeApp();
 }

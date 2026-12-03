@@ -22,11 +22,12 @@ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 const FullScreenPlayer = lazy(() => import('./FullScreenPlayer').then((m) => ({ default: m.FullScreenPlayer })));
 
-/** Syncs player playback/like state to the Windows Electron Taskbar Thumbnail Toolbar & listens to taskbar clicks. */
+/** Syncs player playback/like state to Electron Taskbar (Windows) & MPNowPlayingInfoCenter (iOS .ipa). */
 function useDesktopMediaBridge() {
   useEffect(() => {
-    const bridge = window.wavlyDesktop;
-    if (!bridge?.isDesktopApp) return;
+    const desktopBridge = window.wavlyDesktop;
+    const iosBridge = window.wavlyNative;
+    if (!desktopBridge?.isDesktopApp && !iosBridge?.isNativeApp) return;
 
     let lastSignature = '';
     const pushState = () => {
@@ -38,28 +39,47 @@ function useDesktopMediaBridge() {
       const liked = videoId ? useLocalLibrary.getState().liked.some((t) => t.videoId === videoId) : false;
       const title = np?.title ?? '';
       const artist = np?.artist ?? '';
-      const signature = `${hasTrack ? 1 : 0}|${playing ? 1 : 0}|${liked ? 1 : 0}|${title}|${artist}`;
+      const durationSec = np?.durationSec ?? 0;
+      const artworkUrl = np?.artworkUrl ?? null;
+      const signature = `${hasTrack ? 1 : 0}|${playing ? 1 : 0}|${liked ? 1 : 0}|${title}|${artist}|${durationSec}`;
       if (signature === lastSignature) return;
       lastSignature = signature;
 
-      bridge.sendPlayerState?.({
+      desktopBridge?.sendPlayerState?.({
         hasTrack,
         playing,
         liked,
         title,
         artist,
       });
+
+      iosBridge?.sendPlayerState?.({
+        hasTrack,
+        playing,
+        title,
+        artist,
+        durationSec,
+        artworkUrl,
+      });
     };
 
     pushState();
     const unsubPlayer = usePlayer.subscribe(pushState);
     const unsubLib = useLocalLibrary.subscribe(pushState);
-    const unsubCmd = bridge.onMediaCommand?.((cmd) => {
+
+    const handleCmd = (cmd: 'play' | 'pause' | 'play-pause' | 'next' | 'previous' | 'toggle-like') => {
       const p = usePlayer.getState();
-      if (cmd === 'play-pause') p.togglePlay();
-      else if (cmd === 'next') p.next();
-      else if (cmd === 'previous') p.previous();
-      else if (cmd === 'toggle-like') {
+      if (cmd === 'play') {
+        if (p.status !== 'playing' && p.status !== 'buffering') p.togglePlay();
+      } else if (cmd === 'pause') {
+        if (p.status === 'playing' || p.status === 'buffering') p.togglePlay();
+      } else if (cmd === 'play-pause') {
+        p.togglePlay();
+      } else if (cmd === 'next') {
+        p.next();
+      } else if (cmd === 'previous') {
+        p.previous();
+      } else if (cmd === 'toggle-like') {
         const np = p.nowPlaying;
         const entry = p.queue[p.index]?.track;
         const target: Track | null =
@@ -80,12 +100,20 @@ function useDesktopMediaBridge() {
               : null;
         if (target) useLocalLibrary.getState().toggleLike(target);
       }
-    });
+    };
+
+    const unsubCmd = desktopBridge?.onMediaCommand?.(handleCmd);
+    if (iosBridge?.isNativeApp) {
+      window.__wavlyNativeMediaCommand = handleCmd;
+    }
 
     return () => {
       unsubPlayer();
       unsubLib();
       unsubCmd?.();
+      if (iosBridge?.isNativeApp) {
+        delete window.__wavlyNativeMediaCommand;
+      }
     };
   }, []);
 }

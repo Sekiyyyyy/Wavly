@@ -44,11 +44,18 @@ keystore.properties
 AGENTS.md
 /output/
 
-# Built packages — release APKs/bundles/EXEs are handed out, never committed
+# Built packages — release APKs/bundles/EXEs/IPAs are handed out, never committed
 *.apk
 *.aab
+*.ipa
 desktop/node_modules/
 desktop/release/
+ios/Wavly.xcodeproj/
+ios/DerivedData/
+ios/ipa-stage/
+ios/Wavly/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+ios/Wavly/web-dist/*
+!ios/Wavly/web-dist/.gitkeep
 web/node_modules/
 web/app/dist/
 .vercel/
