@@ -1590,4 +1590,10 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="onboarding_connect_spotify">Hubungkan Spotify</string>
+    <string name="onboarding_spotify_connected">Spotify Terhubung</string>
+    <string name="account_backup_header">Cadangan Riwayat &amp; Pustaka</string>
+    <string name="account_backup_title">Cadangan Google Drive</string>
+    <string name="account_backup_subtitle">Simpan riwayat dengar, playlist, dan pengaturan</string>
+    <string name="account_backup_footer">Otomatis menyimpan pustaka lokal, riwayat putar, dan preferensi agar tidak hilang saat update atau pindah perangkat.</string>
 </resources>

@@ -21,24 +21,42 @@ jobs:
         cache: gradle
 
     - name: Setup Secrets (Keystore & local.properties)
+      env:
+        KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+        KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS }}
+        KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD }}
       run: |
         echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
         echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
         echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
 
-        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > wavly-release.jks
-        {
-          echo "storeFile=wavly-release.jks"
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
-          echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
-        } > keystore.properties
+        if [ -n "$KEYSTORE_B64" ]; then
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > wavly-release.jks
+          {
+            echo "storeFile=wavly-release.jks"
+            echo "storePassword=${KS_PASS}"
+            echo "keyAlias=${KS_ALIAS:-wavly}"
+            echo "keyPassword=${KS_KEY_PASS:-$KS_PASS}"
+          } > keystore.properties
+        elif [ ! -f "$HOME/.android/debug.keystore" ]; then
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Wavly Release,O=Wavly,C=US"
+        fi
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
     - name: Build Signed Prod Release APK
-      run: ./gradlew assembleProdRelease
+      run: ./gradlew assembleProdRelease -Pwavly.signReleaseWithDebug=true
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4

@@ -70,6 +70,7 @@ interface ConnectedAccountsState extends PersistedAccounts {
   busyProvider: string | null;
   connectedPlaylists: RemoteUserPlaylist[];
   playlistsLoading: boolean;
+  playlistsLoaded: boolean;
   playlistsError: string | null;
   refreshDesktopAccounts: () => Promise<void>;
   signInYoutubeMusic: () => Promise<{ ok: boolean; error?: string }>;
@@ -98,6 +99,7 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
   busyProvider: null,
   connectedPlaylists: [],
   playlistsLoading: false,
+  playlistsLoaded: false,
   playlistsError: null,
 
   refreshDesktopAccounts: async () => {
@@ -368,6 +370,7 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
     set({
       connectedPlaylists: out,
       playlistsLoading: false,
+      playlistsLoaded: true,
       playlistsError: errors.length > 0 ? errors.join(' · ') : null,
     });
     return out;

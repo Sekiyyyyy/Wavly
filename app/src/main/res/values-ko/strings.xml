@@ -1466,4 +1466,10 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="onboarding_connect_spotify">Connect Spotify</string>
+    <string name="onboarding_spotify_connected">Spotify Connected</string>
+    <string name="account_backup_header">History &amp; Library Backup</string>
+    <string name="account_backup_title">Google Drive Backup</string>
+    <string name="account_backup_subtitle">Keep listening history, playlists and settings synced</string>
+    <string name="account_backup_footer">Automatically save your local library, play history and preferences so nothing is lost across updates or devices.</string>
 </resources>

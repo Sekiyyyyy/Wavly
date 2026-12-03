@@ -333,20 +333,38 @@ async function fetchYoutubePlaylists() {
   });
   if (!res.ok) return { ok: false, error: `YouTube Music returned HTTP ${res.status}` };
   const json = await res.json();
-  const items = collectNodes(json, 'musicTwoRowItemRenderer');
+  const items = [
+    ...collectNodes(json, 'musicTwoRowItemRenderer'),
+    ...collectNodes(json, 'musicResponsiveListItemRenderer'),
+  ];
   const playlists = [];
   const seen = new Set();
   for (const item of items) {
-    const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId;
-    if (!browseId || (!browseId.startsWith('VL') && !browseId.startsWith('PL') && browseId !== 'VLLM')) continue;
-    if (seen.has(browseId)) continue;
-    seen.add(browseId);
-    const title = item?.title?.runs?.map((r) => r.text).join('') || '';
+    const browseId =
+      item?.navigationEndpoint?.browseEndpoint?.browseId ||
+      item?.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint
+        ?.watchPlaylistEndpoint?.playlistId;
+    if (!browseId || (!browseId.startsWith('VL') && !browseId.startsWith('PL') && browseId !== 'VLLM' && browseId !== 'LM')) {
+      continue;
+    }
+    const cleanId = browseId.replace(/^VL/, '');
+    if (seen.has(cleanId)) continue;
+    seen.add(cleanId);
+    const title =
+      item?.title?.runs?.map((r) => r.text).join('') ||
+      item?.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map((r) => r.text).join('') ||
+      '';
     if (!title) continue;
-    const subtitle = item?.subtitle?.runs?.map((r) => r.text).join('') || '';
-    const thumbs = item?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+    const subtitle =
+      item?.subtitle?.runs?.map((r) => r.text).join('') ||
+      item?.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map((r) => r.text).join('') ||
+      '';
+    const thumbs =
+      item?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails ||
+      item?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ||
+      [];
     playlists.push({
-      id: browseId.replace(/^VL/, ''),
+      id: cleanId,
       title,
       subtitle,
       trackCount: null,
@@ -357,181 +375,261 @@ async function fetchYoutubePlaylists() {
   return { ok: true, playlists };
 }
 
-let spotifyTokenCache = {
-  token: null,
-  expiresAt: 0,
+// ---- Spotify Web Player Pathfinder Engine (immune to api.spotify.com HTTP 429) ----
+
+let spotifyPlaylistsCache = {
+  items: null,
+  fetchedAt: 0,
 };
-let spotifyTokenPromise = null;
 
-function isLikelyUserSpotifyBearer(token) {
-  return typeof token === 'string' && token.length > 40 && !token.includes(' ');
-}
-
-function attachSpotifyTokenSniffer(authSession, onToken) {
-  const filter = {
-    urls: [
-      'https://api-partner.spotify.com/*',
-      'https://api.spotify.com/*',
-      'https://spclient.wg.spotify.com/*',
-    ],
-  };
-  const listener = (details, callback) => {
-    const headers = details.requestHeaders || {};
-    const authHeader = headers.Authorization || headers.authorization || '';
-    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.slice(7).trim();
-      if (isLikelyUserSpotifyBearer(token)) {
-        onToken(token);
-      }
-    }
-    callback({ cancel: false, requestHeaders: details.requestHeaders });
-  };
-  authSession.webRequest.onBeforeSendHeaders(filter, listener);
-  return () => {
-    try {
-      authSession.webRequest.onBeforeSendHeaders(filter, null);
-    } catch {
-      // Ignore cleanup errors
-    }
-  };
-}
-
-async function fetchSpotifyProfileWithToken(token) {
+async function ensureSpotifySessionCookie(authSession) {
+  if (!accounts.spotify?.spDc) return;
   try {
-    const meRes = await fetch('https://api.spotify.com/v1/me', {
-      headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-    });
-    if (!meRes.ok) return null;
-    const me = await meRes.json();
-    return {
-      name: me.display_name || me.id || 'Spotify',
-      handle: me.email || me.id || '',
-      avatar: me.images?.[0]?.url || null,
-    };
+    const existing = await authSession.cookies.get({ url: 'https://open.spotify.com', name: 'sp_dc' });
+    if (!existing[0]?.value) {
+      await authSession.cookies.set({
+        url: 'https://open.spotify.com',
+        name: 'sp_dc',
+        value: accounts.spotify.spDc,
+        domain: '.spotify.com',
+        path: '/',
+        secure: true,
+        httpOnly: true,
+      });
+    }
   } catch {
-    return null;
+    // Ignore cookie seed errors
   }
 }
 
-async function acquireSpotifyBearerToken(forceRefresh = false) {
-  if (!accounts.spotify?.spDc) {
-    throw new Error('Not signed in to Spotify');
+function updateSpotifyProfileFromPathfinder(payload) {
+  const profile = payload?.data?.me?.profile;
+  if (!profile || !accounts.spotify) return false;
+  const name = profile.name || profile.username || null;
+  const handle = profile.username || '';
+  const sources = profile.avatar?.sources || [];
+  const avatar = sources[sources.length - 1]?.url || sources[0]?.url || null;
+  if (!name && !avatar) return false;
+  let changed = false;
+  if (name && accounts.spotify.name !== name) {
+    accounts.spotify.name = name;
+    changed = true;
   }
-  if (!forceRefresh && spotifyTokenCache.token && Date.now() < spotifyTokenCache.expiresAt) {
-    return spotifyTokenCache.token;
+  if (handle && accounts.spotify.handle !== handle) {
+    accounts.spotify.handle = handle;
+    changed = true;
   }
-  if (spotifyTokenPromise) return spotifyTokenPromise;
+  if (avatar && accounts.spotify.avatar !== avatar) {
+    accounts.spotify.avatar = avatar;
+    changed = true;
+  }
+  if (changed) saveAccounts();
+  return changed;
+}
 
-  spotifyTokenPromise = (async () => {
-    const authSession = session.fromPartition('persist:wavly-spotify-auth');
+function extractSpotifyLibraryPlaylists(payload) {
+  const libItems = payload?.data?.me?.libraryV3?.items || payload?.data?.me?.library?.items;
+  if (!Array.isArray(libItems)) return null;
+  const out = [];
+  const seen = new Set();
 
-    // Ensure persisted sp_dc cookie exists in the auth session (covers upgrades from earlier versions).
-    try {
-      const existing = await authSession.cookies.get({ url: 'https://open.spotify.com', name: 'sp_dc' });
-      if (!existing[0]?.value) {
-        await authSession.cookies.set({
-          url: 'https://open.spotify.com',
-          name: 'sp_dc',
-          value: accounts.spotify.spDc,
-          domain: '.spotify.com',
-          path: '/',
-          secure: true,
-          httpOnly: true,
+  for (const entry of libItems) {
+    const item = entry?.item || entry;
+    const data = item?.data || item;
+    const uri = item?._uri || data?.uri || '';
+    const typeName = data?.__typename || '';
+
+    // Liked Songs (PseudoPlaylist / collection)
+    if (typeName === 'PseudoPlaylist' || uri.endsWith(':collection')) {
+      if (!seen.has('__liked__')) {
+        seen.add('__liked__');
+        out.unshift({
+          id: '__liked__',
+          title: data?.name || 'Liked Songs',
+          subtitle: 'Spotify · Saved Tracks',
+          trackCount: typeof data?.count === 'number' ? data.count : null,
+          thumbnail: null,
+          provider: 'spotify',
         });
       }
-    } catch {
-      // Continue and let the persisted partition authenticate
+      continue;
     }
 
-    return new Promise((resolveToken, rejectToken) => {
-      let done = false;
-      let detach = () => {};
-      let timer = null;
+    // Standard / Private / Collaborative / Followed Playlist
+    const match = uri.match(/spotify:playlist:([A-Za-z0-9]+)/);
+    const id = match?.[1];
+    if (!id || seen.has(id)) continue;
+    const title = data?.name || '';
+    if (!title) continue;
+    seen.add(id);
 
-      const hiddenWin = new BrowserWindow({
-        show: false,
-        width: 960,
-        height: 680,
-        webPreferences: {
-          session: authSession,
-          contextIsolation: true,
-          nodeIntegration: false,
-          sandbox: true,
-        },
-      });
-      hiddenWin.webContents.setUserAgent(CHROME_UA);
-      hiddenWin.webContents.setAudioMuted(true);
+    const owner = data?.ownerV2?.data?.name || data?.ownerV2?.data?.username || '';
+    const imgSources =
+      data?.images?.items?.[0]?.sources ||
+      data?.coverArt?.sources ||
+      [];
+    const thumbnail = imgSources[0]?.url || imgSources[imgSources.length - 1]?.url || null;
+    const trackCount =
+      typeof data?.content?.totalCount === 'number'
+        ? data.content.totalCount
+        : typeof data?.totalCount === 'number'
+          ? data.totalCount
+          : null;
 
-      const cleanup = () => {
-        if (timer) clearTimeout(timer);
-        detach();
-        if (!hiddenWin.isDestroyed()) hiddenWin.destroy();
-      };
-
-      const succeed = async (token) => {
-        if (done) return;
-        done = true;
-        cleanup();
-        spotifyTokenCache = {
-          token,
-          expiresAt: Date.now() + 45 * 60 * 1000,
-        };
-        // Upgrade fallback "Spotify User" profile automatically once we have a real Bearer token.
-        if (accounts.spotify && (!accounts.spotify.avatar || accounts.spotify.name === 'Spotify User')) {
-          const profile = await fetchSpotifyProfileWithToken(token);
-          if (profile) {
-            accounts.spotify = { ...accounts.spotify, ...profile };
-            saveAccounts();
-          }
-        }
-        resolveToken(token);
-      };
-
-      const fail = (err) => {
-        if (done) return;
-        done = true;
-        cleanup();
-        rejectToken(err);
-      };
-
-      detach = attachSpotifyTokenSniffer(authSession, (token) => {
-        void succeed(token);
-      });
-
-      timer = setTimeout(() => {
-        fail(new Error('Spotify session expired or timed out. Please reconnect Spotify in Settings.'));
-      }, 14_000);
-
-      hiddenWin.webContents.on('did-navigate', (_e, url) => {
-        if (url.startsWith('https://accounts.spotify.com/')) {
-          fail(new Error('Spotify session expired. Please sign in to Spotify again.'));
-        }
-      });
-
-      void hiddenWin.loadURL('https://open.spotify.com/').catch((err) => {
-        fail(err instanceof Error ? err : new Error('Could not reach open.spotify.com'));
-      });
+    out.push({
+      id,
+      title,
+      subtitle: owner ? `by ${owner}` : 'Spotify Playlist',
+      trackCount,
+      thumbnail,
+      provider: 'spotify',
     });
-  })();
-
-  try {
-    return await spotifyTokenPromise;
-  } finally {
-    spotifyTokenPromise = null;
   }
+
+  return out;
+}
+
+function extractSpotifyTracksFromPathfinder(payload) {
+  const tracks = [];
+  let title = null;
+  let totalCount = null;
+
+  const pushTrackNode = (node) => {
+    const t = node?.itemV2?.data || node?.track?.data || node?.data || node;
+    if (!t || typeof t !== 'object') return;
+    if (t.__typename && t.__typename !== 'Track' && t.__typename !== 'Episode') return;
+    const name = typeof t.name === 'string' ? t.name.trim() : '';
+    if (!name) return;
+    const artistItems = t.artists?.items || t.firstArtist?.items || [];
+    const artist = artistItems
+      .map((a) => a?.profile?.name || a?.name || '')
+      .filter(Boolean)
+      .join(', ');
+    const album = t.albumOfTrack?.name || null;
+    const ms =
+      t.trackDuration?.totalMilliseconds ??
+      t.duration?.totalMilliseconds ??
+      t.duration_ms ??
+      null;
+    tracks.push({
+      title: name,
+      artist,
+      album,
+      durationSec: typeof ms === 'number' && ms > 0 ? Math.round(ms / 1000) : null,
+    });
+  };
+
+  // Playlist response (fetchPlaylist / fetchPlaylistContents)
+  const pl = payload?.data?.playlistV2;
+  if (pl) {
+    if (typeof pl.name === 'string' && pl.name.trim()) title = pl.name.trim();
+    if (typeof pl.content?.totalCount === 'number') totalCount = pl.content.totalCount;
+    if (Array.isArray(pl.content?.items)) {
+      for (const entry of pl.content.items) pushTrackNode(entry);
+    }
+  }
+
+  // Liked Songs response (fetchLibraryTracks)
+  const libTracks = payload?.data?.me?.library?.tracks;
+  if (libTracks) {
+    title = 'Spotify Liked Songs';
+    if (typeof libTracks.totalCount === 'number') totalCount = libTracks.totalCount;
+    if (Array.isArray(libTracks.items)) {
+      for (const entry of libTracks.items) pushTrackNode(entry);
+    }
+  }
+
+  return { title, totalCount, tracks };
+}
+
+async function runSpotifyHiddenObserver(url, { timeoutMs = 11_000, onPathfinder, onTimeout }) {
+  const authSession = session.fromPartition('persist:wavly-spotify-auth');
+  await ensureSpotifySessionCookie(authSession);
+
+  return new Promise((resolvePromise, rejectPromise) => {
+    let settled = false;
+    let timer = null;
+
+    const hiddenWin = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 820,
+      webPreferences: {
+        session: authSession,
+        preload: join(HERE, 'spotify-preload.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    hiddenWin.webContents.setUserAgent(CHROME_UA);
+    hiddenWin.webContents.setAudioMuted(true);
+
+    const finish = (ok, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      ipcMain.removeListener('wavly:spotify-pf', onMessage);
+      if (!hiddenWin.isDestroyed()) hiddenWin.destroy();
+      if (ok) resolvePromise(value);
+      else rejectPromise(value);
+    };
+
+    const onMessage = (event, msg) => {
+      if (settled || hiddenWin.isDestroyed() || event.sender !== hiddenWin.webContents) return;
+      try {
+        updateSpotifyProfileFromPathfinder(msg?.data);
+        onPathfinder(msg?.op || '', msg?.data, {
+          win: hiddenWin,
+          resolve: (val) => finish(true, val),
+          reject: (err) => finish(false, err),
+        });
+      } catch {
+        // Ignore single-packet parse errors
+      }
+    };
+
+    ipcMain.on('wavly:spotify-pf', onMessage);
+
+    hiddenWin.webContents.on('did-navigate', (_e, navUrl) => {
+      if (navUrl.startsWith('https://accounts.spotify.com/')) {
+        finish(false, new Error('Spotify session expired. Please sign in to Spotify again in Settings.'));
+      }
+    });
+
+    timer = setTimeout(async () => {
+      if (settled) return;
+      try {
+        const fallback = onTimeout ? await onTimeout(hiddenWin) : null;
+        if (fallback !== null && fallback !== undefined) {
+          finish(true, fallback);
+        } else {
+          finish(false, new Error('Spotify took too long to respond. Click Refresh or reconnect Spotify in Settings.'));
+        }
+      } catch (err) {
+        finish(false, err instanceof Error ? err : new Error('Spotify request timed out.'));
+      }
+    }, timeoutMs);
+
+    void hiddenWin.loadURL(url).catch((err) => {
+      // Ignore ERR_ABORTED from Spotify internal redirects
+      if (err && String(err.code || err.message || '').includes('ERR_ABORTED')) return;
+      finish(false, err instanceof Error ? err : new Error('Could not open open.spotify.com'));
+    });
+  });
 }
 
 async function signInSpotify() {
   const authSession = session.fromPartition('persist:wavly-spotify-auth');
   await authSession.clearStorageData({ storages: ['cookies'] });
-  spotifyTokenCache = { token: null, expiresAt: 0 };
+  spotifyPlaylistsCache = { items: null, fetchedAt: 0 };
 
   return new Promise((resolvePromise) => {
     let settled = false;
-    let capturedBearer = null;
     let spDcFound = null;
+    let profileFound = null;
+    let libraryFound = null;
     let captureTimer = null;
-    let detachSniffer = () => {};
 
     const authWin = new BrowserWindow({
       parent: mainWindow || undefined,
@@ -543,9 +641,10 @@ async function signInSpotify() {
       autoHideMenuBar: true,
       webPreferences: {
         session: authSession,
+        preload: join(HERE, 'spotify-preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: true,
+        sandbox: false,
       },
     });
 
@@ -555,41 +654,47 @@ async function signInSpotify() {
       if (settled) return;
       settled = true;
       if (captureTimer) clearTimeout(captureTimer);
-      detachSniffer();
+      ipcMain.removeListener('wavly:spotify-pf', onPf);
       if (!authWin.isDestroyed()) authWin.close();
       resolvePromise(result);
     };
 
-    const finalizeWithCookie = async () => {
+    const finalize = () => {
       if (settled || !spDcFound) return;
-      let name = 'Spotify';
-      let handle = '';
-      let avatar = null;
-
-      if (capturedBearer) {
-        spotifyTokenCache = {
-          token: capturedBearer,
-          expiresAt: Date.now() + 45 * 60 * 1000,
-        };
-        const profile = await fetchSpotifyProfileWithToken(capturedBearer);
-        if (profile) {
-          name = profile.name;
-          handle = profile.handle;
-          avatar = profile.avatar;
-        }
-      }
-
-      accounts.spotify = { spDc: spDcFound, name, handle, avatar };
+      accounts.spotify = {
+        spDc: spDcFound,
+        name: profileFound?.name || 'Spotify',
+        handle: profileFound?.handle || '',
+        avatar: profileFound?.avatar || null,
+      };
       saveAccounts();
+      if (libraryFound) {
+        spotifyPlaylistsCache = { items: libraryFound, fetchedAt: Date.now() };
+      }
       finish({ ok: true, profile: summarizeAccounts().spotify });
     };
 
-    detachSniffer = attachSpotifyTokenSniffer(authSession, (token) => {
-      capturedBearer = token;
-      if (spDcFound && !settled) {
-        void finalizeWithCookie();
+    const onPf = (event, msg) => {
+      if (settled || authWin.isDestroyed() || event.sender !== authWin.webContents) return;
+      const p = msg?.data?.data?.me?.profile;
+      if (p && (p.name || p.username)) {
+        const sources = p.avatar?.sources || [];
+        profileFound = {
+          name: p.name || p.username,
+          handle: p.username || '',
+          avatar: sources[sources.length - 1]?.url || sources[0]?.url || null,
+        };
       }
-    });
+      const lib = extractSpotifyLibraryPlaylists(msg?.data);
+      if (lib && lib.length > 0) {
+        libraryFound = lib;
+      }
+      if (spDcFound && profileFound && libraryFound) {
+        finalize();
+      }
+    };
+
+    ipcMain.on('wavly:spotify-pf', onPf);
 
     const tryCapture = async () => {
       if (settled || authWin.isDestroyed()) return;
@@ -600,16 +705,13 @@ async function signInSpotify() {
         const spDc = cookies[0]?.value;
         if (!spDc) return;
         spDcFound = spDc;
-        if (capturedBearer) {
-          await finalizeWithCookie();
+        if (profileFound && libraryFound) {
+          finalize();
         } else if (!captureTimer) {
-          // Give open.spotify.com up to 4.5s to fire its first authenticated API request so we capture the real Bearer token immediately.
-          captureTimer = setTimeout(() => {
-            void finalizeWithCookie();
-          }, 4500);
+          captureTimer = setTimeout(() => finalize(), 4500);
         }
       } catch {
-        // Continue waiting for login flow
+        // Wait for Spotify redirects to settle
       }
     };
 
@@ -619,7 +721,7 @@ async function signInSpotify() {
       if (!settled) {
         settled = true;
         if (captureTimer) clearTimeout(captureTimer);
-        detachSniffer();
+        ipcMain.removeListener('wavly:spotify-pf', onPf);
         resolvePromise({ ok: false, error: 'Sign-in cancelled' });
       }
     });
@@ -630,52 +732,54 @@ async function signInSpotify() {
 
 async function fetchSpotifyPlaylists() {
   if (!accounts.spotify?.spDc) return { ok: false, error: 'Not signed in to Spotify' };
+  if (spotifyPlaylistsCache.items && Date.now() - spotifyPlaylistsCache.fetchedAt < 2 * 60 * 1000) {
+    return { ok: true, playlists: spotifyPlaylistsCache.items };
+  }
+
   try {
-    let token = await acquireSpotifyBearerToken(false);
-    let res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
-      headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-    });
-    if (res.status === 401) {
-      token = await acquireSpotifyBearerToken(true);
-      res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
-        headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-      });
-    }
-    if (!res.ok) return { ok: false, error: `Spotify returned HTTP ${res.status}` };
-    const data = await res.json();
-    const playlists = (data.items || [])
-      .filter((p) => p && p.id && p.name)
-      .map((p) => ({
-        id: p.id,
-        title: p.name,
-        subtitle: p.owner?.display_name ? `by ${p.owner.display_name}` : 'Spotify Playlist',
-        trackCount: p.tracks?.total ?? null,
-        thumbnail: p.images?.[0]?.url || null,
-        provider: 'spotify',
-      }));
-
-    // Also surface Spotify Liked Songs as a first-class 1-click syncable playlist.
-    try {
-      const likedRes = await fetch('https://api.spotify.com/v1/me/tracks?limit=1', {
-        headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-      });
-      if (likedRes.ok) {
-        const likedData = await likedRes.json();
-        if (typeof likedData?.total === 'number' && likedData.total > 0) {
-          playlists.unshift({
-            id: '__liked__',
-            title: 'Liked Songs',
-            subtitle: 'Spotify · Saved Tracks',
-            trackCount: likedData.total,
-            thumbnail: likedData.items?.[0]?.track?.album?.images?.[0]?.url || null,
-            provider: 'spotify',
-          });
+    let bestList = null;
+    const playlists = await runSpotifyHiddenObserver('https://open.spotify.com/', {
+      timeoutMs: 10_000,
+      onPathfinder: (_op, data, ctx) => {
+        const parsed = extractSpotifyLibraryPlaylists(data);
+        if (parsed) {
+          bestList = parsed;
+          if (parsed.length > 0) {
+            // Wait a tiny beat so profileAttributes can also settle if in flight
+            setTimeout(() => ctx.resolve(bestList), 450);
+          }
         }
-      }
-    } catch {
-      // Optional Liked Songs card
-    }
+      },
+      onTimeout: async (win) => {
+        if (bestList) return bestList;
+        // DOM fallback: read playlist links directly from Spotify's rendered sidebar
+        const domItems = await win.webContents
+          .executeJavaScript(`
+            (function() {
+              const seen = new Set();
+              const out = [];
+              if (document.querySelector('a[href*="/collection/tracks"]')) {
+                seen.add('__liked__');
+                out.push({ id: '__liked__', title: 'Liked Songs', subtitle: 'Spotify · Saved Tracks', trackCount: null, thumbnail: null, provider: 'spotify' });
+              }
+              for (const a of document.querySelectorAll('a[href*="/playlist/"]')) {
+                const m = (a.getAttribute('href') || '').match(/\\/playlist\\/([A-Za-z0-9]+)/);
+                if (!m || seen.has(m[1])) continue;
+                const text = (a.textContent || a.getAttribute('aria-label') || '').trim();
+                if (!text) continue;
+                seen.add(m[1]);
+                const img = a.closest('[role="listitem"], li, div')?.querySelector('img')?.src || null;
+                out.push({ id: m[1], title: text.split('\\n')[0].trim(), subtitle: 'Spotify Playlist', trackCount: null, thumbnail: img, provider: 'spotify' });
+              }
+              return out;
+            })()
+          `)
+          .catch(() => []);
+        return Array.isArray(domItems) && domItems.length > 0 ? domItems : [];
+      },
+    });
 
+    spotifyPlaylistsCache = { items: playlists, fetchedAt: Date.now() };
     return { ok: true, playlists };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not load Spotify playlists' };
@@ -684,61 +788,67 @@ async function fetchSpotifyPlaylists() {
 
 async function fetchSpotifyPlaylistTracks(playlistId) {
   if (!accounts.spotify?.spDc) return { ok: false, error: 'Not signed in to Spotify' };
+  const targetUrl =
+    playlistId === '__liked__'
+      ? 'https://open.spotify.com/collection/tracks'
+      : `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}`;
+
   try {
-    const token = await acquireSpotifyBearerToken(false);
-    const tracks = [];
-    const pushItems = (items) => {
-      for (const entry of items || []) {
-        const t = entry?.track;
-        if (!t?.name) continue;
-        tracks.push({
-          title: t.name,
-          artist: (t.artists || []).map((a) => a.name).filter(Boolean).join(', '),
-          album: t.album?.name || null,
-          durationSec: t.duration_ms ? Math.round(t.duration_ms / 1000) : null,
-        });
-      }
-    };
+    let playlistTitle = playlistId === '__liked__' ? 'Spotify Liked Songs' : 'Imported Spotify Playlist';
+    let totalExpected = null;
+    const collected = [];
+    const seenKeys = new Set();
+    let scrollScheduled = false;
+    let resolveTimer = null;
 
-    if (playlistId === '__liked__') {
-      let nextUrl = 'https://api.spotify.com/v1/me/tracks?limit=50';
-      let pages = 0;
-      while (nextUrl && pages < 5) {
-        const pageRes = await fetch(nextUrl, {
-          headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-        });
-        if (!pageRes.ok) {
-          if (pages === 0) return { ok: false, error: `Spotify returned HTTP ${pageRes.status}` };
-          break;
+    const result = await runSpotifyHiddenObserver(targetUrl, {
+      timeoutMs: 12_000,
+      onPathfinder: (_op, data, ctx) => {
+        const extracted = extractSpotifyTracksFromPathfinder(data);
+        if (extracted.title) playlistTitle = extracted.title;
+        if (typeof extracted.totalCount === 'number') totalExpected = extracted.totalCount;
+        for (const t of extracted.tracks) {
+          const key = `${t.title.toLowerCase()}|${t.artist.toLowerCase()}`;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          collected.push(t);
         }
-        const page = await pageRes.json();
-        pushItems(page.items);
-        nextUrl = page.next;
-        pages++;
-      }
-      return { ok: true, title: 'Spotify Liked Songs', tracks };
-    }
 
-    const plRes = await fetch(
-      `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=name,tracks(items(track(name,duration_ms,album(name),artists(name))),next)`,
-      { headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA } },
-    );
-    if (!plRes.ok) return { ok: false, error: `Spotify returned HTTP ${plRes.status}` };
-    const pl = await plRes.json();
-    pushItems(pl.tracks?.items);
-    let nextUrl = pl.tracks?.next;
-    let pages = 1;
-    while (nextUrl && pages < 5) {
-      const nextRes = await fetch(nextUrl, {
-        headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-      });
-      if (!nextRes.ok) break;
-      const nextPage = await nextRes.json();
-      pushItems(nextPage.items);
-      nextUrl = nextPage.next;
-      pages++;
-    }
-    return { ok: true, title: pl.name || 'Imported Spotify Playlist', tracks };
+        if (collected.length > 0) {
+          if (totalExpected !== null && collected.length >= totalExpected) {
+            if (resolveTimer) clearTimeout(resolveTimer);
+            ctx.resolve({ title: playlistTitle, tracks: collected });
+            return;
+          }
+          // For larger playlists, gently scroll the Spotify tracklist container to load more pages.
+          if (!scrollScheduled && (totalExpected === null || totalExpected > collected.length)) {
+            scrollScheduled = true;
+            setTimeout(() => {
+              if (!ctx.win.isDestroyed()) {
+                void ctx.win.webContents
+                  .executeJavaScript(`
+                    (function(){
+                      const scroller = document.querySelector('[data-overlayscrollbars-viewport]') || document.querySelector('main')?.parentElement;
+                      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+                    })()
+                  `)
+                  .catch(() => {});
+              }
+            }, 600);
+          }
+          if (resolveTimer) clearTimeout(resolveTimer);
+          resolveTimer = setTimeout(() => {
+            ctx.resolve({ title: playlistTitle, tracks: collected });
+          }, 2200);
+        }
+      },
+      onTimeout: async () => {
+        if (collected.length > 0) return { title: playlistTitle, tracks: collected };
+        return null;
+      },
+    });
+
+    return { ok: true, title: result.title, tracks: result.tracks };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to fetch Spotify playlist tracks' };
   }
@@ -1005,7 +1115,7 @@ ipcMain.handle('wavly:ytm:playlists', () => fetchYoutubePlaylists());
 ipcMain.handle('wavly:auth:spotify-signin', () => signInSpotify());
 ipcMain.handle('wavly:auth:spotify-signout', () => {
   accounts.spotify = null;
-  spotifyTokenCache = { token: null, expiresAt: 0 };
+  spotifyPlaylistsCache = { items: null, fetchedAt: 0 };
   saveAccounts();
   return { ok: true };
 });

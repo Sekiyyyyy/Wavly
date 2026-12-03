@@ -47,6 +47,7 @@ export default function LibraryPage() {
   const listenBrainz = useConnectedAccounts((s) => s.listenBrainz);
   const connectedPlaylists = useConnectedAccounts((s) => s.connectedPlaylists);
   const playlistsLoading = useConnectedAccounts((s) => s.playlistsLoading);
+  const playlistsLoaded = useConnectedAccounts((s) => s.playlistsLoaded);
   const playlistsError = useConnectedAccounts((s) => s.playlistsError);
   const fetchConnectedPlaylists = useConnectedAccounts((s) => s.fetchConnectedPlaylists);
   const [newName, setNewName] = useState('');
@@ -63,10 +64,10 @@ export default function LibraryPage() {
 
   useEffect(() => {
     if (section !== 'playlists' || !hasConnectedPlatform) return;
-    if (connectedPlaylists.length === 0 && !playlistsLoading) {
+    if (!playlistsLoaded && !playlistsLoading) {
       void fetchConnectedPlaylists();
     }
-  }, [section, hasConnectedPlatform, connectedPlaylists.length, playlistsLoading, fetchConnectedPlaylists]);
+  }, [section, hasConnectedPlatform, playlistsLoaded, playlistsLoading, fetchConnectedPlaylists]);
 
   const handleSyncConnectedPlaylist = async (pl: RemoteUserPlaylist) => {
     if (syncingKey) return;
