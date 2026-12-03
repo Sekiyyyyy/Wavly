@@ -1,46 +1,105 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { Outlet } from 'react-router';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { startLivePresence } from '@/playback/livePresence';
-import { Outlet } from 'react-router';
-import { startLocalHistoryTracking } from '@/state/localLibrary';
+import { startLocalHistoryTracking, useLocalLibrary } from '@/state/localLibrary';
+import { startOfflineLibraryInit } from '@/state/offlineLibrary';
+import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
-import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { MobileTopBar } from './MobileTopBar';
+import { NowPlayingDock } from './NowPlayingDock';
 import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 const FullScreenPlayer = lazy(() => import('./FullScreenPlayer').then((m) => ({ default: m.FullScreenPlayer })));
 
+/** Syncs player playback/like state to the Windows Electron Taskbar Thumbnail Toolbar & listens to taskbar clicks. */
+function useDesktopMediaBridge() {
+  useEffect(() => {
+    const bridge = window.wavlyDesktop;
+    if (!bridge?.isDesktopApp) return;
+
+    const pushState = () => {
+      const p = usePlayer.getState();
+      const videoId = p.nowPlaying?.videoId ?? '';
+      const liked = videoId ? useLocalLibrary.getState().liked.some((t) => t.videoId === videoId) : false;
+      bridge.sendPlayerState?.({
+        hasTrack: p.nowPlaying !== null,
+        playing: p.status === 'playing' || p.status === 'buffering',
+        liked,
+        title: p.nowPlaying?.title ?? '',
+        artist: p.nowPlaying?.artist ?? '',
+      });
+    };
+
+    pushState();
+    const unsubPlayer = usePlayer.subscribe(pushState);
+    const unsubLib = useLocalLibrary.subscribe(pushState);
+    const unsubCmd = bridge.onMediaCommand?.((cmd) => {
+      const p = usePlayer.getState();
+      if (cmd === 'play-pause') p.togglePlay();
+      else if (cmd === 'next') p.next();
+      else if (cmd === 'previous') p.previous();
+      else if (cmd === 'toggle-like') {
+        const entry = p.queue[p.index]?.track;
+        if (entry) useLocalLibrary.getState().toggleLike(entry);
+      }
+    });
+
+    return () => {
+      unsubPlayer();
+      unsubLib();
+      unsubCmd?.();
+    };
+  }, []);
+}
+
 /**
  * Wavly Obsidian & Sonic Glass App Shell:
- * Standalone zero-extension experience with glass sidebar, ambient stage,
- * floating Sonic Glass player capsule, side panel, and full-screen cinema view.
+ * Collapsible sidebar, sticky TopBar search, ambient stage, Spotify-inspired right Now-Playing dock,
+ * floating glass player capsule, offline library, and full-screen liquid-wave cinema view.
  */
 export function AppShell() {
   useKeyboardShortcuts();
+  useDesktopMediaBridge();
+
   useEffect(() => {
     resumeSession();
     return startPartySync();
   }, []);
   useEffect(() => startLivePresence(), []);
   useEffect(() => startLocalHistoryTracking(), []);
+  useEffect(() => startOfflineLibraryInit(), []);
+
   const fullScreen = useUi((s) => s.fullScreen);
+  const sidebarCollapsed = useUi((s) => s.sidebarCollapsed);
+  const rightDockOpen = useUi((s) => s.rightDockOpen);
+  const sidePanel = useUi((s) => s.sidePanel);
+  const dockVisible = rightDockOpen && sidePanel === null && !fullScreen;
 
   return (
-    <div className="grid h-full grid-rows-[minmax(0,1fr)]">
+    <div
+      className="grid h-full grid-rows-[minmax(0,1fr)]"
+      data-sidebar-collapsed={sidebarCollapsed ? 'true' : undefined}
+    >
       <div className="relative min-h-0 overflow-hidden">
         <Sidebar />
         <MobileTopBar />
         <main
           id="scrollable-page"
-          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:bg-none data-tint:transition-[background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
+          data-dock-open={dockVisible ? 'true' : undefined}
+          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) transition-[padding] duration-250 ease-panel [scrollbar-gutter:stable] lg:data-[dock-open=true]:pr-(--right-dock-width) data-tint:bg-(--page-tint) data-tint:bg-none data-tint:transition-[padding,background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
         >
+          <TopBar />
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">
             <Outlet />
           </div>
         </main>
+        <NowPlayingDock />
         <PlayerBar />
         <SidePanel />
       </div>

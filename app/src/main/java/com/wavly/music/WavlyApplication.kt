@@ -305,13 +305,14 @@ class WavlyApplication : Application(), SingletonImageLoader.Factory, Configurat
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.20)
+                    // Leaner 14% memory cap keeps Android RAM footprint lighter without reducing cover sharpness.
+                    .maxSizePercent(context, 0.14)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
+                    .maxSizeBytes(80L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as

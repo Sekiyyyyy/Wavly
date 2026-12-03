@@ -1,8 +1,21 @@
-import { ChevronLeft, ChevronRight, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Plus } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  ListEnd,
+  ListPlus,
+  ListStart,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
 import type { Track } from '@/data/music/types';
 import { useLocalLibrary } from '@/state/localLibrary';
+import { useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 
 function PlaylistChoices({ track, onDone, onBack }: { track: Track; onDone: () => void; onBack: () => void }) {
@@ -49,11 +62,16 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
   const [view, setView] = useState<'main' | 'playlists'>('main');
   const liked = useLocalLibrary((s) => s.liked.some((t) => t.videoId === track.videoId));
   const toggleLike = useLocalLibrary((s) => s.toggleLike);
+  const downloaded = useOfflineLibrary((s) => s.items.some((i) => i.videoId === track.videoId));
+  const dlProgress = useOfflineLibrary((s) => s.downloading[track.videoId]);
+  const downloadTrack = useOfflineLibrary((s) => s.downloadTrack);
+  const removeDownload = useOfflineLibrary((s) => s.removeDownload);
 
   if (view === 'playlists') {
     return <PlaylistChoices track={track} onDone={onClose} onBack={() => setView('main')} />;
   }
   const { playNext, addToQueue } = usePlayer.getState();
+  const isDownloading = dlProgress !== undefined;
   return (
     <>
       <MenuItem icon={<ListStart size={15} />} onSelect={() => (onClose(), playNext([track]))}>
@@ -63,6 +81,24 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
         Add to Queue
       </MenuItem>
       <MenuSeparator />
+      <MenuItem
+        icon={
+          isDownloading ? (
+            <Loader2 size={15} className="animate-spin text-key" />
+          ) : downloaded ? (
+            <CheckCircle2 size={15} className="text-green" />
+          ) : (
+            <ArrowDownToLine size={15} />
+          )
+        }
+        onSelect={() => {
+          if (downloaded) void removeDownload(track.videoId);
+          else if (!isDownloading) void downloadTrack(track);
+          onClose();
+        }}
+      >
+        {isDownloading ? `Downloading (${dlProgress}%)…` : downloaded ? 'Remove Offline Download' : 'Download for Offline'}
+      </MenuItem>
       <MenuItem
         icon={<Heart size={15} className={liked ? 'text-key' : undefined} fill={liked ? 'currentColor' : 'none'} />}
         onSelect={() => {

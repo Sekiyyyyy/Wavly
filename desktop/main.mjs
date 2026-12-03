@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
@@ -6,6 +6,21 @@ import { fileURLToPath } from 'node:url';
 import { handleWavlyProxy } from './proxy.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
+
+// ---- Low-RAM Chromium Tuning (zero visual quality loss) ----
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=384');
+app.commandLine.appendSwitch(
+  'disable-features',
+  'AutofillServerCommunication,MediaRouter,CalculateNativeWinOcclusion,SpareRendererForSitePerProcess',
+);
+app.commandLine.appendSwitch('renderer-process-limit', '2');
+app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
+
+// Prevent spawning duplicate Electron processes if Wavly is launched twice.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -57,6 +72,64 @@ function startEmbeddedServer(distDir) {
 
 let mainWindow = null;
 let embeddedServer = null;
+let thumbarIcons = null;
+
+function loadThumbarIcons() {
+  if (thumbarIcons) return thumbarIcons;
+  const dir = join(HERE, 'resources', 'thumbar');
+  const read = (name) => nativeImage.createFromPath(join(dir, name));
+  thumbarIcons = {
+    like: read('like.png'),
+    liked: read('liked.png'),
+    prev: read('prev.png'),
+    play: read('play.png'),
+    pause: read('pause.png'),
+    next: read('next.png'),
+  };
+  return thumbarIcons;
+}
+
+/** Updates Windows Taskbar hover preview thumbnail buttons (Spotify-style media controls). */
+function updateTaskbarControls({ hasTrack = false, playing = false, liked = false, title = '', artist = '' } = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  if (hasTrack && title) {
+    mainWindow.setTitle(`${title}${artist ? ` — ${artist}` : ''} · Wavly`);
+  } else {
+    mainWindow.setTitle('Wavly — Music, effortlessly fluid.');
+  }
+
+  if (process.platform !== 'win32') return;
+  const icons = loadThumbarIcons();
+  const disabledFlag = hasTrack ? [] : ['disabled'];
+
+  mainWindow.setThumbarButtons([
+    {
+      tooltip: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+      icon: liked ? icons.liked : icons.like,
+      flags: disabledFlag,
+      click: () => mainWindow?.webContents.send('wavly:media-command', 'toggle-like'),
+    },
+    {
+      tooltip: 'Previous',
+      icon: icons.prev,
+      flags: disabledFlag,
+      click: () => mainWindow?.webContents.send('wavly:media-command', 'previous'),
+    },
+    {
+      tooltip: playing ? 'Pause' : 'Play',
+      icon: playing ? icons.pause : icons.play,
+      flags: disabledFlag,
+      click: () => mainWindow?.webContents.send('wavly:media-command', 'play-pause'),
+    },
+    {
+      tooltip: 'Next',
+      icon: icons.next,
+      flags: disabledFlag,
+      click: () => mainWindow?.webContents.send('wavly:media-command', 'next'),
+    },
+  ]);
+}
 
 async function createWindow() {
   nativeTheme.themeSource = 'dark';
@@ -68,7 +141,7 @@ async function createWindow() {
     const distDir = resolveDistDir();
     if (!existsSync(join(distDir, 'index.html'))) {
       throw new Error(
-        `Wavly web build not found at ${distDir}. Run "pnpm --dir web --filter @wavly/app build" first.`,
+        `Wavly web build not found at ${distDir}. Run "corepack pnpm --dir web --filter @wavly/app build" first.`,
       );
     }
     const started = await startEmbeddedServer(distDir);
@@ -78,9 +151,9 @@ async function createWindow() {
 
   mainWindow = new BrowserWindow({
     title: 'Wavly — Music, effortlessly fluid.',
-    width: 1320,
-    height: 840,
-    minWidth: 900,
+    width: 1360,
+    height: 860,
+    minWidth: 920,
     minHeight: 600,
     backgroundColor: '#09090D',
     icon: join(HERE, 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
@@ -90,14 +163,21 @@ async function createWindow() {
       preload: join(HERE, 'preload.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: false,
     },
   });
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
+    updateTaskbarControls();
   });
 
-  // Open external links (GitHub, Releases, etc.) in the user's default OS browser
+  // Trim spare JS bytecode caches while minimized to keep RAM footprint lean.
+  mainWindow.on('minimize', () => {
+    void mainWindow?.webContents.session.clearCodeCaches({}).catch(() => undefined);
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:')) {
       return { action: 'allow' };
@@ -109,7 +189,18 @@ async function createWindow() {
   await mainWindow.loadURL(`${targetUrl}/home`);
 }
 
+ipcMain.on('wavly:player-state', (_event, state) => {
+  updateTaskbarControls(state);
+});
+
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
+
 app.whenReady().then(() => {
+  if (!gotLock) return;
   void createWindow();
 
   app.on('activate', () => {

@@ -8,6 +8,7 @@ export interface ArtworkColor {
   dark: boolean;
 }
 
+const MAX_CACHE = 60;
 const cache = new Map<string, ArtworkColor>();
 
 /**
@@ -55,6 +56,10 @@ export function useArtworkColor(url: string | null | undefined): ArtworkColor | 
     let live = true;
     measure(url)
       .then((measured) => {
+        if (cache.size >= MAX_CACHE) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
         cache.set(url, measured);
         if (live) setColor(measured);
       })

@@ -6,6 +6,7 @@ import { timed, trackLog } from '../trackLog';
 import { botguard } from './botguard';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { isProxyableHost, shouldUseDirectProxy, toProxyUrl } from '@/lib/directProxy';
+import { getOfflineAudio } from '@/state/offlineLibrary';
 import { getInnertube, getSignedInnertube } from './innertube';
 import {
   CLIENT_ATTEMPTS,
@@ -27,7 +28,7 @@ export interface LoadedTrack {
   durationSec: number;
   /** Largest first. */
   thumbnails: { url: string; width: number; height: number }[];
-  client: PlayerClientName;
+  client: PlayerClientName | 'OFFLINE';
   /** The audio format actually selected, e.g. "251 opus 140kbps". */
   format: string;
   /** The same, field by field, for stats for nerds. */
@@ -43,8 +44,8 @@ export interface StreamStats {
   bitrateKbps: number | null;
   sampleRateHz: number | null;
   channels: number | null;
-  /** "direct" (googlevideo URLs, by range) or "SABR". */
-  mode: 'direct' | 'SABR';
+  /** "direct" (googlevideo URLs, by range), "SABR", or "offline" (saved locally in IndexedDB). */
+  mode: 'direct' | 'SABR' | 'offline';
 }
 
 /** A music video's picture: a video-only DASH manifest over the same response's direct URLs. */
@@ -93,6 +94,7 @@ export class YouTubeEngine {
   private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
   /** The response the playing track streams from, when it has direct URLs; the video picture comes from it too. */
   private direct: ResolvedPlayer | null = null;
+  private offlineObjectUrl: string | null = null;
   private preferredCodecs: string[];
 
   /** Raised when a track can't be played at all, after every fallback. */
@@ -108,8 +110,22 @@ export class YouTubeEngine {
     this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
   }
 
+  private clearOfflineUrl() {
+    if (this.offlineObjectUrl) {
+      URL.revokeObjectURL(this.offlineObjectUrl);
+      this.offlineObjectUrl = null;
+    }
+  }
+
   private async ensurePlayer(): Promise<shaka.Player> {
-    if (this.player) return this.player;
+    if (this.player) {
+      if (this.player.getMediaElement() !== this.audio) {
+        this.clearOfflineUrl();
+        this.audio.removeAttribute('src');
+        await this.player.attach(this.audio);
+      }
+      return this.player;
+    }
     shaka.polyfill.installAll();
     if (!shaka.Player.isBrowserSupported()) throw new Error('This browser can’t play YouTube streams (no Media Source Extensions)');
     const player = new shaka.Player();
@@ -129,9 +145,10 @@ export class YouTubeEngine {
       // the body built at 0.4s). With no Shaka-level retries, the failure
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
-        bufferingGoal: 120,
+        // Keep RAM lean: buffer 45s ahead & 60s behind instead of hoarding 7 minutes of audio in memory.
+        bufferingGoal: 45,
         rebufferingGoal: 0.01,
-        bufferBehind: 300,
+        bufferBehind: 60,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
         // retrying it would only collect more 403s.
@@ -174,6 +191,49 @@ export class YouTubeEngine {
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      // 1. Check Offline IndexedDB storage first — plays instantaneously with zero network traffic.
+      const offline = await getOfflineAudio(videoId);
+      if (offline) {
+        this.checkCurrent(generation);
+        await this.player?.unload();
+        await this.player?.detach();
+        this.adapter?.dispose();
+        this.adapter = null;
+        this.current = null;
+        this.direct = null;
+        this.clearOfflineUrl();
+
+        const objectUrl = URL.createObjectURL(offline.blob);
+        this.offlineObjectUrl = objectUrl;
+        this.audio.src = objectUrl;
+        this.audio.load();
+        if (startSec > 0) this.audio.currentTime = startSec;
+        if (autoplay) {
+          await this.audio.play().catch((error: unknown) => {
+            if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+          });
+        }
+        await this.firstAudio(generation);
+        const codec = offline.mimeType.includes('webm') ? 'Opus' : offline.mimeType.includes('mp4') ? 'AAC' : 'Audio';
+        trackLog.i(`playing OFFLINE (${codec}) after ${Math.round(performance.now() - started)}ms`, videoId);
+        return {
+          videoId,
+          title: offline.meta.track.title,
+          author: offline.meta.track.artists.map((a) => a.name).join(', '),
+          durationSec:
+            Number.isFinite(this.audio.duration) && this.audio.duration > 0
+              ? Math.round(this.audio.duration)
+              : (offline.meta.track.durationSec ?? 0),
+          thumbnails: offline.meta.track.thumbnail
+            ? [{ url: offline.meta.track.thumbnail, width: 544, height: 544 }]
+            : [],
+          client: 'OFFLINE',
+          format: `${codec} offline`,
+          stream: { codec, itag: null, bitrateKbps: null, sampleRateHz: null, channels: 2, mode: 'offline' },
+          loudnessDb: null,
+        };
+      }
+
       const player = await this.ensurePlayer();
       this.yt ??= await timed('InnerTube session', videoId, getInnertube);
       void botguard.init().catch((error: unknown) => trackLog.w(`BotGuard init failed: ${String(error)}`, videoId));
@@ -480,6 +540,7 @@ export class YouTubeEngine {
     this.generation++;
     this.current = null;
     this.direct = null;
+    this.clearOfflineUrl();
     await this.player?.unload();
     this.adapter?.dispose();
     this.adapter = null;

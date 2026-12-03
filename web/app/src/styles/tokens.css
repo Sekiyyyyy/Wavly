@@ -34,10 +34,12 @@
 
   /* ---- Layout ------------------------------------------------------------ */
   --web-navigation-width: 264px;
+  --web-navigation-collapsed-width: 72px;
   --body-gutter: 25px;
   --player-pill-height: 62px;
   --player-bottom-offset: 20px;
   --side-panel-width: 312px;
+  --right-dock-width: 316px;
   --mobile-top-bar-height: 54px;
   --mini-player-height: 54px;
 
@@ -153,6 +155,12 @@
 @media (min-width: 484px) and (max-width: 767.31px) {
   :root {
     --web-navigation-width: 33.8842975207vw;
+  }
+}
+
+@media (min-width: 484px) {
+  [data-sidebar-collapsed='true'] {
+    --web-navigation-width: var(--web-navigation-collapsed-width);
   }
 }
 

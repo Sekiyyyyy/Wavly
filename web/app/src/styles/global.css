@@ -439,6 +439,50 @@
     background-color: rgba(var(--keyColor-rgb), 0.3);
   }
 
+  /* Sleek minimal glass scrollbars across the entire app (no raw Windows arrows/bars). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(14, 14, 24, 0.18) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(14, 14, 24, 0.18);
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(14, 14, 24, 0.34);
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    * {
+      scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.32);
+    }
+  }
+
   /* No focus ring, for the mouse or the keyboard: the user asked for the key-colour box to go. */
   :focus,
   :focus-visible {

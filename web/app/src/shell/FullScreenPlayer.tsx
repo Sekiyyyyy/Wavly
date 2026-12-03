@@ -1,7 +1,6 @@
-import { AudioWaveform, Maximize, Minimize, X } from 'lucide-react';
+import { Maximize, Minimize, X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
-import { SonicWaveVisualizer } from '@/components/SonicWaveVisualizer';
 import {
   BackwardIcon,
   ForwardIcon,
@@ -16,6 +15,7 @@ import {
 } from '@/components/icons/Transport';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
+import { OfflineDownloadButton } from '@/components/music/OfflineDownloadButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
@@ -158,7 +158,6 @@ export function FullScreenPlayer() {
   const picked = useRef(false);
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
-  const [showWave, setShowWave] = useState(true);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const browserFullScreen = useBrowserFullScreen();
   const close = useRef<HTMLButtonElement>(null);
@@ -248,13 +247,6 @@ export function FullScreenPlayer() {
       style={theater && playing && idle ? { cursor: 'none' } : undefined}
     >
       <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} />
-      {showWave && !theater && (
-        <SonicWaveVisualizer
-          active={playing}
-          mode="cinema"
-          className="pointer-events-none absolute inset-0 size-full opacity-80"
-        />
-      )}
       {theater && (
         <div className="absolute inset-0 animate-fade-in bg-black">
           <VideoSurface fit="contain" className="size-full" />
@@ -264,17 +256,6 @@ export function FullScreenPlayer() {
       <button ref={close} className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <X size={20} />
       </button>
-      {!theater && (
-        <button
-          className={`${corner} top-4 left-15 ${showWave ? 'text-key' : ''}`}
-          aria-label={showWave ? 'Hide sonic wave visualizer' : 'Show sonic wave visualizer'}
-          aria-pressed={showWave}
-          title="Sonic Wave Visualizer"
-          onClick={() => setShowWave((v) => !v)}
-        >
-          <AudioWaveform size={18} />
-        </button>
-      )}
       {/* The music video's quality, just inside the full-screen button. */}
       {video && (
         <VideoQuality className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`} />
@@ -381,6 +362,11 @@ export function FullScreenPlayer() {
               videoId={nowPlaying.videoId}
               className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
               size={18}
+            />
+            <OfflineDownloadButton
+              track={track}
+              className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
+              size={17}
             />
             {track && (
               <TrackMenu

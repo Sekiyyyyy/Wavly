@@ -5,6 +5,7 @@ export type Rgb = [number, number, number];
 /** The mesh is the artwork averaged into a GRID × GRID square of means. */
 export const GRID = 4;
 
+const MAX_CACHE = 40;
 const cache = new Map<string, Rgb[]>();
 
 /**
@@ -63,6 +64,10 @@ export function meshPalette(url: string): Promise<Rgb[]> {
   const known = cache.get(url);
   if (known) return Promise.resolve(known);
   return measure(url).then((cells) => {
+    if (cache.size >= MAX_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
     cache.set(url, cells);
     return cells;
   });

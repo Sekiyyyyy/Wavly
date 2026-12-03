@@ -2,28 +2,31 @@ import { create } from 'zustand';
 import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
 
 /**
- * Which lyric providers are asked, and in what order (the desktop's lyric
- * settings). Kept in localStorage; a source added in a later build lands
- * where a fresh install would put it (sources.orderedSources).
+ * Lyric preferences persisted in localStorage: provider order, syllable timing,
+ * and automatic Indonesian translation for non-Indonesian lyrics.
  */
 interface LyricsSettings {
   order: LyricsSourceId[];
   disabled: LyricsSourceId[];
   /** Keep looking past a line-timed answer for a word-timed one (LyricsRepository.prioritizeSyllableSync). */
   preferSyllables: boolean;
+  /** Automatically translate non-Indonesian lyrics into Indonesian underneath each line. */
+  autoTranslateId: boolean;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
+  setAutoTranslateId: (on: boolean) => void;
   reset: () => void;
 }
 
 const KEY = 'wavly:lyrics';
-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables'>;
+type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'autoTranslateId'>;
 
 const DEFAULTS: Saved = {
   order: LYRICS_SOURCES.map((s) => s.id),
   disabled: [],
   preferSyllables: false,
+  autoTranslateId: true,
 };
 
 function load(): Saved {
@@ -38,8 +41,8 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables }));
+    const { order, disabled, preferSyllables, autoTranslateId } = get();
+    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, autoTranslateId }));
   };
   return {
     ...load(),
@@ -53,6 +56,7 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
       save({ order });
     },
     setPreferSyllables: (preferSyllables) => save({ preferSyllables }),
+    setAutoTranslateId: (autoTranslateId) => save({ autoTranslateId }),
     reset: () => save(DEFAULTS),
   };
 });

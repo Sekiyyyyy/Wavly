@@ -12,8 +12,8 @@ import {
   UpNextIcon,
 } from '@/components/icons/Transport';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
+import { OfflineDownloadButton } from '@/components/music/OfflineDownloadButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
-import { SonicWaveVisualizer } from '@/components/SonicWaveVisualizer';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { Lcd } from './Lcd';
@@ -30,6 +30,7 @@ const fading = `${action} ${fadeForVolume}`;
 /** The floating glass player pill (report §1). */
 export function PlayerBar() {
   const sidePanel = useUi((s) => s.sidePanel);
+  const rightDockOpen = useUi((s) => s.rightDockOpen);
   const toggleSidePanel = useUi((s) => s.toggleSidePanel);
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
@@ -48,8 +49,9 @@ export function PlayerBar() {
   return (
     // The side panel overlays the page; the pill re-centres in what's left.
     <div
-      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
+      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[left,padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] lg:data-[dock-open=true]:pe-[calc(var(--right-dock-width)+20px)] max-sm:hidden"
       data-panel-open={sidePanel !== null}
+      data-dock-open={sidePanel === null && rightDockOpen}
     >
       <div
         className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(720px,100%)] grid-cols-[192px_minmax(190px,1fr)_minmax(64px,auto)] items-center overflow-hidden rounded-pill px-4"
@@ -57,11 +59,6 @@ export function PlayerBar() {
         role="region"
         aria-label="Player"
       >
-        <SonicWaveVisualizer
-          active={playing}
-          mode="pill"
-          className="pointer-events-none absolute inset-0 -z-1 size-full opacity-55"
-        />
         <div className="flex items-center justify-between pr-2">
           <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
             <ShuffleIcon size={28} />
@@ -105,6 +102,7 @@ export function PlayerBar() {
           }}
         >
           <FavoriteButton videoId={videoId} track={track} className={fading} />
+          <OfflineDownloadButton track={track} className={fading} size={16} />
           {track && <TrackMenu track={track} className={fading} placement="above-end" />}
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
           <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>

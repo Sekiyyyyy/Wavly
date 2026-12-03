@@ -2,7 +2,11 @@ package com.wavly.music.ui.player
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -23,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -57,8 +62,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -478,12 +486,40 @@ internal fun ArtworkMeshBackdrop(
                 ?: mesh.takeIf { currentIsOutgoing }
         }
     }
+    // Subtle GPU-only liquid wave drift (zero bitmap reallocations, zero RAM overhead)
+    // so the Now Playing backdrop feels alive and gently undulating instead of static.
+    val wavePhase = if (!reduceAnimation && !directStill) {
+        val infinite = rememberInfiniteTransition(label = "artworkWave")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "artworkWavePhase",
+        )
+    } else {
+        null
+    }
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
+            .clipToBounds()
             // A flat opaque floor: the player is a sheet with the app's own pages
             // behind it, and every pixel here has to be opaque.
-            .background(fallback),
+            .background(fallback)
+            .graphicsLayer {
+                if (wavePhase != null) {
+                    val p = wavePhase.value
+                    scaleX = 1.18f + 0.045f * sin(p)
+                    scaleY = 1.18f + 0.045f * cos(p * 1.1f)
+                    translationX = size.width * 0.04f * sin(p)
+                    translationY = size.height * 0.035f * cos(p * 0.9f)
+                    rotationZ = 3.2f * sin(p * 0.5f)
+                }
+            },
     ) {
         val seamY = seam().toPx().coerceIn(0f, size.height)
         if (outgoing != null && mix != null) {

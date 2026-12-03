@@ -5,6 +5,7 @@ import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
 import { isDirectProxyAvailable } from '@/lib/directProxy';
 import { queryClient } from '@/lib/queryClient';
+import { useOfflineLibrary } from '@/state/offlineLibrary';
 import { extendStation } from '@/playback/queue/builder';
 import {
   applyJump,
@@ -368,7 +369,8 @@ function syncAutomix() {
   });
 }
 
-function extensionReady(): boolean {
+function extensionReady(videoId?: string): boolean {
+  if (videoId && useOfflineLibrary.getState().isDownloaded(videoId)) return true;
   if (isDirectProxyAvailable()) return true;
   const detected = queryClient.getQueryData<DetectedExtension | null>(extensionQueryKey);
   return !!detected?.info.capabilities.includes('yt');
@@ -676,12 +678,12 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   cancelCrossfade();
   const token = ++loadToken;
 
-  if (!extensionReady()) {
+  if (!extensionReady(entry.track.videoId)) {
     usePlayer.setState({
       index: at,
       nowPlaying: { ...hintOf(entry.track), title: entry.track.title || 'Can’t play this here yet' },
       status: 'error',
-      error: 'YouTube playback needs the Wavly extension.',
+      error: 'Direct stream unavailable. Connect to the internet or play a downloaded offline track.',
     });
     return;
   }

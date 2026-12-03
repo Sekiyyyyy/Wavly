@@ -17,6 +17,7 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'www.youtube.com',
   'youtube.com',
   'jnn-pa.googleapis.com',
+  'translate.googleapis.com',
 ]);
 
 const MAX_HEADER_SIZE = 256 * 1024;

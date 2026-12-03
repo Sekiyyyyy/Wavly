@@ -1,4 +1,4 @@
-import { ListMusic, Play, Plus, Trash2 } from 'lucide-react';
+import { HardDriveDownload, ListMusic, Play, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
@@ -6,6 +6,7 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { EmptyState } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { useLocalLibrary } from '@/state/localLibrary';
+import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 import { seeAllTracks } from './pageStyles';
 
@@ -25,6 +26,8 @@ export default function LibraryPage() {
   const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
   const deletePlaylist = useLocalLibrary((s) => s.deletePlaylist);
   const clearHistory = useLocalLibrary((s) => s.clearHistory);
+  const offlineItems = useOfflineLibrary((s) => s.items);
+  const clearAllDownloads = useOfflineLibrary((s) => s.clearAllDownloads);
   const playTracks = usePlayer.getState().playTracks;
   const [newName, setNewName] = useState('');
 
@@ -103,6 +106,56 @@ export default function LibraryPage() {
         ) : (
           <div className={seeAllTracks}>
             <TrackList tracks={history} variant="playlist" source={{ title: 'Recently Played', type: 'library', id: 'recent' }} />
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (section === 'downloads') {
+    const offlineTracks = offlineItems.map((i) => i.track);
+    const totalBytes = offlineItems.reduce((sum, i) => sum + i.sizeBytes, 0);
+    return (
+      <>
+        <div className="flex flex-wrap items-end justify-between gap-4 pr-(--body-gutter)">
+          <PageHeader title="Offline Downloads" />
+          {offlineTracks.length > 0 && (
+            <div className="flex items-center gap-2 pb-2 pl-(--body-gutter)">
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3 type-callout text-secondary">
+                <HardDriveDownload size={13} className="text-green" />
+                <span>{formatBytes(totalBytes)} stored</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => playTracks(offlineTracks, 0, { title: 'Offline Downloads', type: 'library', id: 'downloads' })}
+                className="inline-flex h-9 items-center gap-2 rounded-pill wavly-gradient-bg px-4 type-body-emphasized text-white shadow-[var(--wavly-glow-shadow)]"
+              >
+                <Play size={15} fill="currentColor" />
+                <span>Play Offline ({offlineTracks.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Remove all ${offlineTracks.length} offline downloaded tracks?`)) {
+                    void clearAllDownloads();
+                  }
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3.5 type-callout-emphasized text-secondary transition-colors hover:border-red/40 hover:text-red"
+              >
+                <Trash2 size={14} />
+                <span>Clear</span>
+              </button>
+            </div>
+          )}
+        </div>
+        {offlineTracks.length === 0 ? (
+          <EmptyState
+            title="No offline music yet"
+            detail="Click the download icon in the player, the Now Playing panel, or any track's ⋯ menu to save songs locally for offline listening."
+          />
+        ) : (
+          <div className={seeAllTracks}>
+            <TrackList tracks={offlineTracks} variant="playlist" source={{ title: 'Offline Downloads', type: 'library', id: 'downloads' }} />
           </div>
         )}
       </>

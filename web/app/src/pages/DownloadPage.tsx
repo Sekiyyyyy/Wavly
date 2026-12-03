@@ -14,10 +14,8 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { LogoMark } from '@/components/icons/LogoMark';
-import { SonicWaveVisualizer } from '@/components/SonicWaveVisualizer';
 import { config } from '@/config';
 import { useDirectProxy } from '@/lib/directProxy';
-import { usePlayer } from '@/state/player';
 
 type DeviceKind = 'windows' | 'android' | 'other';
 
@@ -127,7 +125,6 @@ function DownloadAction({
 /** Built-in Wavly Download Portal for Windows (.exe) and Android (.apk) — direct download, zero GitHub redirect. */
 export default function DownloadPage() {
   const device = useMemo(() => detectDevice(), []);
-  const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const directProxy = useDirectProxy();
 
   const [portalInfo, setPortalInfo] = useState<DownloadPortalInfo | null>(null);
@@ -350,11 +347,6 @@ export default function DownloadPage() {
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-16 -bottom-24 size-72 rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.24),transparent_68%)]"
-          />
-          <SonicWaveVisualizer
-            active={playing}
-            mode="hero"
-            className="pointer-events-none absolute inset-0 size-full opacity-80"
           />
 
           <div className="relative z-1 flex flex-wrap items-center justify-between gap-4">

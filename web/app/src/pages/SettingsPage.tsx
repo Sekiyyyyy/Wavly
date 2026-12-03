@@ -1,12 +1,14 @@
-import { ChevronRight, Download, HardDrive, Trash2, Users, Waves } from 'lucide-react';
+import { ChevronRight, Download, HardDrive, HardDriveDownload, Trash2, Users, Waves } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { Select } from '@/components/Select';
 import { useDirectProxy } from '@/lib/directProxy';
+import { isDesktopApp } from '@/lib/platform';
 import { useParty } from '@/party/useParty';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useLocalLibrary } from '@/state/localLibrary';
+import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -42,6 +44,9 @@ export default function SettingsPage() {
   const historyCount = useLocalLibrary((s) => s.history.length);
   const playlistCount = useLocalLibrary((s) => s.playlists.length);
   const clearAll = useLocalLibrary((s) => s.clearAll);
+  const offlineItems = useOfflineLibrary((s) => s.items);
+  const offlineBytes = offlineItems.reduce((sum, i) => sum + i.sizeBytes, 0);
+  const desktopApp = isDesktopApp();
 
   const autoplay = usePlayer((s) => s.autoplay);
   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
@@ -81,6 +86,16 @@ export default function SettingsPage() {
               {likedCount} liked · {playlistCount} playlists · {historyCount} played
             </span>
           </div>
+          <LinkRow
+            to="/library/downloads"
+            icon={<Glyph Icon={HardDriveDownload} color="#22c55e" />}
+            title="Offline Downloads"
+            value={
+              offlineItems.length > 0
+                ? `${offlineItems.length} tracks · ${formatBytes(offlineBytes)}`
+                : 'No offline tracks'
+            }
+          />
           <button
             type="button"
             className={`${settingsUi.integration} ${settingsUi.linkRow}`}
@@ -155,15 +170,19 @@ export default function SettingsPage() {
           </button>
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Wavly Apps</h2>
-        <section className={settingsUi.group}>
-          <LinkRow
-            to="/download"
-            icon={<Glyph Icon={Download} color="#fa2d55" />}
-            title="Download Portal"
-            value="Windows .exe · Android .apk"
-          />
-        </section>
+        {!desktopApp && (
+          <>
+            <h2 className={settingsUi.sectionHeader}>Wavly Apps</h2>
+            <section className={settingsUi.group}>
+              <LinkRow
+                to="/download"
+                icon={<Glyph Icon={Download} color="#fa2d55" />}
+                title="Download Portal"
+                value="Windows .exe · Android .apk"
+              />
+            </section>
+          </>
+        )}
         <p className={settingsUi.footer}>
           Wavly — Obsidian &amp; Sonic Glass Music Player · Open-source under GPLv3.
         </p>

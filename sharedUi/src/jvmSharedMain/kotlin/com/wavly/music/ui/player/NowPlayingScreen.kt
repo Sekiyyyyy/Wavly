@@ -394,6 +394,7 @@ private fun LegacyMeshBackdrop(
         palette = palette,
         trackKey = trackKey,
         modifier = modifier,
+        continuous = true,
         mix = mix,
         snapKey = snapKey,
         settled = requestedSnap != null,
