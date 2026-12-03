@@ -1,26 +1,23 @@
 import {
   ArrowUpRight,
-  CheckCircle2,
+  Check,
   ChevronRight,
-  Cloud,
-  Disc3,
   Download,
+  FileDown,
+  FileUp,
   HardDrive,
   HardDriveDownload,
-  Headphones,
   Loader2,
-  LogIn,
   LogOut,
-  Music2,
-  Radio,
   RefreshCw,
   Trash2,
   Upload,
   Users,
   Waves,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
+import { PlatformMark } from '@/components/icons/PlatformIcons';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { Select } from '@/components/Select';
@@ -46,6 +43,35 @@ function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; c
   );
 }
 
+function PlatformBadge({
+  provider,
+  color,
+  avatar,
+}: {
+  provider: string;
+  color: string;
+  avatar?: string | null;
+}) {
+  if (avatar) {
+    return (
+      <img
+        src={avatar}
+        alt=""
+        className="size-8 flex-none rounded-full border border-white/[0.1] object-cover"
+        referrerPolicy="no-referrer"
+      />
+    );
+  }
+  return (
+    <span
+      className="grid size-8 flex-none place-items-center rounded-[9px] border border-white/[0.08] bg-white/[0.05]"
+      style={{ color }}
+    >
+      <PlatformMark provider={provider} size={17} />
+    </span>
+  );
+}
+
 function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; title: string; value?: string | null }) {
   return (
     <PrefetchLink to={to} className={`${icon ? settingsUi.integration : settingsUi.integrationPlain} ${settingsUi.linkRow}`}>
@@ -59,7 +85,7 @@ function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; tit
   );
 }
 
-/** Wavly Settings — Multi-platform Accounts, Universal Playlist Importer, Auto-Updates & Playback. */
+/** Wavly Settings — Multi-platform Accounts, Playlist Importer, Backup, Auto-Updates & Playback. */
 export default function SettingsPage() {
   const directProxy = useDirectProxy();
   const party = useParty();
@@ -67,9 +93,13 @@ export default function SettingsPage() {
   const historyCount = useLocalLibrary((s) => s.history.length);
   const playlistCount = useLocalLibrary((s) => s.playlists.length);
   const clearAll = useLocalLibrary((s) => s.clearAll);
+  const exportBackupJson = useLocalLibrary((s) => s.exportBackupJson);
+  const importBackupJson = useLocalLibrary((s) => s.importBackupJson);
   const offlineItems = useOfflineLibrary((s) => s.items);
   const offlineBytes = offlineItems.reduce((sum, i) => sum + i.sizeBytes, 0);
   const desktopApp = isDesktopApp();
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
 
   // App Update state
   const currentVersion = useAppUpdate((s) => s.currentVersion);
@@ -180,200 +210,269 @@ export default function SettingsPage() {
     }
   };
 
+  const handleExportBackup = () => {
+    const json = exportBackupJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `wavly-library-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupNotice('Library backup exported.');
+  };
+
+  const handleImportBackupFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    const res = importBackupJson(text);
+    if (res.ok) {
+      setBackupNotice(`Restored ${res.addedPlaylists} playlists and ${res.addedLiked} liked songs.`);
+    } else {
+      setBackupNotice(res.error || 'Could not read backup file.');
+    }
+    if (backupInputRef.current) backupInputRef.current.value = '';
+  };
+
   return (
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
-        {/* ---- Connected Accounts & Music Platforms ---- */}
-        <h2 className={settingsUi.sectionHeader}>Accounts &amp; Music Platforms</h2>
+        {/* ---- Connected Accounts ---- */}
+        <h2 className={settingsUi.sectionHeader}>Accounts</h2>
         <section className={settingsUi.group}>
           {/* YouTube Music */}
-          <div className={settingsUi.integration}>
-            <Glyph Icon={Music2} color="#FF0033" />
-            <span className={settingsUi.integrationName}>YouTube Music</span>
-            <span className={settingsUi.value}>
+          <div className="flex min-h-[58px] items-center gap-3 px-4 py-2.5">
+            <PlatformBadge provider="youtube-music" color="#FF3B30" avatar={desktopAccounts.youtubeMusic.avatar} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-reduced font-medium text-primary">YouTube Music</p>
+              <p className="flex items-center gap-1.5 truncate type-caption-1 text-secondary">
+                {desktopAccounts.youtubeMusic.connected ? (
+                  <>
+                    <span className="inline-block size-1.5 flex-none rounded-full bg-green" />
+                    <span className="truncate">{desktopAccounts.youtubeMusic.name}</span>
+                  </>
+                ) : desktopApp ? (
+                  'Sync your library & personalized feed'
+                ) : (
+                  'Import public playlists via URL'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-none items-center gap-1.5">
               {desktopAccounts.youtubeMusic.connected ? (
                 <>
-                  <span className="max-w-[160px] truncate text-primary">{desktopAccounts.youtubeMusic.name}</span>
                   <button
                     type="button"
-                    className={settingsUi.inlineButton}
                     onClick={() => setImportModalTab('accounts')}
+                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
                   >
                     Playlists
                   </button>
                   <button
                     type="button"
-                    className={settingsUi.inlineButton}
                     onClick={() => void signOutYoutubeMusic()}
-                    title="Sign Out"
+                    title="Sign out"
+                    aria-label="Sign out of YouTube Music"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
                   >
-                    <LogOut size={13} />
+                    <LogOut size={14} />
                   </button>
                 </>
               ) : desktopApp ? (
                 <button
                   type="button"
                   disabled={busyProvider === 'youtube-music'}
-                  className={settingsUi.inlineButton}
                   onClick={() => void handleYtmSignIn()}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14] disabled:opacity-45"
                 >
-                  {busyProvider === 'youtube-music' ? (
-                    <Loader2 size={13} className="inline animate-spin" />
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      <LogIn size={12} /> Sign In
-                    </span>
-                  )}
+                  {busyProvider === 'youtube-music' ? <Loader2 size={13} className="animate-spin" /> : 'Sign in'}
                 </button>
               ) : (
-                <>
-                  <span className="max-sm:hidden">Link Import / App</span>
-                  <button
-                    type="button"
-                    className={settingsUi.inlineButton}
-                    onClick={() => setImportModalTab('link')}
-                  >
-                    Import
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => setImportModalTab('link')}
+                  className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                >
+                  Import
+                </button>
               )}
-            </span>
+            </div>
           </div>
 
           {/* Spotify */}
-          <div className={settingsUi.integration}>
-            <Glyph Icon={Disc3} color="#1DB954" />
-            <span className={settingsUi.integrationName}>Spotify</span>
-            <span className={settingsUi.value}>
+          <div className="flex min-h-[58px] items-center gap-3 border-t border-divider px-4 py-2.5">
+            <PlatformBadge provider="spotify" color="#1DB954" avatar={desktopAccounts.spotify.avatar} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-reduced font-medium text-primary">Spotify</p>
+              <p className="flex items-center gap-1.5 truncate type-caption-1 text-secondary">
+                {desktopAccounts.spotify.connected ? (
+                  <>
+                    <span className="inline-block size-1.5 flex-none rounded-full bg-green" />
+                    <span className="truncate">{desktopAccounts.spotify.name}</span>
+                  </>
+                ) : desktopApp ? (
+                  'Public, private playlists & Liked Songs'
+                ) : (
+                  'Import public links or Exportify CSV'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-none items-center gap-1.5">
               {desktopAccounts.spotify.connected ? (
                 <>
-                  <span className="max-w-[160px] truncate text-primary">{desktopAccounts.spotify.name}</span>
                   <button
                     type="button"
-                    className={settingsUi.inlineButton}
                     onClick={() => setImportModalTab('accounts')}
+                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
                   >
                     Playlists
                   </button>
                   <button
                     type="button"
-                    className={settingsUi.inlineButton}
                     onClick={() => void signOutSpotify()}
-                    title="Sign Out"
+                    title="Sign out"
+                    aria-label="Sign out of Spotify"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
                   >
-                    <LogOut size={13} />
+                    <LogOut size={14} />
                   </button>
                 </>
               ) : desktopApp ? (
                 <button
                   type="button"
                   disabled={busyProvider === 'spotify'}
-                  className={settingsUi.inlineButton}
                   onClick={() => void handleSpotifySignIn()}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14] disabled:opacity-45"
                 >
-                  {busyProvider === 'spotify' ? (
-                    <Loader2 size={13} className="inline animate-spin" />
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      <LogIn size={12} /> Sign In
-                    </span>
-                  )}
+                  {busyProvider === 'spotify' ? <Loader2 size={13} className="animate-spin" /> : 'Sign in'}
                 </button>
               ) : (
-                <>
-                  <span className="max-sm:hidden">Public Link / CSV</span>
-                  <button
-                    type="button"
-                    className={settingsUi.inlineButton}
-                    onClick={() => setImportModalTab('link')}
-                  >
-                    Import
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => setImportModalTab('link')}
+                  className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                >
+                  Import
+                </button>
               )}
-            </span>
+            </div>
           </div>
 
           {/* Deezer */}
-          <div className={settingsUi.integration}>
-            <Glyph Icon={Headphones} color="#A238FF" />
-            <span className={settingsUi.integrationName}>Deezer</span>
-            <span className={settingsUi.value}>
+          <div className="flex min-h-[58px] items-center gap-3 border-t border-divider px-4 py-2.5">
+            <PlatformBadge provider="deezer" color="#A238FF" avatar={deezer?.avatar} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-reduced font-medium text-primary">Deezer</p>
+              <p className="flex items-center gap-1.5 truncate type-caption-1 text-secondary">
+                {deezer ? (
+                  <>
+                    <span className="inline-block size-1.5 flex-none rounded-full bg-green" />
+                    <span className="truncate">{deezer.name}</span>
+                  </>
+                ) : (
+                  'Connect profile to browse & import playlists'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-none items-center gap-1.5">
               {deezer ? (
                 <>
-                  <span className="max-w-[150px] truncate text-primary">{deezer.name}</span>
                   <button
                     type="button"
-                    className={settingsUi.inlineButton}
                     onClick={() => setImportModalTab('accounts')}
+                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
                   >
                     Playlists
                   </button>
-                  <button type="button" className={settingsUi.inlineButton} onClick={disconnectDeezer}>
-                    Disconnect
+                  <button
+                    type="button"
+                    onClick={disconnectDeezer}
+                    title="Disconnect"
+                    aria-label="Disconnect Deezer"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                  >
+                    <LogOut size={14} />
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
-                  className={settingsUi.inlineButton}
                   onClick={() => setEditingProvider(editingProvider === 'deezer' ? null : 'deezer')}
+                  className="h-8 cursor-pointer rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14]"
                 >
-                  Connect
+                  {editingProvider === 'deezer' ? 'Cancel' : 'Connect'}
                 </button>
               )}
-            </span>
+            </div>
           </div>
           {editingProvider === 'deezer' && (
-            <form onSubmit={handleSaveDeezer} className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3">
+            <form
+              onSubmit={handleSaveDeezer}
+              className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-4 py-3"
+            >
               <input
                 type="text"
                 value={deezerInput}
                 onChange={(e) => setDeezerInput(e.target.value)}
-                placeholder="Deezer User ID atau URL profil (deezer.com/profile/123456)"
-                className="h-8 min-w-[200px] flex-1 rounded-[8px] border border-divider bg-quinary px-3 type-callout text-primary placeholder:text-tertiary"
+                placeholder="Deezer User ID or profile URL (deezer.com/profile/123456)"
+                className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
               />
               <button
                 type="submit"
-                disabled={busyProvider === 'deezer'}
-                className="h-8 cursor-pointer rounded-[8px] wavly-gradient-bg px-3.5 type-caption-1 font-semibold text-white"
+                disabled={busyProvider === 'deezer' || !deezerInput.trim()}
+                className="h-9 cursor-pointer rounded-[9px] bg-white px-4 type-caption-1 font-semibold text-[#0B0B10] transition-opacity hover:opacity-90 disabled:opacity-40"
               >
-                {busyProvider === 'deezer' ? 'Connecting…' : 'Save'}
+                {busyProvider === 'deezer' ? 'Connecting…' : 'Connect'}
               </button>
             </form>
           )}
 
           {/* ListenBrainz */}
-          <div className={settingsUi.integration}>
-            <Glyph Icon={Radio} color="#EB743B" />
-            <span className={settingsUi.integrationName}>ListenBrainz</span>
-            <span className={settingsUi.value}>
+          <div className="flex min-h-[58px] items-center gap-3 border-t border-divider px-4 py-2.5">
+            <PlatformBadge provider="listenbrainz" color="#EB743B" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-reduced font-medium text-primary">ListenBrainz</p>
+              <p className="flex items-center gap-1.5 truncate type-caption-1 text-secondary">
+                {listenBrainz ? (
+                  <>
+                    <span className="inline-block size-1.5 flex-none rounded-full bg-green" />
+                    <span className="truncate">
+                      @{listenBrainz.username}
+                      {listenBrainz.listenCount != null ? ` · ${listenBrainz.listenCount.toLocaleString()} plays` : ''}
+                    </span>
+                  </>
+                ) : (
+                  'Cross-device listening history & scrobbling'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-none items-center gap-1.5">
               {listenBrainz ? (
-                <>
-                  <span className="max-w-[160px] truncate text-primary">
-                    @{listenBrainz.username}
-                    {listenBrainz.listenCount != null ? ` · ${listenBrainz.listenCount.toLocaleString()} plays` : ''}
-                  </span>
-                  <button type="button" className={settingsUi.inlineButton} onClick={disconnectListenBrainz}>
-                    Disconnect
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={disconnectListenBrainz}
+                  title="Disconnect"
+                  aria-label="Disconnect ListenBrainz"
+                  className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                >
+                  <LogOut size={14} />
+                </button>
               ) : (
                 <button
                   type="button"
-                  className={settingsUi.inlineButton}
                   onClick={() => setEditingProvider(editingProvider === 'listenbrainz' ? null : 'listenbrainz')}
+                  className="h-8 cursor-pointer rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14]"
                 >
-                  Connect
+                  {editingProvider === 'listenbrainz' ? 'Cancel' : 'Connect'}
                 </button>
               )}
-            </span>
+            </div>
           </div>
           {listenBrainz?.token && (
             <Toggle
-              label="ListenBrainz Auto-Scrobble"
-              detail="Automatically submit songs you play in Wavly to your ListenBrainz history."
+              label="Auto-scrobble to ListenBrainz"
+              detail="Automatically record played tracks to your ListenBrainz history."
               checked={listenBrainz.scrobbleEnabled}
               onChange={setListenBrainzScrobble}
             />
@@ -381,108 +480,100 @@ export default function SettingsPage() {
           {editingProvider === 'listenbrainz' && (
             <form
               onSubmit={handleSaveListenBrainz}
-              className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3"
+              className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-4 py-3"
             >
               <input
                 type="text"
                 value={lbUser}
                 onChange={(e) => setLbUser(e.target.value)}
-                placeholder="Username ListenBrainz"
-                className="h-8 min-w-[140px] flex-1 rounded-[8px] border border-divider bg-quinary px-3 type-callout text-primary placeholder:text-tertiary"
+                placeholder="Username"
+                className="h-9 min-w-[140px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
               />
               <input
                 type="password"
                 value={lbToken}
                 onChange={(e) => setLbToken(e.target.value)}
-                placeholder="User Token (opsional, untuk scrobble)"
-                className="h-8 min-w-[180px] flex-1 rounded-[8px] border border-divider bg-quinary px-3 type-callout text-primary placeholder:text-tertiary"
+                placeholder="User Token (optional, enables scrobbling)"
+                className="h-9 min-w-[180px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
               />
               <button
                 type="submit"
-                disabled={busyProvider === 'listenbrainz'}
-                className="h-8 cursor-pointer rounded-[8px] wavly-gradient-bg px-3.5 type-caption-1 font-semibold text-white"
+                disabled={busyProvider === 'listenbrainz' || !lbUser.trim()}
+                className="h-9 cursor-pointer rounded-[9px] bg-white px-4 type-caption-1 font-semibold text-[#0B0B10] transition-opacity hover:opacity-90 disabled:opacity-40"
               >
-                {busyProvider === 'listenbrainz' ? 'Connecting…' : 'Save'}
+                {busyProvider === 'listenbrainz' ? 'Connecting…' : 'Connect'}
               </button>
             </form>
           )}
 
           {/* Last.fm */}
-          <div className={settingsUi.integration}>
-            <Glyph Icon={Waves} color="#D51007" />
-            <span className={settingsUi.integrationName}>Last.fm</span>
-            <span className={settingsUi.value}>
+          <div className="flex min-h-[58px] items-center gap-3 border-t border-divider px-4 py-2.5">
+            <PlatformBadge provider="lastfm" color="#E53935" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-reduced font-medium text-primary">Last.fm</p>
+              <p className="flex items-center gap-1.5 truncate type-caption-1 text-secondary">
+                {lastFm ? (
+                  <>
+                    <span className="inline-block size-1.5 flex-none rounded-full bg-green" />
+                    <span className="truncate">@{lastFm.username}</span>
+                  </>
+                ) : (
+                  'Import your public Loved Tracks'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-none items-center gap-1.5">
               {lastFm ? (
                 <>
-                  <span className="max-w-[150px] truncate text-primary">@{lastFm.username}</span>
                   <button
                     type="button"
-                    className={settingsUi.inlineButton}
                     onClick={() => setImportModalTab('accounts')}
+                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
                   >
-                    Loved Tracks
+                    Loved
                   </button>
-                  <button type="button" className={settingsUi.inlineButton} onClick={disconnectLastFm}>
-                    Disconnect
+                  <button
+                    type="button"
+                    onClick={disconnectLastFm}
+                    title="Disconnect"
+                    aria-label="Disconnect Last.fm"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                  >
+                    <LogOut size={14} />
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
-                  className={settingsUi.inlineButton}
                   onClick={() => setEditingProvider(editingProvider === 'lastfm' ? null : 'lastfm')}
+                  className="h-8 cursor-pointer rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14]"
                 >
-                  Connect
+                  {editingProvider === 'lastfm' ? 'Cancel' : 'Connect'}
                 </button>
               )}
-            </span>
+            </div>
           </div>
           {editingProvider === 'lastfm' && (
-            <form onSubmit={handleSaveLastFm} className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3">
+            <form
+              onSubmit={handleSaveLastFm}
+              className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-4 py-3"
+            >
               <input
                 type="text"
                 value={lastFmUser}
                 onChange={(e) => setLastFmUser(e.target.value)}
-                placeholder="Username Last.fm (contoh: nama_akun)"
-                className="h-8 min-w-[200px] flex-1 rounded-[8px] border border-divider bg-quinary px-3 type-callout text-primary placeholder:text-tertiary"
+                placeholder="Last.fm username"
+                className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
               />
               <button
                 type="submit"
-                disabled={busyProvider === 'lastfm'}
-                className="h-8 cursor-pointer rounded-[8px] wavly-gradient-bg px-3.5 type-caption-1 font-semibold text-white"
+                disabled={busyProvider === 'lastfm' || !lastFmUser.trim()}
+                className="h-9 cursor-pointer rounded-[9px] bg-white px-4 type-caption-1 font-semibold text-[#0B0B10] transition-opacity hover:opacity-90 disabled:opacity-40"
               >
-                {busyProvider === 'lastfm' ? 'Connecting…' : 'Save'}
+                {busyProvider === 'lastfm' ? 'Connecting…' : 'Connect'}
               </button>
             </form>
           )}
-
-          {/* Apple Music & SoundCloud */}
-          <div className={settingsUi.integration}>
-            <Glyph Icon={Cloud} color="#FA2D48" />
-            <span className={settingsUi.integrationName}>Apple Music &amp; SoundCloud</span>
-            <span className={settingsUi.value}>
-              <button
-                type="button"
-                className={settingsUi.inlineButton}
-                onClick={() => setImportModalTab('link')}
-              >
-                Import Playlist
-              </button>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
-            onClick={() => setImportModalTab('link')}
-          >
-            <Glyph Icon={Upload} color="#7c3aed" />
-            <span className={settingsUi.integrationName}>Import Playlist (Spotify, Apple, Deezer, YTM, SoundCloud, CSV)</span>
-            <span className={settingsUi.value}>
-              Open
-              <ChevronRight size={16} />
-            </span>
-          </button>
         </section>
 
         {accountMessage && (
@@ -491,14 +582,14 @@ export default function SettingsPage() {
               accountMessage.kind === 'ok' ? 'text-green' : 'text-red'
             }`}
           >
-            {accountMessage.kind === 'ok' && <CheckCircle2 size={14} />}
+            {accountMessage.kind === 'ok' && <Check size={14} />}
             <span>{accountMessage.text}</span>
           </p>
         )}
         <p className={settingsUi.footer}>
           {desktopApp
-            ? 'Login YouTube Music & Spotify tersimpan terenkripsi secara lokal di perangkat ini. Impor playlist mendukung link publik, akun terhubung, dan file CSV/M3U.'
-            : 'Impor playlist publik (Spotify, Apple Music, Deezer, YT Music, SoundCloud) & koneksi Deezer/ListenBrainz/Last.fm langsung aktif di Web. Login 1-klik akun YouTube Music & Spotify tersedia di aplikasi Windows (.exe) & Android (.apk).'}
+            ? 'Credentials stay encrypted locally on this device. Connected Spotify & YouTube Music playlists appear directly in Your Playlists.'
+            : 'Public link imports and Deezer, ListenBrainz, and Last.fm connections work directly in the browser. Native 1-click Spotify & YouTube Music sign-in is available in the Windows (.exe) and Android (.apk) apps.'}
         </p>
 
         {/* ---- Wavly Engine ---- */}
@@ -520,8 +611,8 @@ export default function SettingsPage() {
           <AppleMusicToggles />
         </section>
 
-        {/* ---- Local Library ---- */}
-        <h2 className={settingsUi.sectionHeader}>Local Library (On-Device)</h2>
+        {/* ---- Local Library & Backup ---- */}
+        <h2 className={settingsUi.sectionHeader}>Library &amp; Backup</h2>
         <section className={settingsUi.group}>
           <div className={settingsUi.integration}>
             <Glyph Icon={HardDrive} color="#242430" />
@@ -530,6 +621,43 @@ export default function SettingsPage() {
               {likedCount} liked · {playlistCount} playlists · {historyCount} played
             </span>
           </div>
+          <button
+            type="button"
+            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
+            onClick={() => setImportModalTab('link')}
+          >
+            <Glyph Icon={Upload} color="#242430" />
+            <span className={settingsUi.integrationName}>Import Playlist</span>
+            <span className={settingsUi.value}>
+              Link, Accounts, CSV/M3U
+              <ChevronRight size={16} />
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
+            onClick={handleExportBackup}
+          >
+            <Glyph Icon={FileDown} color="#242430" />
+            <span className={settingsUi.integrationName}>Export Library Backup</span>
+            <span className={settingsUi.value}>.json</span>
+          </button>
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => void handleImportBackupFile(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
+            onClick={() => backupInputRef.current?.click()}
+          >
+            <Glyph Icon={FileUp} color="#242430" />
+            <span className={settingsUi.integrationName}>Restore Library Backup</span>
+            <span className={settingsUi.value}>Merge .json</span>
+          </button>
           <LinkRow
             to="/library/downloads"
             icon={<Glyph Icon={HardDriveDownload} color="#22c55e" />}
@@ -554,8 +682,9 @@ export default function SettingsPage() {
             <span className={settingsUi.value}>Reset</span>
           </button>
         </section>
+        {backupNotice && <p className="mt-2 px-1 type-caption-1 text-secondary">{backupNotice}</p>}
         <p className={settingsUi.footer}>
-          Stored privately on your device (no external database required).
+          Stored privately on your device. Export a JSON backup anytime to move your library across devices.
         </p>
 
         {/* ---- Playback ---- */}

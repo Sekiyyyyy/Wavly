@@ -1,6 +1,8 @@
 package com.wavly.music
 
 import android.Manifest
+import android.accounts.AccountManager
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -663,6 +665,37 @@ private fun WavlyApp(
      * signing in, or picking a channel in YouTube Music's own Accounts list.
      */
     var webSession by remember { mutableStateOf<WebSessionMode?>(null) }
+    var pendingGoogleEmailHint by remember { mutableStateOf<String?>(null) }
+    val googleAccountPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            pendingGoogleEmailHint = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            webSession = WebSessionMode.SIGN_IN
+        }
+    }
+    val launchGoogleSignIn: () -> Unit = {
+        val pickerIntent = runCatching {
+            AccountManager.newChooseAccountIntent(
+                null,
+                null,
+                arrayOf("com.google"),
+                null,
+                null,
+                null,
+                null,
+            )
+        }.getOrNull()
+        if (pickerIntent != null) {
+            runCatching { googleAccountPicker.launch(pickerIntent) }.onFailure {
+                pendingGoogleEmailHint = null
+                webSession = WebSessionMode.SIGN_IN
+            }
+        } else {
+            pendingGoogleEmailHint = null
+            webSession = WebSessionMode.SIGN_IN
+        }
+    }
     // Replay: the page (a route on the back stack — see [AppNavigator]), the
     // stories over it, and the share sheet over those. Closing one has to
     // reveal what it was opened from.
@@ -3201,7 +3234,7 @@ private fun WavlyApp(
                                 channelName = selectedChannelName,
                                 onSignIn = {
                                     navigator.clear()
-                                    webSession = WebSessionMode.SIGN_IN
+                                    launchGoogleSignIn()
                                 },
                                 onSwitchChannel = {
                                     viewModel.loadChannels()
@@ -3212,6 +3245,7 @@ private fun WavlyApp(
                                 onOpenLastfmLogin = { showLastfmLogin = true },
                                 onOpenDiscord = { navigator.push(AppRoute.Discord) },
                                 onOpenSpotify = { navigator.push(AppRoute.Spotify) },
+                                onOpenDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.Sources) {
@@ -3255,7 +3289,7 @@ private fun WavlyApp(
                                 },
                                 onSignIn = {
                                     navigator.clear()
-                                    webSession = WebSessionMode.SIGN_IN
+                                    launchGoogleSignIn()
                                 },
                                 contentPadding = listPadding,
                                 onEditServer = { editingPartyServer = true },
@@ -3289,7 +3323,7 @@ private fun WavlyApp(
                                 account = account,
                                 onSignIn = {
                                     navigator.clear()
-                                    webSession = WebSessionMode.SIGN_IN
+                                    launchGoogleSignIn()
                                 },
                                 onSignOut = { viewModel.signOut() },
                                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
@@ -3564,7 +3598,7 @@ private fun WavlyApp(
                                 isPlaying = player.isPlaying,
                                 title = stringResource(R.string.listen_now),
                                 signedIn = signedIn,
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                onSignIn = launchGoogleSignIn,
                                 onItemClick = { item, shelfTitle ->
                                     val song = shelfSong(item)
                                     // Hoisted because ShelfItem lives in :shared, and
@@ -3862,7 +3896,7 @@ private fun WavlyApp(
                                 },
                                 onItemLongPress = onShelfLongPress,
                                 onRetry = viewModel::loadMixes,
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                onSignIn = launchGoogleSignIn,
                                 refreshing = MainViewModel.Feed.MIXES in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
                                 pullState = mixesPull,
@@ -3893,7 +3927,7 @@ private fun WavlyApp(
                                         },
                                     )
                                 },
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                onSignIn = launchGoogleSignIn,
                                 onRetry = viewModel::loadLibrary,
                                 refreshing = MainViewModel.Feed.LIBRARY in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
@@ -5660,13 +5694,16 @@ private fun WavlyApp(
                 tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
             ) { it },
         ) {
+            val onboardingSpotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
             OnboardingScreen(
                 signedIn = signedIn,
                 initialName = remember {
                     ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
                 },
                 onNameChosen = ListenTogether::setNickname,
-                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                onSignIn = launchGoogleSignIn,
+                spotifyConnected = onboardingSpotifyConnected.isNotBlank(),
+                onConnectSpotify = { showSpotifyLogin = true },
                 onFinish = AppSettings::setOnboardingComplete,
             )
         }
@@ -5738,6 +5775,7 @@ private fun WavlyApp(
                         initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
                             googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
                         } else null,
+                        loginHintEmail = if (mode == WebSessionMode.SIGN_IN) pendingGoogleEmailHint else null,
                         captureRequest = captureRequest,
                         onPageReady = { pageReady = it },
                         onCaptureUnavailable = {
@@ -5889,7 +5927,7 @@ private fun WavlyApp(
                 onSelect = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
                 onAddAccount = {
                     showAccountSelector = false
-                    webSession = WebSessionMode.SIGN_IN
+                    launchGoogleSignIn()
                 },
                 onRemoveAccount = { selected ->
                     viewModel.removeAccount(selected.accountId)

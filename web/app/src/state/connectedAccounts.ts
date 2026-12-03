@@ -68,6 +68,9 @@ function proxyUrl(target: string): string {
 interface ConnectedAccountsState extends PersistedAccounts {
   desktop: DesktopAccountsSummary;
   busyProvider: string | null;
+  connectedPlaylists: RemoteUserPlaylist[];
+  playlistsLoading: boolean;
+  playlistsError: string | null;
   refreshDesktopAccounts: () => Promise<void>;
   signInYoutubeMusic: () => Promise<{ ok: boolean; error?: string }>;
   signOutYoutubeMusic: () => Promise<void>;
@@ -93,6 +96,9 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
     spotify: { connected: false },
   },
   busyProvider: null,
+  connectedPlaylists: [],
+  playlistsLoading: false,
+  playlistsError: null,
 
   refreshDesktopAccounts: async () => {
     const bridge = window.wavlyDesktop;
@@ -115,6 +121,7 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
       const res = await bridge.signInYoutubeMusic();
       if (res.ok && res.profile) {
         set((s) => ({ desktop: { ...s.desktop, youtubeMusic: res.profile! } }));
+        void get().fetchConnectedPlaylists();
       }
       return { ok: res.ok, error: res.error };
     } finally {
@@ -124,7 +131,10 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
 
   signOutYoutubeMusic: async () => {
     await window.wavlyDesktop?.signOutYoutubeMusic?.();
-    set((s) => ({ desktop: { ...s.desktop, youtubeMusic: { connected: false } } }));
+    set((s) => ({
+      desktop: { ...s.desktop, youtubeMusic: { connected: false } },
+      connectedPlaylists: s.connectedPlaylists.filter((p) => p.provider !== 'youtube-music'),
+    }));
   },
 
   signInSpotify: async () => {
@@ -137,6 +147,7 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
       const res = await bridge.signInSpotify();
       if (res.ok && res.profile) {
         set((s) => ({ desktop: { ...s.desktop, spotify: res.profile! } }));
+        void get().fetchConnectedPlaylists();
       }
       return { ok: res.ok, error: res.error };
     } finally {
@@ -146,7 +157,10 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
 
   signOutSpotify: async () => {
     await window.wavlyDesktop?.signOutSpotify?.();
-    set((s) => ({ desktop: { ...s.desktop, spotify: { connected: false } } }));
+    set((s) => ({
+      desktop: { ...s.desktop, spotify: { connected: false } },
+      connectedPlaylists: s.connectedPlaylists.filter((p) => p.provider !== 'spotify'),
+    }));
   },
 
   connectDeezer: async (idOrUrl) => {
@@ -242,7 +256,9 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
   },
 
   fetchConnectedPlaylists: async () => {
+    set({ playlistsLoading: true, playlistsError: null });
     const out: RemoteUserPlaylist[] = [];
+    const errors: string[] = [];
     const { desktop, deezer, listenBrainz } = get();
     const bridge = window.wavlyDesktop;
 
@@ -257,13 +273,15 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
               importUrl: `https://music.youtube.com/playlist?list=${encodeURIComponent(p.id)}`,
             });
           }
+        } else if (res.error) {
+          errors.push(`YouTube Music: ${res.error}`);
         }
-      } catch {
-        // Skip failed provider silently
+      } catch (err) {
+        errors.push(`YouTube Music: ${err instanceof Error ? err.message : 'Failed to load'}`);
       }
     }
 
-    // 2. Desktop Spotify playlists (private + public)
+    // 2. Desktop Spotify playlists (private + public + Liked Songs)
     if (desktop.spotify.connected && bridge?.fetchSpotifyPlaylists) {
       try {
         const res = await bridge.fetchSpotifyPlaylists();
@@ -271,12 +289,19 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
           for (const p of res.playlists as DesktopRemotePlaylist[]) {
             out.push({
               ...p,
-              importUrl: `https://open.spotify.com/playlist/${encodeURIComponent(p.id)}`,
+              importUrl:
+                p.id === '__liked__'
+                  ? undefined
+                  : `https://open.spotify.com/playlist/${encodeURIComponent(p.id)}`,
             });
           }
+          // Refresh desktop profile so fallback "Spotify User" updates to the real name & avatar.
+          void get().refreshDesktopAccounts();
+        } else if (res.error) {
+          errors.push(`Spotify: ${res.error}`);
         }
-      } catch {
-        // Skip failed provider silently
+      } catch (err) {
+        errors.push(`Spotify: ${err instanceof Error ? err.message : 'Failed to load'}`);
       }
     }
 
@@ -307,7 +332,7 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
           }
         }
       } catch {
-        // Skip failed provider silently
+        errors.push('Deezer: Could not load playlists');
       }
     }
 
@@ -336,10 +361,15 @@ export const useConnectedAccounts = create<ConnectedAccountsState>((set, get) =>
           }
         }
       } catch {
-        // Skip failed provider silently
+        errors.push('ListenBrainz: Could not load playlists');
       }
     }
 
+    set({
+      connectedPlaylists: out,
+      playlistsLoading: false,
+      playlistsError: errors.length > 0 ? errors.join(' · ') : null,
+    });
     return out;
   },
 

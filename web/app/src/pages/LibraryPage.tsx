@@ -1,16 +1,26 @@
-import { HardDriveDownload, ListMusic, Play, Plus, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { AlertCircle, HardDriveDownload, ListMusic, Loader2, Play, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
+import { PlatformMark } from '@/components/icons/PlatformIcons';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { EmptyState } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
+import { importPlaylistFromUrl, matchRawTracksToWavly } from '@/data/import/playlistImporter';
+import { useConnectedAccounts, type RemoteUserPlaylist } from '@/state/connectedAccounts';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { seeAllTracks } from './pageStyles';
+
+const CONNECTED_ACCENT: Record<string, string> = {
+  spotify: '#1DB954',
+  'youtube-music': '#FF3B30',
+  deezer: '#A238FF',
+  listenbrainz: '#EB743B',
+};
 
 /**
  * Wavly Local Library:
@@ -26,13 +36,73 @@ export default function LibraryPage() {
   const history = useLocalLibrary((s) => s.history);
   const playlists = useLocalLibrary((s) => s.playlists);
   const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
+  const createPlaylistWithTracks = useLocalLibrary((s) => s.createPlaylistWithTracks);
   const deletePlaylist = useLocalLibrary((s) => s.deletePlaylist);
   const clearHistory = useLocalLibrary((s) => s.clearHistory);
   const offlineItems = useOfflineLibrary((s) => s.items);
   const clearAllDownloads = useOfflineLibrary((s) => s.clearAllDownloads);
   const playTracks = usePlayer.getState().playTracks;
+  const desktopAccounts = useConnectedAccounts((s) => s.desktop);
+  const deezer = useConnectedAccounts((s) => s.deezer);
+  const listenBrainz = useConnectedAccounts((s) => s.listenBrainz);
+  const connectedPlaylists = useConnectedAccounts((s) => s.connectedPlaylists);
+  const playlistsLoading = useConnectedAccounts((s) => s.playlistsLoading);
+  const playlistsError = useConnectedAccounts((s) => s.playlistsError);
+  const fetchConnectedPlaylists = useConnectedAccounts((s) => s.fetchConnectedPlaylists);
   const [newName, setNewName] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const [syncingKey, setSyncingKey] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const hasConnectedPlatform =
+    desktopAccounts.spotify.connected ||
+    desktopAccounts.youtubeMusic.connected ||
+    Boolean(deezer) ||
+    Boolean(listenBrainz);
+
+  useEffect(() => {
+    if (section !== 'playlists' || !hasConnectedPlatform) return;
+    if (connectedPlaylists.length === 0 && !playlistsLoading) {
+      void fetchConnectedPlaylists();
+    }
+  }, [section, hasConnectedPlatform, connectedPlaylists.length, playlistsLoading, fetchConnectedPlaylists]);
+
+  const handleSyncConnectedPlaylist = async (pl: RemoteUserPlaylist) => {
+    if (syncingKey) return;
+    const key = `${pl.provider}:${pl.id}`;
+    setSyncingKey(key);
+    setSyncError(null);
+    setSyncStatus('Fetching tracks…');
+    try {
+      if (pl.provider === 'spotify' && window.wavlyDesktop?.fetchSpotifyPlaylistTracks) {
+        const res = await window.wavlyDesktop.fetchSpotifyPlaylistTracks(pl.id);
+        if (!res.ok || !res.tracks) throw new Error(res.error || 'Could not load Spotify playlist.');
+        const { tracks } = await matchRawTracksToWavly(res.tracks, (done, total) => {
+          setSyncStatus(`Matching ${done}/${total}…`);
+        });
+        if (tracks.length === 0) throw new Error('No playable matches found for this playlist.');
+        const created = createPlaylistWithTracks(res.title || pl.title, tracks);
+        navigate(`/library/playlist/${encodeURIComponent(created.id)}`);
+        return;
+      }
+      if (pl.importUrl) {
+        const res = await importPlaylistFromUrl(pl.importUrl, (stage, done, total) => {
+          setSyncStatus(stage === 'fetching' ? 'Fetching tracks…' : `Matching ${done}/${total}…`);
+        });
+        if (res.tracks.length === 0) throw new Error('No playable matches found for this playlist.');
+        const created = createPlaylistWithTracks(res.title || pl.title, res.tracks);
+        navigate(`/library/playlist/${encodeURIComponent(created.id)}`);
+        return;
+      }
+      setImportOpen(true);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to sync playlist.');
+    } finally {
+      setSyncingKey(null);
+      setSyncStatus(null);
+    }
+  };
 
   // Single Local Playlist Detail View
   if (id) {
@@ -239,12 +309,12 @@ export default function LibraryPage() {
           </div>
           {importOpen && <ImportPlaylistModal onClose={() => setImportOpen(false)} />}
 
-          {playlists.length === 0 ? (
+          {playlists.length === 0 && !hasConnectedPlatform ? (
             <EmptyState
               title="No playlists yet"
-              detail="Create a local playlist above or use Add to Playlist from any track menu — stored right in your browser with no account required."
+              detail="Create a local playlist above or use Add to Playlist from any track menu — stored right on your device."
             />
-          ) : (
+          ) : playlists.length > 0 ? (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-4">
               {playlists.map((pl) => (
                 <PrefetchLink
@@ -268,6 +338,88 @@ export default function LibraryPage() {
                 </PrefetchLink>
               ))}
             </div>
+          ) : null}
+
+          {hasConnectedPlatform && (
+            <section className={playlists.length > 0 ? 'mt-10' : 'mt-2'}>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="type-title-3-emphasized text-primary">From Connected Accounts</h2>
+                  <p className="mt-0.5 type-caption-1 text-secondary">
+                    {syncStatus || 'Select any playlist to import and play directly in Wavly'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={playlistsLoading || syncingKey !== null}
+                  onClick={() => void fetchConnectedPlaylists()}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-white/[0.1] bg-white/[0.04] px-3 type-caption-1 font-medium text-secondary transition-colors hover:bg-white/[0.09] hover:text-primary disabled:opacity-45"
+                >
+                  <RefreshCw size={12} className={playlistsLoading ? 'animate-spin' : undefined} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {(playlistsError || syncError) && (
+                <div className="mb-4 flex items-center gap-2 rounded-[11px] border border-red/25 bg-red/10 px-3.5 py-2.5 type-caption-1 text-red">
+                  <AlertCircle size={14} className="flex-none" />
+                  <span>{syncError || playlistsError}</span>
+                </div>
+              )}
+
+              {playlistsLoading && connectedPlaylists.length === 0 ? (
+                <div className="flex items-center gap-2.5 py-8 text-secondary">
+                  <Loader2 size={16} className="animate-spin" />
+                  <span className="type-callout">Loading playlists from your connected accounts…</span>
+                </div>
+              ) : connectedPlaylists.length === 0 ? (
+                <p className="py-4 type-callout text-secondary">
+                  No playlists loaded yet. Click Refresh or reconnect your account in Settings.
+                </p>
+              ) : (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-4">
+                  {connectedPlaylists.map((pl) => {
+                    const key = `${pl.provider}:${pl.id}`;
+                    const busy = syncingKey === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={syncingKey !== null}
+                        onClick={() => void handleSyncConnectedPlaylist(pl)}
+                        className="group flex cursor-pointer flex-col gap-3 rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-4 text-left transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] disabled:opacity-60"
+                      >
+                        <div className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-[10px] bg-quinary">
+                          {pl.thumbnail ? (
+                            <img src={pl.thumbnail} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
+                          ) : (
+                            <span style={{ color: CONNECTED_ACCENT[pl.provider] ?? '#fff' }}>
+                              <PlatformMark provider={pl.provider} size={36} />
+                            </span>
+                          )}
+                          <span
+                            className="absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-black/75 backdrop-blur-md"
+                            style={{ color: CONNECTED_ACCENT[pl.provider] ?? '#fff' }}
+                          >
+                            {busy ? <Loader2 size={14} className="animate-spin text-white" /> : <PlatformMark provider={pl.provider} size={14} />}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate type-title-3-emphasized text-primary">{pl.title}</div>
+                          <div className="mt-0.5 truncate type-callout text-secondary">
+                            {busy
+                              ? syncStatus || 'Syncing…'
+                              : pl.trackCount != null
+                                ? `${pl.trackCount} tracks · Tap to import`
+                                : pl.subtitle || 'Tap to import'}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
         </div>
       </>

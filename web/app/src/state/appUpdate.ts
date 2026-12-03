@@ -74,10 +74,17 @@ export const useAppUpdate = create<UpdateState>((set, get) => ({
     set({ checking: true, currentVersion, error: null });
 
     try {
-      const endpoint = isDesktopApp() ? config.downloadInfoApiUrl : '/api/download?info=1';
-      const res = await fetch(endpoint, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { version?: string; publishedAt?: string | null };
+      let data: { version?: string; publishedAt?: string | null };
+      if (isDesktopApp() && window.wavlyDesktop?.checkUpdate) {
+        const res = await window.wavlyDesktop.checkUpdate();
+        if (!res.ok) throw new Error(res.error || 'Unable to check updates');
+        data = { version: res.version, publishedAt: res.publishedAt ?? null };
+      } else {
+        const endpoint = isDesktopApp() ? config.downloadInfoApiUrl : '/api/download?info=1';
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = (await res.json()) as { version?: string; publishedAt?: string | null };
+      }
       const remoteVersion = (data.version ?? '').trim();
       const newer = remoteVersion.length > 0 && isNewerVersion(remoteVersion, currentVersion);
       const dismissedBefore = !force && getDismissedVersion() === remoteVersion;

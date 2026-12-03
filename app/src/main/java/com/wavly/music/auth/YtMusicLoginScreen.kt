@@ -1,6 +1,7 @@
 package com.wavly.music.auth
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -27,7 +28,18 @@ private const val MUSIC_ORIGIN = "https://music.youtube.com"
 private const val LOGIN_URL =
     "https://accounts.google.com/ServiceLogin" +
         "?ltmpl=music&service=youtube&prompt=select_account" +
-    "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+        "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+
+private fun loginUrlFor(emailHint: String?): String {
+    val hint = emailHint?.trim()?.takeIf { it.isNotEmpty() }
+    return if (hint != null) {
+        "https://accounts.google.com/ServiceLogin" +
+            "?ltmpl=music&service=youtube&Email=${Uri.encode(hint)}" +
+            "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+    } else {
+        LOGIN_URL
+    }
+}
 
 private const val TAG = "Wavly"
 
@@ -60,6 +72,8 @@ fun YtMusicLoginScreen(
     mode: WebSessionMode,
     /** Cookie snapshot to install before opening an existing account's channel picker. */
     initialCookie: String? = null,
+    /** Optional Google account selected from the device's native Android Account Picker. */
+    loginHintEmail: String? = null,
     onCaptured: (CapturedSession) -> Unit,
     modifier: Modifier = Modifier,
     /**
@@ -115,7 +129,7 @@ fun YtMusicLoginScreen(
                 }
 
                 webView = this
-                loadUrl(if (mode == WebSessionMode.SIGN_IN) LOGIN_URL else "$MUSIC_ORIGIN/")
+                loadUrl(if (mode == WebSessionMode.SIGN_IN) loginUrlFor(loginHintEmail) else "$MUSIC_ORIGIN/")
             }
         },
     )

@@ -33,6 +33,7 @@ declare global {
       isDesktopApp: boolean;
       version?: string;
       openExternal?: (url: string) => Promise<boolean>;
+      checkUpdate?: () => Promise<{ ok: boolean; version?: string; publishedAt?: string | null; error?: string }>;
       sendPlayerState?: (state: {
         hasTrack: boolean;
         playing: boolean;

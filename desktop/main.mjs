@@ -357,32 +357,181 @@ async function fetchYoutubePlaylists() {
   return { ok: true, playlists };
 }
 
-async function getSpotifyWebToken(spDc) {
-  const res = await fetch('https://open.spotify.com/get_access_token?reason=transport&productType=web_player', {
-    headers: {
-      'User-Agent': CHROME_UA,
-      Cookie: `sp_dc=${spDc}`,
-      Accept: 'application/json',
-    },
-  });
-  if (!res.ok) throw new Error(`Spotify token request failed (HTTP ${res.status})`);
-  const data = await res.json();
-  if (!data?.accessToken) throw new Error('Spotify session expired. Please sign in again.');
-  return data.accessToken;
+let spotifyTokenCache = {
+  token: null,
+  expiresAt: 0,
+};
+let spotifyTokenPromise = null;
+
+function isLikelyUserSpotifyBearer(token) {
+  return typeof token === 'string' && token.length > 40 && !token.includes(' ');
+}
+
+function attachSpotifyTokenSniffer(authSession, onToken) {
+  const filter = {
+    urls: [
+      'https://api-partner.spotify.com/*',
+      'https://api.spotify.com/*',
+      'https://spclient.wg.spotify.com/*',
+    ],
+  };
+  const listener = (details, callback) => {
+    const headers = details.requestHeaders || {};
+    const authHeader = headers.Authorization || headers.authorization || '';
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim();
+      if (isLikelyUserSpotifyBearer(token)) {
+        onToken(token);
+      }
+    }
+    callback({ cancel: false, requestHeaders: details.requestHeaders });
+  };
+  authSession.webRequest.onBeforeSendHeaders(filter, listener);
+  return () => {
+    try {
+      authSession.webRequest.onBeforeSendHeaders(filter, null);
+    } catch {
+      // Ignore cleanup errors
+    }
+  };
+}
+
+async function fetchSpotifyProfileWithToken(token) {
+  try {
+    const meRes = await fetch('https://api.spotify.com/v1/me', {
+      headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
+    });
+    if (!meRes.ok) return null;
+    const me = await meRes.json();
+    return {
+      name: me.display_name || me.id || 'Spotify',
+      handle: me.email || me.id || '',
+      avatar: me.images?.[0]?.url || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function acquireSpotifyBearerToken(forceRefresh = false) {
+  if (!accounts.spotify?.spDc) {
+    throw new Error('Not signed in to Spotify');
+  }
+  if (!forceRefresh && spotifyTokenCache.token && Date.now() < spotifyTokenCache.expiresAt) {
+    return spotifyTokenCache.token;
+  }
+  if (spotifyTokenPromise) return spotifyTokenPromise;
+
+  spotifyTokenPromise = (async () => {
+    const authSession = session.fromPartition('persist:wavly-spotify-auth');
+
+    // Ensure persisted sp_dc cookie exists in the auth session (covers upgrades from earlier versions).
+    try {
+      const existing = await authSession.cookies.get({ url: 'https://open.spotify.com', name: 'sp_dc' });
+      if (!existing[0]?.value) {
+        await authSession.cookies.set({
+          url: 'https://open.spotify.com',
+          name: 'sp_dc',
+          value: accounts.spotify.spDc,
+          domain: '.spotify.com',
+          path: '/',
+          secure: true,
+          httpOnly: true,
+        });
+      }
+    } catch {
+      // Continue and let the persisted partition authenticate
+    }
+
+    return new Promise((resolveToken, rejectToken) => {
+      let done = false;
+      let detach = () => {};
+      let timer = null;
+
+      const hiddenWin = new BrowserWindow({
+        show: false,
+        width: 960,
+        height: 680,
+        webPreferences: {
+          session: authSession,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      });
+      hiddenWin.webContents.setUserAgent(CHROME_UA);
+      hiddenWin.webContents.setAudioMuted(true);
+
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        detach();
+        if (!hiddenWin.isDestroyed()) hiddenWin.destroy();
+      };
+
+      const succeed = async (token) => {
+        if (done) return;
+        done = true;
+        cleanup();
+        spotifyTokenCache = {
+          token,
+          expiresAt: Date.now() + 45 * 60 * 1000,
+        };
+        // Upgrade fallback "Spotify User" profile automatically once we have a real Bearer token.
+        if (accounts.spotify && (!accounts.spotify.avatar || accounts.spotify.name === 'Spotify User')) {
+          const profile = await fetchSpotifyProfileWithToken(token);
+          if (profile) {
+            accounts.spotify = { ...accounts.spotify, ...profile };
+            saveAccounts();
+          }
+        }
+        resolveToken(token);
+      };
+
+      const fail = (err) => {
+        if (done) return;
+        done = true;
+        cleanup();
+        rejectToken(err);
+      };
+
+      detach = attachSpotifyTokenSniffer(authSession, (token) => {
+        void succeed(token);
+      });
+
+      timer = setTimeout(() => {
+        fail(new Error('Spotify session expired or timed out. Please reconnect Spotify in Settings.'));
+      }, 14_000);
+
+      hiddenWin.webContents.on('did-navigate', (_e, url) => {
+        if (url.startsWith('https://accounts.spotify.com/')) {
+          fail(new Error('Spotify session expired. Please sign in to Spotify again.'));
+        }
+      });
+
+      void hiddenWin.loadURL('https://open.spotify.com/').catch((err) => {
+        fail(err instanceof Error ? err : new Error('Could not reach open.spotify.com'));
+      });
+    });
+  })();
+
+  try {
+    return await spotifyTokenPromise;
+  } finally {
+    spotifyTokenPromise = null;
+  }
 }
 
 async function signInSpotify() {
   const authSession = session.fromPartition('persist:wavly-spotify-auth');
   await authSession.clearStorageData({ storages: ['cookies'] });
+  spotifyTokenCache = { token: null, expiresAt: 0 };
 
   return new Promise((resolvePromise) => {
     let settled = false;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      if (!authWin.isDestroyed()) authWin.close();
-      resolvePromise(result);
-    };
+    let capturedBearer = null;
+    let spDcFound = null;
+    let captureTimer = null;
+    let detachSniffer = () => {};
 
     const authWin = new BrowserWindow({
       parent: mainWindow || undefined,
@@ -396,10 +545,51 @@ async function signInSpotify() {
         session: authSession,
         contextIsolation: true,
         nodeIntegration: false,
+        sandbox: true,
       },
     });
 
     authWin.webContents.setUserAgent(CHROME_UA);
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (captureTimer) clearTimeout(captureTimer);
+      detachSniffer();
+      if (!authWin.isDestroyed()) authWin.close();
+      resolvePromise(result);
+    };
+
+    const finalizeWithCookie = async () => {
+      if (settled || !spDcFound) return;
+      let name = 'Spotify';
+      let handle = '';
+      let avatar = null;
+
+      if (capturedBearer) {
+        spotifyTokenCache = {
+          token: capturedBearer,
+          expiresAt: Date.now() + 45 * 60 * 1000,
+        };
+        const profile = await fetchSpotifyProfileWithToken(capturedBearer);
+        if (profile) {
+          name = profile.name;
+          handle = profile.handle;
+          avatar = profile.avatar;
+        }
+      }
+
+      accounts.spotify = { spDc: spDcFound, name, handle, avatar };
+      saveAccounts();
+      finish({ ok: true, profile: summarizeAccounts().spotify });
+    };
+
+    detachSniffer = attachSpotifyTokenSniffer(authSession, (token) => {
+      capturedBearer = token;
+      if (spDcFound && !settled) {
+        void finalizeWithCookie();
+      }
+    });
 
     const tryCapture = async () => {
       if (settled || authWin.isDestroyed()) return;
@@ -409,28 +599,15 @@ async function signInSpotify() {
         const cookies = await authSession.cookies.get({ url: 'https://open.spotify.com', name: 'sp_dc' });
         const spDc = cookies[0]?.value;
         if (!spDc) return;
-
-        let name = 'Spotify User';
-        let handle = '';
-        let avatar = null;
-        try {
-          const token = await getSpotifyWebToken(spDc);
-          const meRes = await fetch('https://api.spotify.com/v1/me', {
-            headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
-          });
-          if (meRes.ok) {
-            const me = await meRes.json();
-            name = me.display_name || me.id || name;
-            handle = me.email || me.id || '';
-            avatar = me.images?.[0]?.url || null;
-          }
-        } catch {
-          // Keep default profile label if Spotify limits /v1/me
+        spDcFound = spDc;
+        if (capturedBearer) {
+          await finalizeWithCookie();
+        } else if (!captureTimer) {
+          // Give open.spotify.com up to 4.5s to fire its first authenticated API request so we capture the real Bearer token immediately.
+          captureTimer = setTimeout(() => {
+            void finalizeWithCookie();
+          }, 4500);
         }
-
-        accounts.spotify = { spDc, name, handle, avatar };
-        saveAccounts();
-        finish({ ok: true, profile: summarizeAccounts().spotify });
       } catch {
         // Continue waiting for login flow
       }
@@ -441,6 +618,8 @@ async function signInSpotify() {
     authWin.on('closed', () => {
       if (!settled) {
         settled = true;
+        if (captureTimer) clearTimeout(captureTimer);
+        detachSniffer();
         resolvePromise({ ok: false, error: 'Sign-in cancelled' });
       }
     });
@@ -452,10 +631,16 @@ async function signInSpotify() {
 async function fetchSpotifyPlaylists() {
   if (!accounts.spotify?.spDc) return { ok: false, error: 'Not signed in to Spotify' };
   try {
-    const token = await getSpotifyWebToken(accounts.spotify.spDc);
-    const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
+    let token = await acquireSpotifyBearerToken(false);
+    let res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
       headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
     });
+    if (res.status === 401) {
+      token = await acquireSpotifyBearerToken(true);
+      res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
+        headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
+      });
+    }
     if (!res.ok) return { ok: false, error: `Spotify returned HTTP ${res.status}` };
     const data = await res.json();
     const playlists = (data.items || [])
@@ -468,6 +653,29 @@ async function fetchSpotifyPlaylists() {
         thumbnail: p.images?.[0]?.url || null,
         provider: 'spotify',
       }));
+
+    // Also surface Spotify Liked Songs as a first-class 1-click syncable playlist.
+    try {
+      const likedRes = await fetch('https://api.spotify.com/v1/me/tracks?limit=1', {
+        headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
+      });
+      if (likedRes.ok) {
+        const likedData = await likedRes.json();
+        if (typeof likedData?.total === 'number' && likedData.total > 0) {
+          playlists.unshift({
+            id: '__liked__',
+            title: 'Liked Songs',
+            subtitle: 'Spotify · Saved Tracks',
+            trackCount: likedData.total,
+            thumbnail: likedData.items?.[0]?.track?.album?.images?.[0]?.url || null,
+            provider: 'spotify',
+          });
+        }
+      }
+    } catch {
+      // Optional Liked Songs card
+    }
+
     return { ok: true, playlists };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not load Spotify playlists' };
@@ -477,13 +685,7 @@ async function fetchSpotifyPlaylists() {
 async function fetchSpotifyPlaylistTracks(playlistId) {
   if (!accounts.spotify?.spDc) return { ok: false, error: 'Not signed in to Spotify' };
   try {
-    const token = await getSpotifyWebToken(accounts.spotify.spDc);
-    const plRes = await fetch(
-      `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=name,tracks(items(track(name,duration_ms,album(name),artists(name))),next)`,
-      { headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA } },
-    );
-    if (!plRes.ok) return { ok: false, error: `Spotify returned HTTP ${plRes.status}` };
-    const pl = await plRes.json();
+    const token = await acquireSpotifyBearerToken(false);
     const tracks = [];
     const pushItems = (items) => {
       for (const entry of items || []) {
@@ -497,6 +699,32 @@ async function fetchSpotifyPlaylistTracks(playlistId) {
         });
       }
     };
+
+    if (playlistId === '__liked__') {
+      let nextUrl = 'https://api.spotify.com/v1/me/tracks?limit=50';
+      let pages = 0;
+      while (nextUrl && pages < 5) {
+        const pageRes = await fetch(nextUrl, {
+          headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA },
+        });
+        if (!pageRes.ok) {
+          if (pages === 0) return { ok: false, error: `Spotify returned HTTP ${pageRes.status}` };
+          break;
+        }
+        const page = await pageRes.json();
+        pushItems(page.items);
+        nextUrl = page.next;
+        pages++;
+      }
+      return { ok: true, title: 'Spotify Liked Songs', tracks };
+    }
+
+    const plRes = await fetch(
+      `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=name,tracks(items(track(name,duration_ms,album(name),artists(name))),next)`,
+      { headers: { Authorization: `Bearer ${token}`, 'User-Agent': CHROME_UA } },
+    );
+    if (!plRes.ok) return { ok: false, error: `Spotify returned HTTP ${plRes.status}` };
+    const pl = await plRes.json();
     pushItems(pl.tracks?.items);
     let nextUrl = pl.tracks?.next;
     let pages = 1;
@@ -564,7 +792,15 @@ let lastWindowTitle = '';
 function loadThumbarIcons() {
   if (thumbarIcons) return thumbarIcons;
   const dir = join(HERE, 'resources', 'thumbar');
-  const read = (name) => nativeImage.createFromPath(join(dir, name));
+  // Read via fs buffer so packaged app.asar icons always decode cleanly to NativeImage on Windows.
+  const read = (name) => {
+    const filePath = join(dir, name);
+    try {
+      return nativeImage.createFromBuffer(readFileSync(filePath));
+    } catch {
+      return nativeImage.createFromPath(filePath);
+    }
+  };
   thumbarIcons = {
     like: read('like.png'),
     liked: read('liked.png'),
@@ -610,7 +846,9 @@ function updateTaskbarControls(nextState, { force = false } = {}) {
   lastThumbarKey = thumbarKey;
 
   const icons = loadThumbarIcons();
-  const buttonFlags = hasTrack ? ['enabled'] : ['disabled'];
+  // IMPORTANT: Electron's C++ GetThumbarButtonFlags (taskbar_host.cc) rejects the string "enabled"
+  // and aborts SetThumbarButtons while clearing callback_map_. An empty flags array = THBF_ENABLED!
+  const buttonFlags = hasTrack ? [] : ['disabled'];
 
   mainWindow.setThumbarButtons([
     {
@@ -726,6 +964,34 @@ ipcMain.handle('wavly:open-external', async (_event, rawUrl) => {
   }
 });
 
+ipcMain.handle('wavly:check-update', async () => {
+  try {
+    const res = await fetch('https://wavly-web.vercel.app/api/download?info=1', {
+      headers: { 'User-Agent': 'Wavly-Desktop/' + app.getVersion() },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.version) {
+        return { ok: true, version: String(data.version), publishedAt: data.publishedAt ?? null };
+      }
+    }
+  } catch {
+    // Fall back directly to GitHub Releases API below
+  }
+  try {
+    const gh = await fetch('https://api.github.com/repos/Sekiyyyyy/Wavly/releases/latest', {
+      headers: { 'User-Agent': 'Wavly-Desktop/' + app.getVersion(), Accept: 'application/vnd.github+json' },
+    });
+    if (!gh.ok) return { ok: false, error: `HTTP ${gh.status}` };
+    const rel = await gh.json();
+    const version = String(rel?.tag_name || '').replace(/^v/i, '').trim();
+    if (!version) return { ok: false, error: 'Release tag missing' };
+    return { ok: true, version, publishedAt: rel?.published_at ?? null };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Unable to check updates' };
+  }
+});
+
 ipcMain.handle('wavly:accounts:get', () => summarizeAccounts());
 ipcMain.handle('wavly:auth:ytm-signin', () => signInYoutubeMusic());
 ipcMain.handle('wavly:auth:ytm-signout', () => {
@@ -739,6 +1005,7 @@ ipcMain.handle('wavly:ytm:playlists', () => fetchYoutubePlaylists());
 ipcMain.handle('wavly:auth:spotify-signin', () => signInSpotify());
 ipcMain.handle('wavly:auth:spotify-signout', () => {
   accounts.spotify = null;
+  spotifyTokenCache = { token: null, expiresAt: 0 };
   saveAccounts();
   return { ok: true };
 });

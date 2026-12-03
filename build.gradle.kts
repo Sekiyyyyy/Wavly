@@ -41,8 +41,8 @@ buildscript {
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["wavlyVersionCode"] = 47
-extra["wavlyVersionName"] = "1.12.1"
+extra["wavlyVersionCode"] = 48
+extra["wavlyVersionName"] = "1.12.2"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",

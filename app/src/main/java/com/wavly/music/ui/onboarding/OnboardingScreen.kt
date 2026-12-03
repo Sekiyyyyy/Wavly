@@ -73,6 +73,7 @@ import com.wavly.music.R
 import com.wavly.music.sharedui.resources.Res
 import com.wavly.music.sharedui.resources.ic_google_g
 import com.wavly.music.sharedui.resources.ic_logo
+import com.wavly.music.sharedui.resources.spotify_logo
 import org.jetbrains.compose.resources.painterResource
 import com.wavly.music.ui.icons.WavlyIcons
 import com.wavly.music.ui.player.MeshGradientBackground
@@ -100,6 +101,10 @@ fun OnboardingScreen(
     onNameChosen: (String) -> Unit,
     /** Opens the Google sign-in. The caller finishes onboarding once it lands. */
     onSignIn: () -> Unit,
+    /** Whether Spotify has already been connected during onboarding. */
+    spotifyConnected: Boolean = false,
+    /** Opens Spotify sign-in directly from onboarding. */
+    onConnectSpotify: () -> Unit = {},
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -180,6 +185,8 @@ fun OnboardingScreen(
                     else -> ConnectPage(
                         onBack = { page = PAGE_NAME },
                         onSignIn = onSignIn,
+                        spotifyConnected = spotifyConnected,
+                        onConnectSpotify = onConnectSpotify,
                         onSkip = onFinish,
                     )
                 }
@@ -261,6 +268,8 @@ private fun ColumnScope.NamePage(
 private fun ColumnScope.ConnectPage(
     onBack: () -> Unit,
     onSignIn: () -> Unit,
+    spotifyConnected: Boolean,
+    onConnectSpotify: () -> Unit,
     onSkip: () -> Unit,
 ) {
     Spacer(Modifier.height(16.dp))
@@ -292,11 +301,40 @@ private fun ColumnScope.ConnectPage(
     )
     Spacer(Modifier.height(12.dp))
     PillButton(
-        label = stringResource(R.string.onboarding_skip_sign_in),
-        onClick = onSkip,
+        label = stringResource(
+            if (spotifyConnected) R.string.onboarding_spotify_connected else R.string.onboarding_connect_spotify,
+        ),
+        onClick = if (spotifyConnected) onSkip else onConnectSpotify,
         primary = false,
+        leading = {
+            Image(
+                painter = painterResource(Res.drawable.spotify_logo),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        },
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(10.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onSkip),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(
+                if (spotifyConnected) R.string.onboarding_next else R.string.onboarding_skip_sign_in,
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.W600,
+            color = Color.White.copy(alpha = 0.76f),
+            textAlign = TextAlign.Center,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
 }
 
 /** Replay's heading, scaled up: the one line each page exists to say. */

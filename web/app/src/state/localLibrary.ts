@@ -50,6 +50,8 @@ interface LocalLibraryState extends PersistedLibrary {
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, videoId: string) => void;
   deletePlaylist: (playlistId: string) => void;
+  exportBackupJson: () => string;
+  importBackupJson: (raw: string) => { ok: boolean; addedPlaylists: number; addedLiked: number; error?: string };
   clearHistory: () => void;
   clearAll: () => void;
 }
@@ -132,6 +134,55 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
     const playlists = get().playlists.filter((pl) => pl.id !== playlistId);
     set({ playlists });
     savePersisted({ liked: get().liked, history: get().history, playlists });
+  },
+
+  exportBackupJson: () => {
+    const { liked, history, playlists } = get();
+    return JSON.stringify(
+      {
+        app: 'Wavly',
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        liked,
+        history,
+        playlists,
+      },
+      null,
+      2,
+    );
+  },
+
+  importBackupJson: (raw) => {
+    try {
+      const parsed = JSON.parse(raw) as Partial<PersistedLibrary>;
+      const incomingLiked = Array.isArray(parsed.liked) ? parsed.liked : [];
+      const incomingHistory = Array.isArray(parsed.history) ? parsed.history : [];
+      const incomingPlaylists = Array.isArray(parsed.playlists) ? parsed.playlists : [];
+
+      const cur = get();
+      const likedIds = new Set(cur.liked.map((t) => t.videoId));
+      const newLiked = incomingLiked.filter((t) => t?.videoId && !likedIds.has(t.videoId));
+      const liked = [...newLiked, ...cur.liked];
+
+      const histSeen = new Set<string>();
+      const history = [...cur.history, ...incomingHistory]
+        .filter((t) => {
+          if (!t?.videoId || histSeen.has(t.videoId)) return false;
+          histSeen.add(t.videoId);
+          return true;
+        })
+        .slice(0, MAX_HISTORY);
+
+      const existingPlIds = new Set(cur.playlists.map((p) => p.id));
+      const newPlaylists = incomingPlaylists.filter((p) => p?.id && p?.name && !existingPlIds.has(p.id));
+      const playlists = [...newPlaylists, ...cur.playlists];
+
+      set({ liked, history, playlists });
+      savePersisted({ liked, history, playlists });
+      return { ok: true, addedPlaylists: newPlaylists.length, addedLiked: newLiked.length };
+    } catch {
+      return { ok: false, addedPlaylists: 0, addedLiked: 0, error: 'Invalid Wavly backup JSON file.' };
+    }
   },
 
   clearHistory: () => {

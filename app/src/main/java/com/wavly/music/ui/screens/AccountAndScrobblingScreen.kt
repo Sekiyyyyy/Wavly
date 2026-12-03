@@ -47,6 +47,7 @@ fun AccountAndScrobblingScreen(
     onOpenLastfmLogin: () -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenSpotify: () -> Unit,
+    onOpenDriveBackup: () -> Unit = {},
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -334,6 +335,18 @@ fun AccountAndScrobblingScreen(
                     enabled = false,
                 )
             }
+        }
+
+        SettingsGroup(
+            header = stringResource(R.string.account_backup_header),
+            footer = stringResource(R.string.account_backup_footer),
+        ) {
+            SettingsRow(
+                icon = SfIcons.Cloud,
+                title = stringResource(R.string.account_backup_title),
+                subtitle = stringResource(R.string.account_backup_subtitle),
+                onClick = onOpenDriveBackup,
+            )
         }
 
         Spacer(Modifier.height(24.dp))

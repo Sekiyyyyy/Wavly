@@ -216,6 +216,16 @@ export async function handleWavlyDownload(req, res, next) {
     return next ? next() : undefined;
   }
 
+  // Allow packaged Electron Desktop (.exe on http://127.0.0.1:PORT) to poll update metadata without CORS blocks.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
   const parsed = new URL(rawUrl, 'http://localhost');
   const fileKind = parsed.searchParams.get('file');
   const release = await getLatestRelease();
@@ -227,7 +237,7 @@ export async function handleWavlyDownload(req, res, next) {
     const androidApkUniversal = buildFileEntry('android-apk-universal', release);
 
     const payload = {
-      version: release?.tag_name?.replace(/^v/i, '') || '1.1.1',
+      version: release?.tag_name?.replace(/^v/i, '') || '1.12.2',
       publishedAt: release?.published_at || null,
       files: {
         windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
