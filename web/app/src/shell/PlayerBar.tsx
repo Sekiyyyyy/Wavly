@@ -28,7 +28,7 @@ const transport = `${control} size-7 text-primary`;
 const action = 'grid h-7 w-6 place-items-center rounded-[4px] text-primary aria-pressed:text-key';
 const fading = `${action} ${fadeForVolume}`;
 
-/** Floating glass mini-player bar shown on mobile viewports (< 484px). */
+/** Floating glass mini-player bar shown on mobile viewports (< 484px) with full prev/play/next + draggable seek bar. */
 function MobileMiniPlayer() {
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
@@ -38,82 +38,102 @@ function MobileMiniPlayer() {
     return entry && entry.videoId === s.nowPlaying?.videoId ? entry : null;
   });
   const setFullScreen = useUi((s) => s.setFullScreen);
-  const { togglePlay, next } = usePlayer.getState();
-  const { bar } = useScrubber();
+  const { togglePlay, next, previous } = usePlayer.getState();
+  const { bar, elapsed, remaining, dragging, handlers } = useScrubber();
 
   if (!nowPlaying) return null;
 
   return (
     <div
-      className="pointer-events-none fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] left-3 z-[calc(var(--z-web-chrome)-1)] hidden max-sm:block"
+      className="pointer-events-none fixed right-2.5 bottom-[max(10px,env(safe-area-inset-bottom))] left-2.5 z-[calc(var(--z-web-chrome)-1)] hidden max-sm:block"
       role="region"
       aria-label="Mobile Player"
     >
       <div
-        className="glass-pill pointer-events-auto relative flex h-[62px] items-center gap-2.5 overflow-hidden rounded-[16px] pr-2.5 pl-2.5"
+        className="glass-pill pointer-events-auto relative flex flex-col overflow-hidden rounded-[18px] px-2.5 pt-2 pb-1.5"
         data-playing={playing ? 'true' : undefined}
+        data-dragging={dragging || undefined}
       >
-        {/* Tap cover/title to open Full-Screen Cinema Player */}
-        <button
-          type="button"
-          onClick={() => setFullScreen(true)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-          aria-label={`Open full screen player for ${nowPlaying.title}`}
-        >
-          <div className="relative size-[42px] flex-none overflow-hidden rounded-[9px] bg-quinary">
-            {nowPlaying.artworkUrl ? (
-              <img
-                src={sizedArtwork(nowPlaying.artworkUrl, 120)}
-                alt=""
-                className="size-full object-cover"
-                referrerPolicy="no-referrer"
-                decoding="async"
-              />
-            ) : (
-              <div className="grid size-full place-items-center text-tertiary">
-                <Music2 size={18} />
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate type-body-emphasized text-primary">{nowPlaying.title}</p>
-            <p className="truncate type-callout text-secondary">{nowPlaying.artist || 'Wavly'}</p>
-          </div>
-        </button>
+        {/* Row 1: Artwork + Title/Artist + Like + Prev / Play-Pause / Next */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFullScreen(true)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+            aria-label={`Open full screen player for ${nowPlaying.title}`}
+          >
+            <div className="relative size-10 flex-none overflow-hidden rounded-[9px] bg-quinary">
+              {nowPlaying.artworkUrl ? (
+                <img
+                  src={sizedArtwork(nowPlaying.artworkUrl, 120)}
+                  alt=""
+                  className="size-full object-cover"
+                  referrerPolicy="no-referrer"
+                  decoding="async"
+                />
+              ) : (
+                <div className="grid size-full place-items-center text-tertiary">
+                  <Music2 size={17} />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-emphasized text-primary">{nowPlaying.title}</p>
+              <p className="truncate type-callout text-secondary">{nowPlaying.artist || 'Wavly'}</p>
+            </div>
+          </button>
 
-        {/* Quick touch transport controls */}
-        <div className="flex flex-none items-center gap-1">
-          <FavoriteButton
-            videoId={nowPlaying.videoId}
-            track={track}
-            className="grid size-9 place-items-center rounded-full text-secondary active:scale-90"
-            size={18}
-          />
-          <button
-            type="button"
-            className="grid size-9 place-items-center rounded-full wavly-gradient-bg text-white shadow-[0_4px_14px_rgba(250,45,85,0.35)] active:scale-92"
-            aria-label={playing ? 'Pause' : 'Play'}
-            onClick={togglePlay}
-          >
-            {playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
-          </button>
-          <button
-            type="button"
-            className="grid size-9 place-items-center rounded-full text-primary active:scale-90 disabled:opacity-40"
-            disabled={!hasNext}
-            aria-label="Next"
-            onClick={next}
-          >
-            <ForwardIcon size={24} />
-          </button>
+          <div className="flex flex-none items-center gap-0.5">
+            <FavoriteButton
+              videoId={nowPlaying.videoId}
+              track={track}
+              className="grid size-8 place-items-center rounded-full text-secondary active:scale-90"
+              size={16}
+            />
+            <button
+              type="button"
+              className="grid size-8 place-items-center rounded-full text-primary active:scale-90"
+              aria-label="Previous"
+              onClick={previous}
+            >
+              <BackwardIcon size={22} />
+            </button>
+            <button
+              type="button"
+              className="grid size-9 place-items-center rounded-full wavly-gradient-bg text-white shadow-[0_4px_14px_rgba(250,45,85,0.35)] active:scale-92"
+              aria-label={playing ? 'Pause' : 'Play'}
+              onClick={togglePlay}
+            >
+              {playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
+            </button>
+            <button
+              type="button"
+              className="grid size-8 place-items-center rounded-full text-primary active:scale-90 disabled:opacity-40"
+              disabled={!hasNext}
+              aria-label="Next"
+              onClick={next}
+            >
+              <ForwardIcon size={22} />
+            </button>
+          </div>
         </div>
 
-        {/* Thin gradient playback progress hairline pinned to the bottom edge */}
-        <div className="pointer-events-none absolute right-2.5 bottom-0 left-2.5 h-[2.5px] overflow-hidden rounded-full bg-white/12">
+        {/* Row 2: Full interactive thumb scrubber (tap or drag to seek maju/mundur) */}
+        <div className="mt-1 flex items-center gap-2 px-0.5">
+          <span ref={elapsed} className="w-8 flex-none type-[500_10px/12px] tabular-nums text-tertiary" />
           <div
-            ref={bar}
-            className="size-full origin-left scale-x-(--progress) wavly-gradient-bg [--progress:0]"
-          />
+            className="group/mhit flex h-5 flex-1 cursor-pointer touch-none items-center"
+            aria-label="Seek track position"
+            {...handlers}
+          >
+            <div className="relative h-[3.5px] w-full overflow-hidden rounded-full bg-white/15 transition-[height] duration-120 group-active/mhit:h-[6px]">
+              <div
+                ref={bar}
+                className="size-full origin-left scale-x-(--progress) wavly-gradient-bg [--progress:0]"
+              />
+            </div>
+          </div>
+          <span ref={remaining} className="w-9 flex-none text-right type-[500_10px/12px] tabular-nums text-tertiary" />
         </div>
       </div>
     </div>
