@@ -78,9 +78,24 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Ensure release signing keystore exists
+      - name: Configure Android signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using persistent release keystore from GitHub Secrets."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > wavly-release.jks
+            cat > keystore.properties <<EOF
+          storeFile=wavly-release.jks
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS:-wavly}
+          keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
+          EOF
+          elif [ ! -f "$HOME/.android/debug.keystore" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not configured; falling back to an ephemeral debug keystore. Add ANDROID_KEYSTORE_BASE64 in GitHub Secrets so Android can update APKs in-place without uninstalling."
             mkdir -p "$HOME/.android"
             keytool -genkeypair -v \
               -keystore "$HOME/.android/debug.keystore" \

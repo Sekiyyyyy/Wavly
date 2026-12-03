@@ -1,9 +1,11 @@
-import { contextBridge, ipcRenderer } from 'electron';
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('wavlyDesktop', {
   platform: process.platform,
   isDesktopApp: true,
-  version: process.env.WAVLY_APP_VERSION || '1.12.0',
+  version: process.env.WAVLY_APP_VERSION || '1.12.1',
   openExternal: (url) => ipcRenderer.invoke('wavly:open-external', url),
   sendPlayerState: (state) => {
     ipcRenderer.send('wavly:player-state', state);

@@ -87,7 +87,7 @@ export function Sidebar() {
   const likedCount = useLocalLibrary((s) => s.liked.length);
   const offlineCount = useOfflineLibrary((s) => s.items.length);
   const playlists = useLocalLibrary((s) => s.playlists);
-  const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
+  const openCreatePlaylistModal = useUi((s) => s.openCreatePlaylistModal);
   const close = () => setDrawerOpen(false);
   const desktopApp = isDesktopApp();
   const [importOpen, setImportOpen] = useState(false);
@@ -97,10 +97,8 @@ export function Sidebar() {
   const navItemClass = collapsed ? itemCollapsed : itemExpanded;
 
   const handleCreatePlaylist = () => {
-    const name = window.prompt('Create new playlist:', 'My Wavly Mix');
-    if (name && name.trim()) {
-      createPlaylist(name.trim());
-    }
+    close();
+    openCreatePlaylistModal({ navigateAfter: true });
   };
 
   return (

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Outlet } from 'react-router';
+import { CreatePlaylistModal } from '@/components/CreatePlaylistModal';
+import type { Track } from '@/data/music/types';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { startLivePresence } from '@/playback/livePresence';
@@ -26,16 +28,26 @@ function useDesktopMediaBridge() {
     const bridge = window.wavlyDesktop;
     if (!bridge?.isDesktopApp) return;
 
+    let lastSignature = '';
     const pushState = () => {
       const p = usePlayer.getState();
-      const videoId = p.nowPlaying?.videoId ?? '';
+      const np = p.nowPlaying;
+      const hasTrack = np !== null;
+      const playing = p.status === 'playing' || p.status === 'buffering';
+      const videoId = np?.videoId ?? '';
       const liked = videoId ? useLocalLibrary.getState().liked.some((t) => t.videoId === videoId) : false;
+      const title = np?.title ?? '';
+      const artist = np?.artist ?? '';
+      const signature = `${hasTrack ? 1 : 0}|${playing ? 1 : 0}|${liked ? 1 : 0}|${title}|${artist}`;
+      if (signature === lastSignature) return;
+      lastSignature = signature;
+
       bridge.sendPlayerState?.({
-        hasTrack: p.nowPlaying !== null,
-        playing: p.status === 'playing' || p.status === 'buffering',
+        hasTrack,
+        playing,
         liked,
-        title: p.nowPlaying?.title ?? '',
-        artist: p.nowPlaying?.artist ?? '',
+        title,
+        artist,
       });
     };
 
@@ -48,8 +60,25 @@ function useDesktopMediaBridge() {
       else if (cmd === 'next') p.next();
       else if (cmd === 'previous') p.previous();
       else if (cmd === 'toggle-like') {
+        const np = p.nowPlaying;
         const entry = p.queue[p.index]?.track;
-        if (entry) useLocalLibrary.getState().toggleLike(entry);
+        const target: Track | null =
+          entry && (!np || entry.videoId === np.videoId)
+            ? entry
+            : np
+              ? {
+                  videoId: np.videoId,
+                  title: np.title,
+                  artists: np.artist ? [{ name: np.artist, id: null }] : [],
+                  album: null,
+                  durationSec: np.durationSec || null,
+                  explicit: false,
+                  thumbnail: np.artworkUrl,
+                  index: null,
+                  plays: null,
+                }
+              : null;
+        if (target) useLocalLibrary.getState().toggleLike(target);
       }
     });
 
@@ -108,6 +137,7 @@ export function AppShell() {
         <UpdateBanner />
         <PlayerBar />
         <SidePanel />
+        <CreatePlaylistModal />
       </div>
       {fullScreen && (
         <Suspense fallback={null}>

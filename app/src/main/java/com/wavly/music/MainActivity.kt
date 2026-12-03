@@ -5777,7 +5777,20 @@ private fun WavlyApp(
                     onDownload = {
                         // Redirect directly to the Wavly Download Portal so users always
                         // pick the latest R8-optimized APK without GitHub redirects.
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                        val opened = runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl))
+                                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }.isSuccess
+                        if (!opened) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Open ${update.releaseUrl} in your browser to download the update.",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
                         showUpdateDialog = false
                     },
                     onCancelDownload = {
@@ -5789,7 +5802,13 @@ private fun WavlyApp(
                     },
                     onOpenReleasePage = {
                         AppUpdateChecker.resetDownload()
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl))
+                                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
                         showUpdateDialog = false
                     },
                 )

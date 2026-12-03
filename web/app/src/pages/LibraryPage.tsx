@@ -9,6 +9,7 @@ import { TrackList } from '@/components/music/TrackList';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
 import { seeAllTracks } from './pageStyles';
 
 /**
@@ -197,7 +198,10 @@ export default function LibraryPage() {
   if (section === 'playlists') {
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
-      if (!newName.trim()) return;
+      if (!newName.trim()) {
+        useUi.getState().openCreatePlaylistModal({ navigateAfter: true });
+        return;
+      }
       const pl = createPlaylist(newName.trim());
       setNewName('');
       navigate(`/library/playlist/${encodeURIComponent(pl.id)}`);

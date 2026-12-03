@@ -551,6 +551,15 @@ function startEmbeddedServer(distDir) {
 let mainWindow = null;
 let embeddedServer = null;
 let thumbarIcons = null;
+let lastPlayerState = {
+  hasTrack: false,
+  playing: false,
+  liked: false,
+  title: '',
+  artist: '',
+};
+let lastThumbarKey = '';
+let lastWindowTitle = '';
 
 function loadThumbarIcons() {
   if (thumbarIcons) return thumbarIcons;
@@ -567,44 +576,66 @@ function loadThumbarIcons() {
   return thumbarIcons;
 }
 
+function sendMediaCommand(cmd) {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+  mainWindow.webContents.send('wavly:media-command', cmd);
+}
+
 /** Updates Windows Taskbar hover preview thumbnail buttons (Spotify-style media controls). */
-function updateTaskbarControls({ hasTrack = false, playing = false, liked = false, title = '', artist = '' } = {}) {
+function updateTaskbarControls(nextState, { force = false } = {}) {
+  if (nextState && typeof nextState === 'object') {
+    lastPlayerState = {
+      hasTrack: Boolean(nextState.hasTrack),
+      playing: Boolean(nextState.playing),
+      liked: Boolean(nextState.liked),
+      title: typeof nextState.title === 'string' ? nextState.title : '',
+      artist: typeof nextState.artist === 'string' ? nextState.artist : '',
+    };
+  }
   if (!mainWindow || mainWindow.isDestroyed()) return;
 
-  if (hasTrack && title) {
-    mainWindow.setTitle(`${title}${artist ? ` — ${artist}` : ''} · Wavly`);
-  } else {
-    mainWindow.setTitle('Wavly — Music, effortlessly fluid.');
+  const { hasTrack, playing, liked, title, artist } = lastPlayerState;
+  const nextTitle =
+    hasTrack && title
+      ? `${title}${artist ? ` — ${artist}` : ''} · Wavly`
+      : 'Wavly — Music, effortlessly fluid.';
+  if (force || nextTitle !== lastWindowTitle) {
+    lastWindowTitle = nextTitle;
+    mainWindow.setTitle(nextTitle);
   }
 
   if (process.platform !== 'win32') return;
+  const thumbarKey = `${hasTrack ? 1 : 0}|${playing ? 1 : 0}|${liked ? 1 : 0}`;
+  if (!force && thumbarKey === lastThumbarKey) return;
+  lastThumbarKey = thumbarKey;
+
   const icons = loadThumbarIcons();
-  const disabledFlag = hasTrack ? [] : ['disabled'];
+  const buttonFlags = hasTrack ? ['enabled'] : ['disabled'];
 
   mainWindow.setThumbarButtons([
     {
       tooltip: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
       icon: liked ? icons.liked : icons.like,
-      flags: disabledFlag,
-      click: () => mainWindow?.webContents.send('wavly:media-command', 'toggle-like'),
+      flags: buttonFlags,
+      click: () => sendMediaCommand('toggle-like'),
     },
     {
       tooltip: 'Previous',
       icon: icons.prev,
-      flags: disabledFlag,
-      click: () => mainWindow?.webContents.send('wavly:media-command', 'previous'),
+      flags: buttonFlags,
+      click: () => sendMediaCommand('previous'),
     },
     {
       tooltip: playing ? 'Pause' : 'Play',
       icon: playing ? icons.pause : icons.play,
-      flags: disabledFlag,
-      click: () => mainWindow?.webContents.send('wavly:media-command', 'play-pause'),
+      flags: buttonFlags,
+      click: () => sendMediaCommand('play-pause'),
     },
     {
       tooltip: 'Next',
       icon: icons.next,
-      flags: disabledFlag,
-      click: () => mainWindow?.webContents.send('wavly:media-command', 'next'),
+      flags: buttonFlags,
+      click: () => sendMediaCommand('next'),
     },
   ]);
 }
@@ -640,9 +671,10 @@ async function createWindow() {
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
-      preload: join(HERE, 'preload.mjs'),
+      preload: join(HERE, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       spellcheck: false,
       backgroundThrottling: false,
     },
@@ -650,7 +682,15 @@ async function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
-    updateTaskbarControls();
+    updateTaskbarControls(lastPlayerState, { force: true });
+  });
+
+  mainWindow.on('show', () => {
+    updateTaskbarControls(lastPlayerState, { force: true });
+  });
+
+  mainWindow.on('restore', () => {
+    updateTaskbarControls(lastPlayerState, { force: true });
   });
 
   // Trim spare JS bytecode caches while minimized to keep RAM footprint lean.

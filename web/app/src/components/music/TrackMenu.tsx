@@ -17,11 +17,12 @@ import type { Track } from '@/data/music/types';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
 
 function PlaylistChoices({ track, onDone, onBack }: { track: Track; onDone: () => void; onBack: () => void }) {
   const playlists = useLocalLibrary((s) => s.playlists);
   const addTrack = useLocalLibrary((s) => s.addTrackToPlaylist);
-  const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
+  const openCreatePlaylistModal = useUi((s) => s.openCreatePlaylistModal);
 
   return (
     <>
@@ -33,11 +34,12 @@ function PlaylistChoices({ track, onDone, onBack }: { track: Track; onDone: () =
       <MenuItem
         icon={<Plus size={14} />}
         onSelect={() => {
-          const name = window.prompt('New playlist name:', track.album?.name || 'My Wavly Mix');
-          if (name && name.trim()) {
-            createPlaylist(name.trim(), track);
-          }
           onDone();
+          openCreatePlaylistModal({
+            initialTrack: track,
+            defaultName: track.album?.name || '',
+            navigateAfter: false,
+          });
         }}
       >
         New Playlist…

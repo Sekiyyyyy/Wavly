@@ -1,6 +1,14 @@
 import { create } from 'zustand';
+import type { Track } from '@/data/music/types';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
+
+export interface CreatePlaylistModalOptions {
+  initialTrack?: Track;
+  defaultName?: string;
+  /** Navigate to the newly created playlist immediately (default: true). */
+  navigateAfter?: boolean;
+}
 
 interface UiState {
   /** The right-hand glass panel (Up Next or Lyrics). */
@@ -21,6 +29,10 @@ interface UiState {
   rightDockOpen: boolean;
   toggleRightDock: () => void;
   setRightDockOpen: (open: boolean) => void;
+  /** Global Create Playlist modal (works in Web, Mobile, and Electron where window.prompt is unsupported). */
+  createPlaylistModal: CreatePlaylistModalOptions | null;
+  openCreatePlaylistModal: (opts?: CreatePlaylistModalOptions) => void;
+  closeCreatePlaylistModal: () => void;
   /** The extension install banner, dismissed for this tab only. */
   installBannerDismissed: boolean;
   dismissInstallBanner: () => void;
@@ -79,6 +91,9 @@ export const useUi = create<UiState>()((set) => ({
     writeBool(RIGHT_DOCK_KEY, rightDockOpen);
     set({ rightDockOpen });
   },
+  createPlaylistModal: null,
+  openCreatePlaylistModal: (opts = {}) => set({ createPlaylistModal: opts }),
+  closeCreatePlaylistModal: () => set({ createPlaylistModal: null }),
   installBannerDismissed: sessionStorage.getItem(BANNER_KEY) === '1',
   dismissInstallBanner: () => {
     sessionStorage.setItem(BANNER_KEY, '1');
