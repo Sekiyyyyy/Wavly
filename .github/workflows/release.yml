@@ -1,4 +1,4 @@
-name: Build & Publish Wavly Installers (.exe, .apk & .ipa)
+name: Wavly Release
 
 on:
   push:
@@ -7,9 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (e.g. v1.0.0)'
-        required: false
-        default: 'v1.0.0'
+        description: 'Release tag (e.g. v1.13.0 — existing tags are updated in-place without forcing other platforms to update)'
+        required: true
+        default: 'v1.13.0'
+      platform:
+        description: 'Which platform(s) to build'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - windows
+          - android
+          - ios
 
 permissions:
   contents: write
@@ -17,6 +27,7 @@ permissions:
 jobs:
   build-windows:
     name: Build Windows (.exe)
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +71,7 @@ jobs:
 
   build-android:
     name: Build Android (.apk)
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,7 +107,7 @@ jobs:
           keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
           EOF
           elif [ ! -f "$HOME/.android/debug.keystore" ]; then
-            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not configured; falling back to an ephemeral debug keystore. Add ANDROID_KEYSTORE_BASE64 in GitHub Secrets so Android can update APKs in-place without uninstalling."
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not configured; falling back to an ephemeral debug keystore."
             mkdir -p "$HOME/.android"
             keytool -genkeypair -v \
               -keystore "$HOME/.android/debug.keystore" \
@@ -137,6 +149,7 @@ jobs:
 
   build-ios:
     name: Build iOS (.ipa)
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -161,7 +174,6 @@ jobs:
           rm -f ios/Wavly/web-dist/.gitkeep
           cp -R web/app/dist/. ios/Wavly/web-dist/
           sips -z 1024 1024 desktop/resources/icon.png --out ios/Wavly/Assets.xcassets/AppIcon.appiconset/AppIcon.png
-          ls -la ios/Wavly/web-dist/ | head -n 20
 
       - name: Install XcodeGen and generate Xcode project
         run: |
@@ -201,8 +213,13 @@ jobs:
           path: dist-release/Wavly-iOS.ipa
 
   publish-release:
-    name: Publish Installers to Download Portal
+    name: Publish to Release
     needs: [build-windows, build-android, build-ios]
+    if: |
+      always() &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      contains(needs.*.result, 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -212,13 +229,16 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: List assets to publish
+        run: ls -lh release-assets/
+
       - name: Determine release tag
         id: tag
         run: |
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=${{ github.event.inputs.tag || 'v1.0.0' }}" >> "$GITHUB_OUTPUT"
+            echo "name=${{ inputs.tag || 'v1.13.0' }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish Release Assets
@@ -228,9 +248,4 @@ jobs:
           name: Wavly ${{ steps.tag.outputs.name }}
           make_latest: true
           generate_release_notes: true
-          files: |
-            release-assets/Wavly-Setup.exe
-            release-assets/Wavly-Portable.exe
-            release-assets/Wavly-Android.apk
-            release-assets/Wavly-Android-Universal.apk
-            release-assets/Wavly-iOS.ipa
+          files: release-assets/*
