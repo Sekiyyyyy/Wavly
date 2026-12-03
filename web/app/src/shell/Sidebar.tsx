@@ -9,7 +9,10 @@ import {
   Plus,
   Radio,
   Settings,
+  Upload,
 } from 'lucide-react';
+import { useState } from 'react';
+import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicEqualizerBars } from '@/components/SonicWaveVisualizer';
@@ -87,6 +90,7 @@ export function Sidebar() {
   const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
   const close = () => setDrawerOpen(false);
   const desktopApp = isDesktopApp();
+  const [importOpen, setImportOpen] = useState(false);
 
   // Mobile drawer always renders expanded labels when open.
   const collapsed = sidebarCollapsed && !drawerOpen;
@@ -231,15 +235,29 @@ export function Sidebar() {
           ) : (
             <div className="mt-4 flex items-center justify-between px-2.5 py-1">
               <h2 className="type-callout-emphasized text-tertiary uppercase tracking-[0.06em]">Playlists</h2>
-              <button
-                type="button"
-                onClick={handleCreatePlaylist}
-                className="grid size-6 place-items-center rounded-[6px] text-secondary transition-colors hover:bg-quinary hover:text-primary"
-                title="Create Playlist"
-                aria-label="Create Playlist"
-              >
-                <Plus size={15} strokeWidth={2.2} />
-              </button>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    setImportOpen(true);
+                  }}
+                  className="grid size-6 cursor-pointer place-items-center rounded-[6px] text-secondary transition-colors hover:bg-quinary hover:text-primary"
+                  title="Import Playlist (Spotify, Apple, Deezer, YTM, CSV)"
+                  aria-label="Import Playlist"
+                >
+                  <Upload size={14} strokeWidth={2.2} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreatePlaylist}
+                  className="grid size-6 cursor-pointer place-items-center rounded-[6px] text-secondary transition-colors hover:bg-quinary hover:text-primary"
+                  title="Create Playlist"
+                  aria-label="Create Playlist"
+                >
+                  <Plus size={15} strokeWidth={2.2} />
+                </button>
+              </div>
             </div>
           )}
 
@@ -335,6 +353,7 @@ export function Sidebar() {
           aria-hidden="true"
         />
       )}
+      {importOpen && <ImportPlaylistModal onClose={() => setImportOpen(false)} />}
     </>
   );
 }

@@ -18,6 +18,16 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'youtube.com',
   'jnn-pa.googleapis.com',
   'translate.googleapis.com',
+  'open.spotify.com',
+  'api-partner.spotify.com',
+  'music.apple.com',
+  'api.deezer.com',
+  'www.deezer.com',
+  'deezer.com',
+  'soundcloud.com',
+  'api.listenbrainz.org',
+  'www.last.fm',
+  'ws.audioscrobbler.com',
 ]);
 
 const MAX_HEADER_SIZE = 256 * 1024;
@@ -34,7 +44,7 @@ function buildUpstreamHeaders(targetUrl, reqHeaders, bodyLength) {
   const headers = {};
   const host = targetUrl.hostname.toLowerCase();
 
-  for (const key of ['range', 'accept', 'accept-language', 'accept-encoding', 'content-type', 'x-goog-api-key', 'x-user-agent']) {
+  for (const key of ['range', 'accept', 'accept-language', 'accept-encoding', 'content-type', 'x-goog-api-key', 'x-user-agent', 'authorization', 'app-platform']) {
     const val = reqHeaders[key];
     if (typeof val === 'string' && val.length > 0) {
       headers[key] = val;

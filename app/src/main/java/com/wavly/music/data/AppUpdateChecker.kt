@@ -53,6 +53,9 @@ object AppUpdateChecker {
 
     private const val CACHE_SUBDIR = "updates"
 
+    /** Public Wavly Download Portal opened whenever a newer version is available. */
+    const val DOWNLOAD_PORTAL_URL = "https://wavly-web.vercel.app/download"
+
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Sekiyyyyy/Wavly/releases/latest"
 
@@ -84,14 +87,13 @@ object AppUpdateChecker {
             } ?: return@runCatching
             val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
             val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
             val notes = release["body"]?.jsonPrimitive?.contentOrNull
             val latest = tag.removePrefix("v")
             if (isNewer(latest, BuildConfig.VERSION_NAME)) {
                 _available.value = UpdateInfo(
                     version = latest,
-                    releaseUrl = url,
+                    releaseUrl = DOWNLOAD_PORTAL_URL,
                     apkUrl = asset?.url,
                     apkSha256 = asset?.sha256,
                     apkSize = asset?.size,
@@ -157,6 +159,13 @@ object AppUpdateChecker {
             apks.firstOrNull { it.name.substringBeforeLast('.').endsWith("_$abi", ignoreCase = true) }
                 ?.let { return it }
         }
+        // Release CI ships Wavly-Android.apk (R8 arm64-v8a) and Wavly-Android-Universal.apk.
+        if (supportedAbis.any { it.equals("arm64-v8a", ignoreCase = true) }) {
+            apks.firstOrNull { it.name.equals("Wavly-Android.apk", ignoreCase = true) }
+                ?.let { return it }
+        }
+        apks.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+            ?.let { return it }
         return apks.firstOrNull { asset ->
             asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
         }

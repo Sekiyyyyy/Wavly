@@ -46,6 +46,7 @@ interface LocalLibraryState extends PersistedLibrary {
   toggleLike: (track: Track) => boolean;
   recordPlay: (track: Track) => void;
   createPlaylist: (name: string, initialTrack?: Track) => LocalPlaylist;
+  createPlaylistWithTracks: (name: string, tracks: Track[]) => LocalPlaylist;
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, videoId: string) => void;
   deletePlaylist: (playlistId: string) => void;
@@ -81,6 +82,26 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       tracks: initialTrack ? [initialTrack] : [],
+      createdAt: Date.now(),
+    };
+    const playlists = [playlist, ...get().playlists];
+    set({ playlists });
+    savePersisted({ liked: get().liked, history: get().history, playlists });
+    return playlist;
+  },
+
+  createPlaylistWithTracks: (rawName, rawTracks) => {
+    const name = rawName.trim() || 'Imported Playlist';
+    const seen = new Set<string>();
+    const tracks = rawTracks.filter((t) => {
+      if (!t.videoId || seen.has(t.videoId)) return false;
+      seen.add(t.videoId);
+      return true;
+    });
+    const playlist: LocalPlaylist = {
+      id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      tracks,
       createdAt: Date.now(),
     };
     const playlists = [playlist, ...get().playlists];

@@ -47,14 +47,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val IMPORT_LANGUAGES = listOf(
+    "Indonesian",
+    "English",
+    "Multilingual",
+    "No Preference",
+    "Hindi",
     "Tamil",
     "Telugu",
     "Kannada",
     "Malayalam",
-    "Hindi",
-    "English",
-    "Multilingual",
-    "No Preference",
     "Manual / Other",
 )
 
@@ -88,8 +89,8 @@ fun SpotifyImportAlert(
     var unmatched by remember { mutableStateOf<List<SpotifyImportTrack>?>(null) }
 
     fun start() {
-        val id = SpotifyImporter.extractPlaylistId(link)
-        if (id == null) {
+        val detected = SpotifyImporter.detectExternalSource(link)
+        if (detected == null) {
             status = context.getString(R.string.spotify_import_invalid)
             failed = true
             return
@@ -104,12 +105,16 @@ fun SpotifyImportAlert(
         status = context.getString(R.string.spotify_import_fetching)
         scope.launch {
             try {
-                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
-                val (songs, missed) = SpotifyImporter.resolveToSongs(tracks, effectiveLanguage) { done, total ->
-                    status = context.getString(R.string.spotify_import_matching, done, total)
+                val fetched = SpotifyImporter.fetchAnyPlaylist(link)
+                val (songs, missed) = if (fetched.directSongs.isNotEmpty()) {
+                    fetched.directSongs to emptyList()
+                } else {
+                    SpotifyImporter.resolveToSongs(fetched.tracks, effectiveLanguage) { done, total ->
+                        status = context.getString(R.string.spotify_import_matching, done, total)
+                    }
                 }
                 if (songs.isEmpty()) error(context.getString(R.string.spotify_import_none))
-                onImported(name, privacy, songs)
+                onImported(fetched.title, privacy, songs)
                 if (missed.isEmpty()) onDismiss() else unmatched = missed
             } catch (e: CancellationException) {
                 throw e
@@ -134,6 +139,13 @@ fun SpotifyImportAlert(
                 text = stringResource(R.string.spotify_import_title),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "Spotify · Apple Music · Deezer · YouTube Music · SoundCloud",
+                modifier = Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             val missed = unmatched

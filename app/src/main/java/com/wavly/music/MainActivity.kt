@@ -5775,12 +5775,10 @@ private fun WavlyApp(
                     // update icon reopens it onto whatever state it reached.
                     onDismiss = { showUpdateDialog = false },
                     onDownload = {
-                        if (update.apkUrl != null) {
-                            scope.launch { AppUpdateChecker.downloadApk(context) }
-                        } else {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                            showUpdateDialog = false
-                        }
+                        // Redirect directly to the Wavly Download Portal so users always
+                        // pick the latest R8-optimized APK without GitHub redirects.
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                        showUpdateDialog = false
                     },
                     onCancelDownload = {
                         AppUpdateChecker.cancelDownload()

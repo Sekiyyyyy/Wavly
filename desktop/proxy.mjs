@@ -1,14 +1,13 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 
 /**
- * Built-in Wavly Direct Proxy middleware.
+ * Built-in Wavly Direct Proxy middleware (Electron Desktop).
  *
- * Uses native node:http/node:https with a generous 256 KB `maxHeaderSize`
- * because YouTube's `/sw.js_data` response headers routinely exceed Node
- * undici/fetch's 16 KB default limit (UND_ERR_HEADERS_OVERFLOW).
- *
- * Strictly allowlists only YouTube / GoogleVideo / BotGuard hosts.
+ * Supports optional authenticated YouTube Music session injection (when the
+ * user signs in via Wavly Desktop's native Google/YT Music login window) plus
+ * allowlisted multi-platform playlist import & scrobble hosts.
  */
 
 const ALLOWED_EXACT_HOSTS = new Set([
@@ -17,7 +16,44 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'youtube.com',
   'jnn-pa.googleapis.com',
   'translate.googleapis.com',
+  'open.spotify.com',
+  'api-partner.spotify.com',
+  'music.apple.com',
+  'api.deezer.com',
+  'www.deezer.com',
+  'deezer.com',
+  'soundcloud.com',
+  'api.listenbrainz.org',
+  'www.last.fm',
+  'ws.audioscrobbler.com',
+  'wavly-web.vercel.app',
 ]);
+
+let ytMusicAuth = null;
+
+/** Sets or clears the signed-in YouTube Music cookie session for desktop proxy requests. */
+export function setYoutubeMusicAuth(auth) {
+  ytMusicAuth = auth && auth.cookie ? auth : null;
+}
+
+function extractSapisid(cookieHeader) {
+  if (!cookieHeader) return null;
+  const jar = new Map();
+  for (const entry of cookieHeader.split(';')) {
+    const idx = entry.indexOf('=');
+    if (idx <= 0) continue;
+    const name = entry.slice(0, idx).trim();
+    const value = entry.slice(idx + 1).trim();
+    if (name && value) jar.set(name, value);
+  }
+  return jar.get('SAPISID') || jar.get('__Secure-3PAPISID') || jar.get('__Secure-1PAPISID') || null;
+}
+
+export function buildSapisidHash(sapisid, origin = 'https://music.youtube.com') {
+  const ts = Math.floor(Date.now() / 1000);
+  const digest = crypto.createHash('sha1').update(`${ts} ${sapisid} ${origin}`).digest('hex');
+  return `SAPISIDHASH ${ts}_${digest}`;
+}
 
 const MAX_HEADER_SIZE = 256 * 1024;
 const MAX_REDIRECTS = 5;
@@ -33,7 +69,7 @@ function buildUpstreamHeaders(targetUrl, reqHeaders, bodyLength) {
   const headers = {};
   const host = targetUrl.hostname.toLowerCase();
 
-  for (const key of ['range', 'accept', 'accept-language', 'accept-encoding', 'content-type', 'x-goog-api-key', 'x-user-agent']) {
+  for (const key of ['range', 'accept', 'accept-language', 'accept-encoding', 'content-type', 'x-goog-api-key', 'x-user-agent', 'authorization', 'app-platform']) {
     const val = reqHeaders[key];
     if (typeof val === 'string' && val.length > 0) {
       headers[key] = val;
@@ -53,6 +89,17 @@ function buildUpstreamHeaders(targetUrl, reqHeaders, bodyLength) {
     headers['origin'] = 'https://music.youtube.com';
     headers['referer'] = 'https://music.youtube.com/';
     headers['x-origin'] = 'https://music.youtube.com';
+    if (ytMusicAuth?.cookie) {
+      headers['cookie'] = ytMusicAuth.cookie;
+      headers['x-goog-authuser'] = ytMusicAuth.authUser || '0';
+      if (ytMusicAuth.pageId) {
+        headers['x-goog-pageid'] = ytMusicAuth.pageId;
+      }
+      const sapisid = extractSapisid(ytMusicAuth.cookie);
+      if (sapisid) {
+        headers['authorization'] = buildSapisidHash(sapisid, 'https://music.youtube.com');
+      }
+    }
   } else if (host === 'www.youtube.com' || host === 'youtube.com' || host === 'jnn-pa.googleapis.com') {
     headers['origin'] = 'https://www.youtube.com';
     headers['referer'] = 'https://www.youtube.com/';

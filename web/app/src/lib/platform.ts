@@ -1,8 +1,38 @@
+export interface DesktopAccountProfile {
+  connected: boolean;
+  name?: string;
+  handle?: string;
+  avatar?: string | null;
+}
+
+export interface DesktopAccountsSummary {
+  youtubeMusic: DesktopAccountProfile;
+  spotify: DesktopAccountProfile;
+}
+
+export interface DesktopRemotePlaylist {
+  id: string;
+  title: string;
+  subtitle?: string;
+  trackCount?: number | null;
+  thumbnail?: string | null;
+  provider: 'youtube-music' | 'spotify';
+}
+
+export interface DesktopImportedTrackMeta {
+  title: string;
+  artist: string;
+  album?: string | null;
+  durationSec?: number | null;
+}
+
 declare global {
   interface Window {
     wavlyDesktop?: {
       platform: string;
       isDesktopApp: boolean;
+      version?: string;
+      openExternal?: (url: string) => Promise<boolean>;
       sendPlayerState?: (state: {
         hasTrack: boolean;
         playing: boolean;
@@ -11,6 +41,16 @@ declare global {
         artist: string;
       }) => void;
       onMediaCommand?: (listener: (cmd: 'play-pause' | 'next' | 'previous' | 'toggle-like') => void) => () => void;
+      getAccounts?: () => Promise<DesktopAccountsSummary>;
+      signInYoutubeMusic?: () => Promise<{ ok: boolean; profile?: DesktopAccountProfile; error?: string }>;
+      signOutYoutubeMusic?: () => Promise<{ ok: boolean }>;
+      fetchYoutubePlaylists?: () => Promise<{ ok: boolean; playlists?: DesktopRemotePlaylist[]; error?: string }>;
+      signInSpotify?: () => Promise<{ ok: boolean; profile?: DesktopAccountProfile; error?: string }>;
+      signOutSpotify?: () => Promise<{ ok: boolean }>;
+      fetchSpotifyPlaylists?: () => Promise<{ ok: boolean; playlists?: DesktopRemotePlaylist[]; error?: string }>;
+      fetchSpotifyPlaylistTracks?: (
+        playlistId: string,
+      ) => Promise<{ ok: boolean; title?: string; tracks?: DesktopImportedTrackMeta[]; error?: string }>;
     };
   }
 }

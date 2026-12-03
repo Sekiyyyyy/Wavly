@@ -13,9 +13,12 @@ export const config = {
   windowsPortableUrl: (import.meta.env.VITE_WINDOWS_PORTABLE_URL ?? '').trim(),
   androidApkUrl: (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim(),
   appVersion: {
-    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.1.1',
-    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.11.1',
+    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.12.0',
+    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.12.0',
   },
+  /** Public Wavly Download Portal URL used by in-app update notifications. */
+  downloadPortalUrl: 'https://wavly-web.vercel.app/download',
+  downloadInfoApiUrl: 'https://wavly-web.vercel.app/api/download?info=1',
   /** Wavly's Listen Together party server (optional; works without it for solo playback). */
   partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
 } as const;

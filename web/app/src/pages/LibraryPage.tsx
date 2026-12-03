@@ -1,6 +1,7 @@
-import { HardDriveDownload, ListMusic, Play, Plus, Trash2 } from 'lucide-react';
+import { HardDriveDownload, ListMusic, Play, Plus, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
+import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { EmptyState } from '@/components/music/States';
@@ -30,6 +31,7 @@ export default function LibraryPage() {
   const clearAllDownloads = useOfflineLibrary((s) => s.clearAllDownloads);
   const playTracks = usePlayer.getState().playTracks;
   const [newName, setNewName] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
 
   // Single Local Playlist Detail View
   if (id) {
@@ -205,22 +207,33 @@ export default function LibraryPage() {
       <>
         <PageHeader title="Your Playlists" />
         <div className="px-(--body-gutter) pt-3 pb-8">
-          <form onSubmit={handleSubmit} className="mb-6 flex max-w-[460px] items-center gap-2">
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="New playlist name…"
-              className="h-9 flex-1 rounded-pill border border-divider bg-quinary px-4 type-body text-primary placeholder:text-tertiary focus:border-key"
-            />
+          <div className="mb-6 flex flex-wrap items-center gap-2.5">
+            <form onSubmit={handleSubmit} className="flex min-w-[240px] max-w-[440px] flex-1 items-center gap-2">
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="New playlist name…"
+                className="h-9 flex-1 rounded-pill border border-divider bg-quinary px-4 type-body text-primary placeholder:text-tertiary focus:border-key"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-pill wavly-gradient-bg px-4 type-body-emphasized text-white shadow-[var(--wavly-glow-shadow)]"
+              >
+                <Plus size={15} strokeWidth={2.4} />
+                <span>Create</span>
+              </button>
+            </form>
             <button
-              type="submit"
-              className="inline-flex h-9 items-center gap-1.5 rounded-pill wavly-gradient-bg px-4 type-body-emphasized text-white shadow-[var(--wavly-glow-shadow)]"
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-pill border border-key/35 bg-nav-selected px-4 type-callout-emphasized text-primary transition-colors hover:border-key hover:bg-quinary"
             >
-              <Plus size={15} strokeWidth={2.4} />
-              <span>Create</span>
+              <Upload size={14} strokeWidth={2.3} className="text-key" />
+              <span>Import Playlist</span>
             </button>
-          </form>
+          </div>
+          {importOpen && <ImportPlaylistModal onClose={() => setImportOpen(false)} />}
 
           {playlists.length === 0 ? (
             <EmptyState

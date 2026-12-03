@@ -3,6 +3,8 @@ import { Outlet } from 'react-router';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { startLivePresence } from '@/playback/livePresence';
+import { startAppUpdatePolling } from '@/state/appUpdate';
+import { startConnectedScrobbling } from '@/state/connectedAccounts';
 import { startLocalHistoryTracking, useLocalLibrary } from '@/state/localLibrary';
 import { startOfflineLibraryInit } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
@@ -13,6 +15,7 @@ import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { UpdateBanner } from './UpdateBanner';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 const FullScreenPlayer = lazy(() => import('./FullScreenPlayer').then((m) => ({ default: m.FullScreenPlayer })));
@@ -74,6 +77,8 @@ export function AppShell() {
   useEffect(() => startLivePresence(), []);
   useEffect(() => startLocalHistoryTracking(), []);
   useEffect(() => startOfflineLibraryInit(), []);
+  useEffect(() => startAppUpdatePolling(), []);
+  useEffect(() => startConnectedScrobbling(), []);
 
   const fullScreen = useUi((s) => s.fullScreen);
   const sidebarCollapsed = useUi((s) => s.sidebarCollapsed);
@@ -100,6 +105,7 @@ export function AppShell() {
           </div>
         </main>
         <NowPlayingDock />
+        <UpdateBanner />
         <PlayerBar />
         <SidePanel />
       </div>
