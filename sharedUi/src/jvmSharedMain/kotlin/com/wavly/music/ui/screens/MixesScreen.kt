@@ -119,12 +119,6 @@ fun MixesScreen(
                     )
                 }
             }
-            // Every mix here is made from an account's listening; signed out
-            // there is nothing to show but the way in.
-            if (!signedIn) {
-                item(key = "sign-in") { SignInBanner(onSignIn = onSignIn) }
-                return@LazyColumn
-            }
             when (state) {
                 is UiState.Loading -> feedSkeleton()
                 is UiState.Error -> item(key = "error") {
@@ -132,7 +126,11 @@ fun MixesScreen(
                 }
                 is UiState.Success -> {
                     if (sections == null || sections.isEmpty) {
-                        item(key = "empty") { MessageState(stringResource(Res.string.mixes_none)) }
+                        if (!signedIn) {
+                            item(key = "sign-in") { SignInBanner(onSignIn = onSignIn, motion = false) }
+                        } else {
+                            item(key = "empty") { MessageState(stringResource(Res.string.mixes_none)) }
+                        }
                     } else {
                         if (sections.stations.isNotEmpty()) {
                             item(key = "stations") {
@@ -159,6 +157,9 @@ fun MixesScreen(
                                     onItemLongPress = onItemLongPress,
                                 )
                             }
+                        }
+                        if (!signedIn) {
+                            item(key = "sign-in") { SignInBanner(onSignIn = onSignIn, motion = false) }
                         }
                     }
                 }
@@ -455,15 +456,19 @@ private fun moodHeading(
     val shownInEnglish = members.all { (_, item) -> item.title.trim() == englishByItem[item] }
     if (shownInEnglish) return englishName
     val numbered = members.filter { it.first > 0 }.map { it.second.title.trim() }
+    // Public curated mood stations carry their own editorial titles (e.g. "Lofi Beats")
+    // rather than localized numbered mix names ("Chill-Mix 1", "Chill-Mix 2").
+    if (numbered.isNotEmpty() && !numbered.all { it.lastOrNull()?.isDigit() == true }) {
+        return englishName
+    }
     val heading = when {
         numbered.size >= 2 -> numbered.reduce { acc, title -> acc.commonPrefixWith(title) }
         numbered.size == 1 -> numbered.single()
         else -> members.firstOrNull()?.second?.title?.trim().orEmpty()
     }.trimEnd { !it.isLetter() }
     // Too little left to name anything — titles that differ before the
-    // number does. The first mix's own title still says which mood it is.
+    // number does. Fall back to the mood's own heading.
     return heading.takeIf { it.length >= 2 }
-        ?: members.firstOrNull()?.second?.title?.trim()
         ?: englishName
 }
 

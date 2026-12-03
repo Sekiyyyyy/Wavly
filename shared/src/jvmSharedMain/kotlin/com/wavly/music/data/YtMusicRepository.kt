@@ -23,6 +23,7 @@ import com.wavly.music.data.model.SearchResult
 import com.wavly.music.data.model.ShelfItem
 import com.wavly.music.data.model.Song
 import com.wavly.music.data.model.SongMenu
+import com.wavly.music.data.model.TopPickMood
 import com.wavly.music.data.model.UserPlaylist
 import com.wavly.music.data.model.VersionTimeMap
 import com.wavly.music.data.model.WatchTarget
@@ -655,7 +656,21 @@ object YtMusicRepository {
      */
     suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> =
         call("radio:$videoId:$preferVideo") {
-            InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
+            val primary = runCatching {
+                InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            if (primary != null && primary.size > 1) {
+                primary
+            } else {
+                val anonymous = runCatching {
+                    InnertubeParser.parseWatchQueue(Innertube.nextAnonymous(videoId), preferVideo = preferVideo)
+                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                when {
+                    !anonymous.isNullOrEmpty() -> anonymous
+                    !primary.isNullOrEmpty() -> primary
+                    else -> InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
+                }
+            }
         }
 
     /**
@@ -743,16 +758,48 @@ object YtMusicRepository {
      * being read — see [moreSongs].
      */
     suspend fun browseSongs(browseId: String): Result<SongPage> = call("browse:$browseId") {
-        val response = Innertube.browse(browseId)
-        val page = if (browseId.startsWith("MPREb")) {
-            albumPageOf(response)
+        val rawPlaylistId = browseId.removePrefix("VL")
+        val isRadioMix = rawPlaylistId.startsWith("RD")
+        val browseResult = runCatching {
+            val response = Innertube.browse(browseId)
+            val page = if (browseId.startsWith("MPREb")) {
+                albumPageOf(response)
+            } else {
+                pageOf(response)
+            }
+            if (!browseId.startsWith("VL")) page
+            else page.copy(owned = InnertubeParser.parsePlaylistOwned(response))
+        }.onFailure { if (it is CancellationException) throw it }
+
+        val browsed = browseResult.getOrNull()
+        if (browsed != null && browsed.songs.isNotEmpty()) {
+            browsed
+        } else if (isRadioMix) {
+            // Dynamic YouTube Music mixes / radios (RDTMAK…, RDAM…, RDCLAK…) can return
+            // empty or error on `browse`; their authoritative track list lives on `next`.
+            val watchSongs = runCatching {
+                InnertubeParser.parseWatchQueue(Innertube.nextPlaylist(rawPlaylistId), preferAudio = true)
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: runCatching {
+                    InnertubeParser.parseWatchQueue(Innertube.nextPlaylistAnonymous(rawPlaylistId), preferAudio = true)
+                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    .orEmpty()
+            if (watchSongs.isNotEmpty()) {
+                SongPage(
+                    songs = watchSongs,
+                    continuation = null,
+                    library = browsed?.library,
+                    owned = false,
+                    header = browsed?.header,
+                    description = browsed?.description,
+                )
+            } else {
+                browseResult.getOrThrow()
+            }
         } else {
-            pageOf(response)
+            browseResult.getOrThrow()
         }
-        // Only a playlist has an owner in the sense that matters — see
-        // parsePlaylistOwned — and only its own first response can be asked.
-        if (!browseId.startsWith("VL")) page
-        else page.copy(owned = InnertubeParser.parsePlaylistOwned(response))
     }
 
     /**
@@ -1224,33 +1271,106 @@ object YtMusicRepository {
      * it, that card's own title stands in.
      */
     suspend fun mixedForYouKeyed(): Result<List<KeyedMix>> = call("mixedForYouKeyed") {
-        if (Innertube.cookie == null) return@call emptyList()
-        coroutineScope {
-            val shown = async {
-                InnertubeParser.parseTwoRowItemsDeep(Innertube.browse("FEmusic_mixed_for_you"))
-            }
-            val english = if (Innertube.currentLanguage.startsWith("en")) {
-                null
-            } else {
-                async {
-                    try {
-                        InnertubeParser.parseTwoRowItemsDeep(
-                            Innertube.browse("FEmusic_mixed_for_you", language = "en"),
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "mixedForYou in English failed; sorting by shown titles: ${e.message}")
-                        null
-                    }
+        if (Innertube.cookie != null) {
+            val personal = runCatching { fetchPersonalMixedForYouKeyed() }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "mixedForYou personal feed failed; falling back to public radio mixes: ${it.message}")
+                }
+                .getOrNull()
+            if (!personal.isNullOrEmpty()) return@call personal
+        }
+        fetchPublicRadioMixes()
+    }
+
+    private suspend fun fetchPersonalMixedForYouKeyed(): List<KeyedMix> = coroutineScope {
+        val shown = async {
+            InnertubeParser.parseTwoRowItemsDeep(Innertube.browse("FEmusic_mixed_for_you"))
+        }
+        val english = if (Innertube.currentLanguage.startsWith("en")) {
+            null
+        } else {
+            async {
+                try {
+                    InnertubeParser.parseTwoRowItemsDeep(
+                        Innertube.browse("FEmusic_mixed_for_you", language = "en"),
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "mixedForYou in English failed; sorting by shown titles: ${e.message}")
+                    null
                 }
             }
-            val items = shown.await()
-            val englishTitles = english?.await().orEmpty()
-                .associate { (it.browseId ?: it.title) to it.title }
-            items.map { KeyedMix(it, englishTitles[it.browseId ?: it.title] ?: it.title) }
-                .also { mixes -> Log.d(TAG, "mixedForYou: ${mixes.joinToString { it.englishTitle }}") }
         }
+        val items = shown.await()
+        val englishTitles = english?.await().orEmpty()
+            .associate { (it.browseId ?: it.title) to it.title }
+        items.map { KeyedMix(it, englishTitles[it.browseId ?: it.title] ?: it.title) }
+            .also { mixes -> Log.d(TAG, "mixedForYou: ${mixes.joinToString { it.englishTitle }}") }
+    }
+
+    /**
+     * Public curated YouTube Music radio & mood stations used when signed out or
+     * when the account's personal `FEmusic_mixed_for_you` feed is empty/unavailable.
+     */
+    private suspend fun fetchPublicRadioMixes(): List<KeyedMix> = coroutineScope {
+        val categories = listOf(
+            "Feel Good" to TopPickMood.FEEL_GOOD.params,
+            "Chill" to TopPickMood.CHILL.params,
+            "Energize" to TopPickMood.ENERGY.params,
+            "Focus" to TopPickMood.FOCUS.params,
+            "Romance" to TopPickMood.LOVE.params,
+        )
+        val fetched = categories.map { (name, params) ->
+            async {
+                val shelves = moodGenreShelves(TopPickMood.CATEGORY_BROWSE_ID, params).getOrNull().orEmpty()
+                val playlists = shelves
+                    .flatMap { it.items }
+                    .filter { item ->
+                        val id = item.browseId
+                        id != null && (id.startsWith("VL") || id.startsWith("PL") || id.startsWith("RD"))
+                    }
+                    .distinctBy { it.browseId ?: it.title }
+                name to playlists
+            }
+        }.awaitAll()
+
+        val seen = HashSet<String>()
+        val featured = mutableListOf<KeyedMix>()
+        val moodRows = mutableListOf<KeyedMix>()
+
+        // Lead featured radio cards (one top station from each mood) for the hero carousel.
+        fetched.forEach { (_, items) ->
+            val top = items.firstOrNull { (it.browseId ?: it.title) !in seen } ?: return@forEach
+            val key = top.browseId ?: top.title
+            seen += key
+            featured += KeyedMix(top, top.title)
+        }
+
+        // Mood radio shelves below the featured carousel.
+        fetched.forEach { (moodName, items) ->
+            var idx = 1
+            items.forEach { item ->
+                if (idx > 12) return@forEach
+                val key = item.browseId ?: item.title
+                if (key in seen) return@forEach
+                seen += key
+                moodRows += KeyedMix(item, "$moodName Mix $idx")
+                idx++
+            }
+        }
+
+        val combined = featured + moodRows
+        if (combined.isNotEmpty()) return@coroutineScope combined
+
+        // Last-resort fallback: playlist cards from Explore so Radio never renders empty.
+        shelvesOf("FEmusic_explore")
+            .flatMap { it.items }
+            .filter { it.browseId != null }
+            .distinctBy { it.browseId }
+            .take(16)
+            .map { KeyedMix(it, it.title) }
     }
 
     /**

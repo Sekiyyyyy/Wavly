@@ -1730,7 +1730,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun refresh(feed: Feed) {
         if (feed in _refreshing.value) return
-        if ((feed == Feed.LIBRARY || feed == Feed.MIXES) && !_signedIn.value) return
+        if (feed == Feed.LIBRARY && !_signedIn.value) return
         val identity = listenerKey()
         _refreshing.value = _refreshing.value + feed
         viewModelScope.launch {
@@ -1770,12 +1770,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Call when the mixes page becomes visible, and again whenever the account
-     * may have changed; loads only the first time, or for a different listener.
+     * Call when the mixes/radio page becomes visible, and again whenever the
+     * account may have changed; loads for both guests (public curated radio)
+     * and signed-in listeners, and retries automatically after a transient error.
      */
     fun onMixesShown() {
-        if (!_signedIn.value) return
-        if (!mixesRequested || mixesRequestedFor != listenerKey()) loadMixes()
+        val identity = listenerKey()
+        if (!mixesRequested || mixesRequestedFor != identity || _mixes.value is UiState.Error) {
+            loadMixes()
+        }
     }
 
     private suspend fun fetchMixes(identity: String?) {
@@ -3836,6 +3839,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _songMenu.value = null
         _library.value = UiState.Loading
         _history.value = UiState.Loading
+        _mixes.value = UiState.Loading
+        mixesRequested = false
+        mixesRequestedFor = null
         if (restoreCached) listenerCache[listenerKey()]?.let { cached ->
             _account.value = cached.account
             _library.value = cached.library
@@ -3891,6 +3897,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _activeAccountId.value = null
         _activeProfileId.value = null
         _library.value = UiState.Loading
+        _mixes.value = UiState.Loading
+        mixesRequested = false
+        mixesRequestedFor = null
         // Ratings and playlists belong to the account that just left; keeping
         // them would show the next signed-in user someone else's hearts.
         likedSyncJob?.cancel()

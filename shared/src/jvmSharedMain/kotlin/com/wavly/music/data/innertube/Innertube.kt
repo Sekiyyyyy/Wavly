@@ -650,6 +650,13 @@ object Innertube {
         put("isAudioOnly", true)
     }
 
+    /** Anonymous fallback for [next] when an account cookie is absent or rejected. */
+    suspend fun nextAnonymous(videoId: String): JsonObject = postMusicAnonymous("next") {
+        put("videoId", videoId)
+        put("playlistId", "RDAMVM$videoId")
+        put("isAudioOnly", true)
+    }
+
     /**
      * youtube.com's own `next` answer for [videoId], asked as the plain WEB
      * client rather than YouTube Music.
@@ -704,6 +711,18 @@ object Innertube {
             params?.let { put("params", it) }
             put("isAudioOnly", true)
         }
+
+    /** Anonymous fallback for [nextPlaylist] on public radio/mix playlists. */
+    suspend fun nextPlaylistAnonymous(
+        playlistId: String,
+        videoId: String? = null,
+        params: String? = null,
+    ): JsonObject = postMusicAnonymous("next") {
+        videoId?.let { put("videoId", it) }
+        put("playlistId", playlistId)
+        params?.let { put("params", it) }
+        put("isAudioOnly", true)
+    }
 
     /** Timed caption transcript used as a last-resort lyrics source. */
     suspend fun transcript(videoId: String): JsonObject = postMusic("get_transcript") {

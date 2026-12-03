@@ -456,7 +456,12 @@ object TopPicks {
         val mood = pick.mood ?: return@coroutineScope Result.failure(IllegalStateException("mood card without a mood"))
         val shelves = YtMusicRepository.moodGenreShelves(TopPickMood.CATEGORY_BROWSE_ID, mood.params)
             .getOrElse { return@coroutineScope Result.failure(it) }
-        val playlists = { shelf: HomeShelf -> shelf.items.filter { it.browseId?.startsWith("VL") == true } }
+        val playlists = { shelf: HomeShelf ->
+            shelf.items.filter { item ->
+                val id = item.browseId
+                id != null && (id.startsWith("VL") || id.startsWith("PL") || id.startsWith("RD"))
+            }
+        }
         val candidates = shelves.filter { playlists(it).isNotEmpty() }
         val score = { shelf: HomeShelf ->
             val title = shelf.title.lowercase(Locale.ROOT)
@@ -496,6 +501,7 @@ object TopPicks {
         TopPick(kind = TopPickKind.MOOD, mood = mood, hints = hints)
 
     fun regionHints(): List<String> = when (Locale.getDefault().country) {
+        "ID" -> listOf("indonesia", "indonesian", "indo", "pop indonesia")
         "IN" -> listOf("bollywood", "indian", "hindi", "punjabi", "desi")
         "PK" -> listOf("pakistani", "urdu", "punjabi")
         "KR" -> listOf("k-pop", "korean")

@@ -75,19 +75,26 @@ fun autoplayQueueNeedsRefresh(
     currentIndex >= 0 &&
     currentIndex == itemCount - 1
 
+private val YOUTUBE_VIDEO_ID = Regex("""^[A-Za-z0-9_-]{11}$""")
+
 /**
- * Finds the YouTube id that should seed AutoPlay for a song. Module tracks do not
- * carry YouTube ids, so they are matched on YouTube before the radio request.
+ * Finds the YouTube id that should seed AutoPlay for a song. Module, local,
+ * SMB and WebDAV tracks do not carry YouTube ids, so they are matched on
+ * YouTube before the radio request.
  */
 suspend fun youtubeSeedFor(song: Song): String? {
-    if (SourceRegistry.parseTrackKey(song.videoId) == null) return song.videoId
+    if (SourceRegistry.parseTrackKey(song.videoId) == null && YOUTUBE_VIDEO_ID.matches(song.videoId)) {
+        return song.videoId
+    }
     val target = TrackMatcher.targetOf(song)
-    val query = TrackMatcher.queries(target).firstOrNull() ?: return null
+    val query = TrackMatcher.queries(target).firstOrNull()
+        ?: listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" ").takeIf { it.isNotBlank() }
+        ?: return null
     return YtMusicRepository.search(query, SearchFilter.SONGS)
         .getOrNull()
         ?.filterIsInstance<SearchResult.Track>()
         ?.map { it.song }
-        ?.let { TrackMatcher.best(it, target) }
+        ?.let { TrackMatcher.best(it, target) ?: it.firstOrNull() }
         ?.videoId
 }
 
@@ -101,13 +108,41 @@ suspend fun loadAutoplayTracks(
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
 ): Result<List<Song>> {
-    val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
+    val seed = youtubeSeedFor(seedSong)
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
-    val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
-    val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
-    val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
-    if (extra.isEmpty()) return Result.success(emptyList())
+    val videos = seed != null && seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
+    var lastFailure: Throwable? = null
+    val related = if (seed != null) {
+        YtMusicRepository.radio(seed, preferVideo = videos)
+            .onFailure {
+                if (it is CancellationException) throw it
+                lastFailure = it
+            }
+            .getOrNull()
+            .orEmpty()
+    } else {
+        emptyList()
+    }
+    var extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
+    if (extra.isEmpty()) {
+        // Fallback when YouTube's RDAMVM watch endpoint fails or yields no fresh tracks:
+        // search similar tracks by the seed artist / title so Start Radio stays resilient.
+        val fallbackQuery = seedSong.artist.takeIf { it.isNotBlank() }
+            ?: seedSong.title.takeIf { it.isNotBlank() }
+        if (fallbackQuery != null) {
+            val searched = YtMusicRepository.search(fallbackQuery, SearchFilter.SONGS)
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+                ?.filterIsInstance<SearchResult.Track>()
+                ?.map { it.song }
+                .orEmpty()
+            extra = QueueBuilder.extend(existing, searched, limit, preferVideos = videos)
+        }
+    }
+    if (extra.isEmpty()) {
+        return lastFailure?.let { Result.failure(it) } ?: Result.success(emptyList())
+    }
 
     return Result.success(extra.map {
         it.copy(

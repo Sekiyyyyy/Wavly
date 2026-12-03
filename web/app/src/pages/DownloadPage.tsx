@@ -33,6 +33,7 @@ interface DownloadPortalInfo {
     windowsSetup: DownloadFileInfo;
     windowsPortable: DownloadFileInfo;
     androidApk: DownloadFileInfo;
+    androidApkUniversal?: DownloadFileInfo;
   };
 }
 
@@ -153,16 +154,20 @@ export default function DownloadPage() {
   const winSetupInfo = portalInfo?.files.windowsSetup;
   const winPortableInfo = portalInfo?.files.windowsPortable;
   const androidInfo = portalInfo?.files.androidApk;
+  const androidUniversalInfo = portalInfo?.files.androidApkUniversal;
 
   const winSetupHref = config.windowsSetupUrl || (winSetupInfo?.ready && winSetupInfo.url ? winSetupInfo.url : '');
   const winPortableHref =
     config.windowsPortableUrl || (winPortableInfo?.ready && winPortableInfo.url ? winPortableInfo.url : '');
   const androidHref = config.androidApkUrl || (androidInfo?.ready && androidInfo.url ? androidInfo.url : '');
+  const androidUniversalHref =
+    androidUniversalInfo?.ready && androidUniversalInfo.url ? androidUniversalInfo.url : '';
 
   const windowsVersion = portalInfo?.version || config.appVersion.windows;
   const windowsFilename = winSetupInfo?.name || `Wavly-${windowsVersion}-Setup.exe`;
   const portableFilename = winPortableInfo?.name || `Wavly-${windowsVersion}-Portable.exe`;
   const androidFilename = androidInfo?.name || `Wavly-${config.appVersion.android}.apk`;
+  const androidUniversalFilename = androidUniversalInfo?.name || `Wavly-${config.appVersion.android}-Universal.apk`;
 
   const deviceLabel =
     device === 'windows' ? 'Detected: Windows PC' : device === 'android' ? 'Detected: Android' : 'Web Browser';
@@ -268,7 +273,7 @@ export default function DownloadPage() {
           <div>
             <h2 className="type-title-2 text-primary">Wavly for Android</h2>
             <p className="type-callout text-secondary">
-              v{config.appVersion.android} · Android 8.0+ (Universal APK)
+              v{config.appVersion.android} · Android 8.0+ (R8 Optimized APK)
             </p>
           </div>
         </div>
@@ -305,11 +310,20 @@ export default function DownloadPage() {
           href={androidHref}
           filename={androidFilename}
           label="Download Android App (.apk)"
-          meta={`${androidFilename} · ${formatSize(androidInfo?.size ?? 0, 'ARM64 / Universal')}`}
+          meta={`${androidFilename} · ${formatSize(androidInfo?.size ?? 0, 'ARM64 Light')} · Ringan & cepat`}
           primary
           loading={loading && !androidHref}
           onPendingClick={() => setPendingPlatform('android')}
         />
+        {androidUniversalHref && (
+          <DownloadAction
+            href={androidUniversalHref}
+            filename={androidUniversalFilename}
+            label="Download Universal APK (32-bit / HP lama)"
+            meta={`${androidUniversalFilename} · ${formatSize(androidUniversalInfo?.size ?? 0, 'Universal')}`}
+            onPendingClick={() => setPendingPlatform('android')}
+          />
+        )}
       </div>
 
       {pendingPlatform === 'android' && !androidHref && (

@@ -335,6 +335,7 @@ private fun PlayerMeshBackdrop(
     canvasKey: Any?,
     seamTarget: () -> Dp,
     alpha: () -> Float,
+    animateWave: Boolean,
     modifier: Modifier = Modifier,
     ambient: AutoMixAmbient,
     entry: QueueEntryIdentity?,
@@ -367,6 +368,7 @@ private fun PlayerMeshBackdrop(
             currentIsOutgoing = entry == mix?.outgoing,
             directSelection = ambient.direct,
             directStill = ambient.direct != null && frame == null,
+            animateWave = animateWave,
         )
     }
 }
@@ -394,7 +396,7 @@ private fun LegacyMeshBackdrop(
         palette = palette,
         trackKey = trackKey,
         modifier = modifier,
-        continuous = true,
+        continuous = false,
         mix = mix,
         snapKey = snapKey,
         settled = requestedSnap != null,
@@ -2804,6 +2806,7 @@ fun NowPlayingScreen(
                             alpha = {
                                 if (spotifyCanvasPresentation || fullArtworkBackdropAlpha >= 1f) 0f else 1f
                             },
+                            animateWave = isPlaying && !spotifyCanvasPresentation && fullArtworkBackdropAlpha < 1f,
                         )
                     }
                     fullArtworkBlurContent(

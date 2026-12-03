@@ -196,8 +196,15 @@ android {
                 "proguard-rules.pro"
             )
             // Null without a keystore to sign with: the build then produces
-            // app-release-unsigned.apk instead of failing outright.
+            // app-release-unsigned.apk instead of failing outright. Pass
+            // -Pwavly.signReleaseWithDebug=true to sign R8-optimized release APKs
+            // when building outside a Play Store keystore environment.
             signingConfig = signingConfigs.findByName("release")
+                ?: if (providers.gradleProperty("wavly.signReleaseWithDebug").orNull == "true") {
+                    signingConfigs.getByName("debug")
+                } else {
+                    null
+                }
         }
         /*
          * The release build, installable next to the dev and prod apps: same R8,

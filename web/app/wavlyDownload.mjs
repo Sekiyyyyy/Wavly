@@ -8,7 +8,10 @@ const CACHE_TTL_MS = 2 * 60 * 1000;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOCAL_RELEASE_DIR = path.resolve(__dirname, '../../desktop/release');
-const LOCAL_APK_DIR = path.resolve(__dirname, '../../app/build/outputs/apk/prod/debug');
+const LOCAL_APK_DIRS = [
+  path.resolve(__dirname, '../../app/build/outputs/apk/prod/release'),
+  path.resolve(__dirname, '../../app/build/outputs/apk/prod/debug'),
+];
 
 let cachedRelease = null;
 let cachedAt = 0;
@@ -95,16 +98,22 @@ function findLocalFile(kind) {
       const stat = fs.statSync(fullPath);
       return { name: match, size: stat.size, localPath: fullPath };
     }
-    if (kind === 'android-apk') {
-      if (!fs.existsSync(LOCAL_APK_DIR)) return null;
-      const entries = fs.readdirSync(LOCAL_APK_DIR);
-      const match =
-        entries.find((n) => n.toLowerCase().includes('universal') && n.toLowerCase().endsWith('.apk')) ||
-        entries.find((n) => n.toLowerCase().endsWith('.apk'));
-      if (!match) return null;
-      const fullPath = path.join(LOCAL_APK_DIR, match);
-      const stat = fs.statSync(fullPath);
-      return { name: match, size: stat.size, localPath: fullPath };
+    if (kind === 'android-apk' || kind === 'android-apk-universal') {
+      for (const dir of LOCAL_APK_DIRS) {
+        if (!fs.existsSync(dir)) continue;
+        const entries = fs.readdirSync(dir);
+        const match =
+          kind === 'android-apk-universal'
+            ? entries.find((n) => n.toLowerCase().includes('universal') && n.toLowerCase().endsWith('.apk'))
+            : entries.find((n) => n.toLowerCase().includes('arm64') && n.toLowerCase().endsWith('.apk')) ||
+              entries.find((n) => n.toLowerCase().includes('universal') && n.toLowerCase().endsWith('.apk')) ||
+              entries.find((n) => n.toLowerCase().endsWith('.apk'));
+        if (!match) continue;
+        const fullPath = path.join(dir, match);
+        const stat = fs.statSync(fullPath);
+        return { name: match, size: stat.size, localPath: fullPath };
+      }
+      return null;
     }
   } catch {
     return null;
@@ -126,9 +135,16 @@ function matchAsset(assets, kind) {
   }
   if (kind === 'android-apk') {
     return (
-      assets.find((a) => /^wavly.*\.apk$/i.test(a.name)) ||
-      assets.find((a) => /universal.*\.apk$/i.test(a.name)) ||
+      assets.find((a) => /^wavly-android\.apk$/i.test(a.name)) ||
+      assets.find((a) => /^wavly.*arm64.*\.apk$/i.test(a.name)) ||
+      assets.find((a) => /^wavly.*\.apk$/i.test(a.name) && !/universal/i.test(a.name)) ||
       assets.find((a) => /\.apk$/i.test(a.name)) ||
+      null
+    );
+  }
+  if (kind === 'android-apk-universal') {
+    return (
+      assets.find((a) => /universal.*\.apk$/i.test(a.name)) ||
       null
     );
   }
@@ -208,9 +224,10 @@ export async function handleWavlyDownload(req, res, next) {
     const windowsSetup = buildFileEntry('windows-setup', release);
     const windowsPortable = buildFileEntry('windows-portable', release);
     const androidApk = buildFileEntry('android-apk', release);
+    const androidApkUniversal = buildFileEntry('android-apk-universal', release);
 
     const payload = {
-      version: release?.tag_name?.replace(/^v/i, '') || '1.0.0',
+      version: release?.tag_name?.replace(/^v/i, '') || '1.1.1',
       publishedAt: release?.published_at || null,
       files: {
         windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
@@ -221,6 +238,12 @@ export async function handleWavlyDownload(req, res, next) {
           url: windowsPortable.url,
         },
         androidApk: { ready: androidApk.ready, name: androidApk.name, size: androidApk.size, url: androidApk.url },
+        androidApkUniversal: {
+          ready: androidApkUniversal.ready,
+          name: androidApkUniversal.name,
+          size: androidApkUniversal.size,
+          url: androidApkUniversal.url,
+        },
       },
     };
 
@@ -231,7 +254,12 @@ export async function handleWavlyDownload(req, res, next) {
     return;
   }
 
-  if (fileKind !== 'windows-setup' && fileKind !== 'windows-portable' && fileKind !== 'android-apk') {
+  if (
+    fileKind !== 'windows-setup' &&
+    fileKind !== 'windows-portable' &&
+    fileKind !== 'android-apk' &&
+    fileKind !== 'android-apk-universal'
+  ) {
     res.statusCode = 400;
     res.setHeader('Content-Type', 'text/plain');
     res.end('Unknown download target');

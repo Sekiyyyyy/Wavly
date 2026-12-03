@@ -2,11 +2,7 @@ package com.wavly.music.ui.player
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -22,6 +18,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +43,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.wavly.music.ui.graphics.ColorUtils
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -429,8 +429,10 @@ internal fun ArtworkMeshBackdrop(
     mesh: ArtworkMesh?, modifier: Modifier, seam: () -> Dp, fallback: Color = FallbackBackdrop,
     mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean = false,
     directSelection: Pair<Long, QueueEntryIdentity>? = null, directStill: Boolean = false,
+    animateWave: Boolean = false,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     // The mesh on screen, and the one fading in over it. Two states rather than
     // one animated value because what crossfades here is a pair of bitmaps, not
@@ -486,21 +488,26 @@ internal fun ArtworkMeshBackdrop(
                 ?: mesh.takeIf { currentIsOutgoing }
         }
     }
-    // Subtle GPU-only liquid wave drift (zero bitmap reallocations, zero RAM overhead)
-    // so the Now Playing backdrop feels alive and gently undulating instead of static.
-    val wavePhase = if (!reduceAnimation && !directStill) {
-        val infinite = rememberInfiniteTransition(label = "artworkWave")
-        infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 16_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "artworkWavePhase",
-        )
-    } else {
-        null
+    // Subtle GPU-only liquid wave drift gated on visibility, playback, and RESUMED lifecycle.
+    // Paced at ~20Hz (50ms) because the slow 18-second blurred gradient shifts < 0.25px per step:
+    // visually indistinguishable from 120Hz while cutting GPU/Haze backdrop redraws by up to 6x,
+    // and consuming 0% GPU when paused, behind lyrics/queue, or in background.
+    val waveEnabled = animateWave && !reduceAnimation && !directStill
+    val wavePhase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(waveEnabled, lifecycleOwner) {
+        if (!waveEnabled) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastNs = System.nanoTime()
+            val twoPi = (2.0 * PI).toFloat()
+            val periodNs = 18_000_000_000.0
+            while (true) {
+                delay(50L)
+                val nowNs = System.nanoTime()
+                val deltaNs = (nowNs - lastNs).coerceIn(0L, 250_000_000L)
+                lastNs = nowNs
+                wavePhase.floatValue = (wavePhase.floatValue + (deltaNs / periodNs).toFloat() * twoPi) % twoPi
+            }
+        }
     }
 
     Canvas(
@@ -511,8 +518,8 @@ internal fun ArtworkMeshBackdrop(
             // behind it, and every pixel here has to be opaque.
             .background(fallback)
             .graphicsLayer {
-                if (wavePhase != null) {
-                    val p = wavePhase.value
+                if (!reduceAnimation && !directStill) {
+                    val p = wavePhase.floatValue
                     scaleX = 1.18f + 0.045f * sin(p)
                     scaleY = 1.18f + 0.045f * cos(p * 1.1f)
                     translationX = size.width * 0.04f * sin(p)

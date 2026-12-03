@@ -1670,6 +1670,9 @@ object InnertubeParser {
         if (title.isBlank()) return null
         val endpoint = renderer.o("navigationEndpoint")
         val browseId = endpoint.o("browseEndpoint").s("browseId")
+            ?: endpoint.o("watchPlaylistEndpoint").s("playlistId")?.let { id ->
+                if (id.startsWith("VL")) id else "VL$id"
+            }
         // History/"Listen again" cards for tracks YouTube never catalogued
         // as a proper Song carry no watchEndpoint at all — just a browseId
         // to a "non-music audio track page" prefixed MPED<videoId>. That's
