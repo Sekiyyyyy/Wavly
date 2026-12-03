@@ -1,6 +1,7 @@
 import { ArrowDownToLine, CheckCircle2, Loader2 } from 'lucide-react';
 import type { Track } from '@/data/music/types';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
+import { useUi } from '@/state/ui';
 
 /**
  * Tactile offline download button:
@@ -48,9 +49,17 @@ export function OfflineDownloadButton({
         e.stopPropagation();
         if (isDownloading) return;
         if (downloaded) {
-          if (window.confirm(`Remove "${track.title}" from offline downloads?`)) {
-            void removeDownload(videoId);
-          }
+          void useUi
+            .getState()
+            .confirm({
+              title: 'Hapus unduhan offline?',
+              message: `"${track.title}" akan dihapus dari penyimpanan offline perangkat ini.`,
+              confirmLabel: 'Hapus',
+              danger: true,
+            })
+            .then((ok) => {
+              if (ok) void removeDownload(videoId);
+            });
         } else {
           void downloadTrack(track);
         }

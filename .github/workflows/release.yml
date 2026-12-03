@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.13.0 — existing tags are updated in-place without forcing other platforms to update)'
+        description: 'Release tag (e.g. v1.13.1 — existing tags are updated in-place without forcing other platforms to update)'
         required: true
-        default: 'v1.13.0'
+        default: 'v1.13.1'
       platform:
         description: 'Which platform(s) to build'
         required: true
@@ -238,7 +238,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=${{ inputs.tag || 'v1.13.0' }}" >> "$GITHUB_OUTPUT"
+            echo "name=${{ inputs.tag || 'v1.13.1' }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish Release Assets

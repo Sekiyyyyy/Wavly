@@ -1,14 +1,13 @@
-import { ListMusic, Plus, X } from 'lucide-react';
+import { AlertCircle, Camera, ListMusic, Plus, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { compressPlaylistCover } from '@/lib/imageUtils';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useUi } from '@/state/ui';
 
-const QUICK_SUGGESTIONS = ['My Wavly Mix', 'Late Night', 'Focus Flow', 'Chill Vibes', 'Workout'];
-
 /**
- * Obsidian & Sonic Glass Create Playlist modal.
- * Replaces native `window.prompt()` so creating playlists works cleanly in Electron (.exe), Web, and Mobile.
+ * Quiet obsidian Create Playlist dialog with optional custom cover & description.
+ * Replaces native `window.prompt()` across Electron (.exe), iOS (.ipa), and Web.
  */
 export function CreatePlaylistModal() {
   const request = useUi((s) => s.createPlaylistModal);
@@ -17,11 +16,20 @@ export function CreatePlaylistModal() {
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [processing, setProcessing] = useState(false);
+
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!request) return;
     setName(request.defaultName?.trim() || '');
+    setDescription('');
+    setCoverImage(null);
+    setError(null);
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -45,6 +53,22 @@ export function CreatePlaylistModal() {
 
   const trimmed = name.trim();
   const initialTrack = request.initialTrack;
+  const previewSrc = coverImage || initialTrack?.thumbnail || null;
+
+  const handleCoverPick = async (file: File | null | undefined) => {
+    if (!file) return;
+    setError(null);
+    setProcessing(true);
+    try {
+      const dataUrl = await compressPlaylistCover(file, 512);
+      setCoverImage(dataUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses gambar cover.');
+    } finally {
+      setProcessing(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +76,10 @@ export function CreatePlaylistModal() {
       inputRef.current?.focus();
       return;
     }
-    const created = createPlaylist(trimmed, initialTrack);
+    const created = createPlaylist(trimmed, initialTrack, {
+      description: description.trim() || undefined,
+      coverImage,
+    });
     close();
     if (request.navigateAfter !== false) {
       navigate(`/library/playlist/${encodeURIComponent(created.id)}`);
@@ -61,111 +88,153 @@ export function CreatePlaylistModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[calc(var(--z-web-chrome)+35)] grid place-items-center bg-black/65 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[calc(var(--z-web-chrome)+35)] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
       onClick={close}
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-playlist-title"
     >
       <div
-        className="wavly-sonic-card relative flex w-full max-w-[440px] flex-col overflow-hidden rounded-[22px] border border-divider shadow-[0_24px_70px_rgba(0,0,0,0.65)]"
+        className="relative flex w-full max-w-[490px] flex-col overflow-hidden rounded-[18px] border border-white/[0.1] bg-[#121218] shadow-[0_28px_80px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-divider px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="grid size-8 place-items-center rounded-[10px] wavly-gradient-bg text-white">
-              <ListMusic size={16} />
-            </div>
-            <div>
-              <h2 id="create-playlist-title" className="type-title-3-emphasized text-primary">
-                Create Playlist
-              </h2>
-              <p className="type-caption-1 text-secondary">
-                {initialTrack ? 'Create a new playlist and add this song' : 'Saved instantly to your Wavly Library'}
-              </p>
-            </div>
-          </div>
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
+          <h2 id="create-playlist-title" className="type-title-3-emphasized text-primary">
+            Buat Playlist Baru
+          </h2>
           <button
             type="button"
             onClick={close}
-            className="grid size-8 cursor-pointer place-items-center rounded-full text-secondary transition-colors hover:bg-quinary hover:text-primary"
-            aria-label="Close"
+            className="grid size-7 cursor-pointer place-items-center rounded-full text-secondary transition-colors hover:bg-white/[0.08] hover:text-primary"
+            aria-label="Tutup"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => void handleCoverPick(e.target.files?.[0])}
+          />
+
+          <div className="flex gap-4 max-sm:flex-col">
+            {/* Optional Cover Upload */}
+            <div className="flex flex-none flex-col items-center gap-2 max-sm:items-start">
+              <button
+                type="button"
+                disabled={processing}
+                onClick={() => fileRef.current?.click()}
+                className="group relative grid size-[124px] cursor-pointer place-items-center overflow-hidden rounded-[12px] border border-white/[0.1] bg-quinary text-tertiary"
+                title="Pilih gambar cover (opsional)"
+              >
+                {previewSrc ? (
+                  <img src={previewSrc} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  <ListMusic size={34} strokeWidth={1.7} />
+                )}
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera size={18} className="text-white" />
+                  <span className="type-caption-2 font-medium text-white">
+                    {processing ? 'Memproses…' : 'Pilih Cover'}
+                  </span>
+                </div>
+              </button>
+              {coverImage && (
+                <button
+                  type="button"
+                  onClick={() => setCoverImage(null)}
+                  className="inline-flex cursor-pointer items-center gap-1 type-caption-2 text-tertiary hover:text-primary"
+                >
+                  <RotateCcw size={10} />
+                  <span>Reset cover</span>
+                </button>
+              )}
+            </div>
+
+            {/* Name & Description */}
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div>
+                <label htmlFor="wavly-new-playlist-name" className="mb-1.5 block type-caption-1 font-medium text-secondary">
+                  Nama Playlist
+                </label>
+                <input
+                  ref={inputRef}
+                  id="wavly-new-playlist-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Contoh: Malam Santai…"
+                  maxLength={80}
+                  className="h-10 w-full rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3 type-body-reduced text-primary placeholder:text-tertiary outline-none transition-colors focus:border-white/30"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="wavly-new-playlist-desc" className="mb-1.5 block type-caption-1 font-medium text-secondary">
+                  Deskripsi <span className="font-normal text-tertiary">(opsional)</span>
+                </label>
+                <textarea
+                  id="wavly-new-playlist-desc"
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Catatan singkat tentang playlist ini…"
+                  maxLength={240}
+                  className="w-full resize-none rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3 py-2 type-callout text-primary placeholder:text-tertiary outline-none transition-colors focus:border-white/30"
+                />
+              </div>
+            </div>
+          </div>
+
           {initialTrack && (
-            <div className="flex items-center gap-3 rounded-[14px] border border-divider bg-quinary/70 p-2.5">
+            <div className="flex items-center gap-3 rounded-[10px] border border-white/[0.07] bg-white/[0.03] px-3 py-2">
               {initialTrack.thumbnail ? (
                 <img
                   src={initialTrack.thumbnail}
                   alt=""
-                  className="size-10 flex-none rounded-[8px] object-cover"
+                  className="size-9 flex-none rounded-[6px] object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="grid size-10 flex-none place-items-center rounded-[8px] bg-quaternary text-tertiary">
-                  <ListMusic size={16} />
+                <div className="grid size-9 flex-none place-items-center rounded-[6px] bg-quaternary text-tertiary">
+                  <ListMusic size={15} />
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="truncate type-callout-emphasized text-primary">{initialTrack.title}</div>
-                <div className="truncate type-caption-1 text-secondary">
-                  {initialTrack.artists.map((a) => a.name).join(', ') || 'Unknown Artist'}
+                <div className="truncate type-caption-1 font-medium text-primary">{initialTrack.title}</div>
+                <div className="truncate type-caption-2 text-secondary">
+                  Lagu ini otomatis ditambahkan ke playlist
                 </div>
               </div>
             </div>
           )}
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="wavly-new-playlist-name" className="type-callout-emphasized text-secondary">
-              Playlist Name
-            </label>
-            <input
-              ref={inputRef}
-              id="wavly-new-playlist-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Late Night Coding…"
-              maxLength={80}
-              className="h-11 w-full rounded-[12px] border border-divider bg-quinary px-3.5 type-body text-primary placeholder:text-tertiary outline-none transition-colors focus:border-key"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_SUGGESTIONS.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                onClick={() => {
-                  setName(suggestion);
-                  inputRef.current?.focus();
-                }}
-                className="cursor-pointer rounded-pill border border-divider bg-quinary/80 px-2.5 py-1 type-caption-1 text-secondary transition-colors hover:border-key/50 hover:text-primary"
-              >
-                {suggestion}
-              </button>
-            ))}
-          </div>
+          {error && (
+            <div className="flex items-center gap-2 rounded-[10px] border border-red/25 bg-red/10 px-3 py-2 type-caption-1 text-red">
+              <AlertCircle size={14} className="flex-none" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="mt-1 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={close}
-              className="h-9 cursor-pointer rounded-pill border border-divider bg-quinary px-4 type-callout-emphasized text-secondary transition-colors hover:text-primary"
+              className="h-9 cursor-pointer rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3.5 type-callout-emphasized text-secondary transition-colors hover:bg-white/[0.08] hover:text-primary"
             >
-              Cancel
+              Batal
             </button>
             <button
               type="submit"
-              disabled={!trimmed}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-pill wavly-gradient-bg px-4 type-body-emphasized text-white shadow-[var(--wavly-glow-shadow)] transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={!trimmed || processing}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] bg-key px-4 type-callout-emphasized text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Plus size={15} strokeWidth={2.4} />
-              <span>Create Playlist</span>
+              <span>Buat Playlist</span>
             </button>
           </div>
         </form>

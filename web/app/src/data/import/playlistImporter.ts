@@ -28,6 +28,8 @@ export interface DetectedPlaylistSource {
 export interface ExtractedPlaylist {
   platform: ImportPlatform;
   title: string;
+  description?: string;
+  coverImage?: string | null;
   /** Ready-to-play YouTube Music tracks when sourced directly from YouTube/YT Music. */
   directTracks?: Track[];
   /** Raw metadata tracks that need matching against YouTube Music. */
@@ -36,6 +38,8 @@ export interface ExtractedPlaylist {
 
 export interface PlaylistImportResult {
   title: string;
+  description?: string;
+  coverImage?: string | null;
   platform: ImportPlatform;
   tracks: Track[];
   unmatched: RawImportTrack[];
@@ -305,6 +309,12 @@ async function fetchSpotifyPublic(source: DetectedPlaylistSource): Promise<Extra
   if (!entity) throw new Error('Spotify playlist is private or unavailable.');
 
   const title = String(entity.name || entity.title || 'Imported Spotify Playlist').trim();
+  const coverSources =
+    ((entity.coverArt as { sources?: Array<{ url?: string }> } | undefined)?.sources ??
+      (entity.visualIdentity as { image?: Array<{ url?: string }> } | undefined)?.image ??
+      (entity.images as Array<{ url?: string }> | undefined) ??
+      []) as Array<{ url?: string }>;
+  const coverImage = coverSources[0]?.url || coverSources[coverSources.length - 1]?.url || null;
   const list = (entity.trackList ?? entity.tracks ?? []) as Array<Record<string, unknown>>;
   const rawTracks: RawImportTrack[] = [];
   for (const item of list) {
@@ -331,7 +341,7 @@ async function fetchSpotifyPublic(source: DetectedPlaylistSource): Promise<Extra
     )?.accessToken as string | undefined;
     if (token) {
       let offset = rawTracks.length;
-      for (let page = 0; page < 4; page++) {
+      for (let page = 0; page < 15; page++) {
         try {
           const variables = JSON.stringify({
             uri: `spotify:playlist:${source.id}`,
@@ -379,7 +389,7 @@ async function fetchSpotifyPublic(source: DetectedPlaylistSource): Promise<Extra
   }
 
   if (rawTracks.length === 0) throw new Error('No tracks found in this Spotify playlist.');
-  return { platform: 'spotify', title, rawTracks };
+  return { platform: 'spotify', title, coverImage, rawTracks };
 }
 
 async function fetchDeezerPublic(source: DetectedPlaylistSource): Promise<ExtractedPlaylist> {
@@ -621,7 +631,7 @@ export async function matchRawTracksToWavly(
     }
   };
 
-  const concurrency = Math.min(4, Math.max(1, total));
+  const concurrency = Math.min(6, Math.max(1, total));
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   const seenIds = new Set<string>();
@@ -645,6 +655,8 @@ export async function importPlaylistFromUrl(
     onProgress?.('matching', extracted.directTracks.length, extracted.directTracks.length);
     return {
       title: extracted.title,
+      description: extracted.description,
+      coverImage: extracted.coverImage ?? null,
       platform: extracted.platform,
       tracks: extracted.directTracks,
       unmatched: [],
@@ -655,6 +667,8 @@ export async function importPlaylistFromUrl(
   );
   return {
     title: extracted.title,
+    description: extracted.description,
+    coverImage: extracted.coverImage ?? null,
     platform: extracted.platform,
     tracks,
     unmatched,

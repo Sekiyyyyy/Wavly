@@ -30,6 +30,7 @@ import { useConnectedAccounts } from '@/state/connectedAccounts';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
 import { AppleMusicToggles, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -672,9 +673,17 @@ export default function SettingsPage() {
             type="button"
             className={`${settingsUi.integration} ${settingsUi.linkRow}`}
             onClick={() => {
-              if (window.confirm('Clear all local Liked Songs, Playlists, and Recently Played history?')) {
-                clearAll();
-              }
+              void useUi
+                .getState()
+                .confirm({
+                  title: 'Hapus semua data library lokal?',
+                  message: 'Semua Liked Songs, Playlist lokal, dan riwayat Recently Played akan dihapus permanen.',
+                  confirmLabel: 'Reset Library',
+                  danger: true,
+                })
+                .then((ok) => {
+                  if (ok) clearAll();
+                });
             }}
           >
             <Glyph Icon={Trash2} color="#ff3b30" />

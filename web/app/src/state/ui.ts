@@ -10,6 +10,18 @@ export interface CreatePlaylistModalOptions {
   navigateAfter?: boolean;
 }
 
+export interface ConfirmDialogOptions {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}
+
+interface PendingConfirm extends ConfirmDialogOptions {
+  resolve: (accepted: boolean) => void;
+}
+
 interface UiState {
   /** The right-hand glass panel (Up Next or Lyrics). */
   sidePanel: SidePanel;
@@ -33,6 +45,14 @@ interface UiState {
   createPlaylistModal: CreatePlaylistModalOptions | null;
   openCreatePlaylistModal: (opts?: CreatePlaylistModalOptions) => void;
   closeCreatePlaylistModal: () => void;
+  /** Global Edit Playlist modal (name, description, custom cover image). */
+  editPlaylistId: string | null;
+  openEditPlaylistModal: (playlistId: string) => void;
+  closeEditPlaylistModal: () => void;
+  /** Global Confirm Dialog (replaces window.confirm across Web, Electron, and iOS). */
+  confirmDialog: PendingConfirm | null;
+  confirm: (opts: ConfirmDialogOptions) => Promise<boolean>;
+  resolveConfirm: (accepted: boolean) => void;
   /** The extension install banner, dismissed for this tab only. */
   installBannerDismissed: boolean;
   dismissInstallBanner: () => void;
@@ -60,7 +80,7 @@ function writeBool(key: string, value: boolean): void {
   }
 }
 
-export const useUi = create<UiState>()((set) => ({
+export const useUi = create<UiState>()((set, get) => ({
   sidePanel: null,
   toggleSidePanel: (panel) => set((s) => ({ sidePanel: s.sidePanel === panel ? null : panel })),
   closeSidePanel: () => set({ sidePanel: null }),
@@ -94,6 +114,21 @@ export const useUi = create<UiState>()((set) => ({
   createPlaylistModal: null,
   openCreatePlaylistModal: (opts = {}) => set({ createPlaylistModal: opts }),
   closeCreatePlaylistModal: () => set({ createPlaylistModal: null }),
+  editPlaylistId: null,
+  openEditPlaylistModal: (playlistId) => set({ editPlaylistId: playlistId }),
+  closeEditPlaylistModal: () => set({ editPlaylistId: null }),
+  confirmDialog: null,
+  confirm: (opts) =>
+    new Promise<boolean>((resolve) => {
+      const prev = get().confirmDialog;
+      if (prev) prev.resolve(false);
+      set({ confirmDialog: { ...opts, resolve } });
+    }),
+  resolveConfirm: (accepted) => {
+    const cur = get().confirmDialog;
+    set({ confirmDialog: null });
+    cur?.resolve(accepted);
+  },
   installBannerDismissed: sessionStorage.getItem(BANNER_KEY) === '1',
   dismissInstallBanner: () => {
     sessionStorage.setItem(BANNER_KEY, '1');

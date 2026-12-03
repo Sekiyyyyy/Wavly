@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Outlet } from 'react-router';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CreatePlaylistModal } from '@/components/CreatePlaylistModal';
+import { EditPlaylistModal } from '@/components/EditPlaylistModal';
 import type { Track } from '@/data/music/types';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
@@ -166,6 +168,8 @@ export function AppShell() {
         <PlayerBar />
         <SidePanel />
         <CreatePlaylistModal />
+        <EditPlaylistModal />
+        <ConfirmDialog />
       </div>
       {fullScreen && (
         <Suspense fallback={null}>

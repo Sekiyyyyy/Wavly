@@ -51,7 +51,14 @@ declare global {
       fetchSpotifyPlaylists?: () => Promise<{ ok: boolean; playlists?: DesktopRemotePlaylist[]; error?: string }>;
       fetchSpotifyPlaylistTracks?: (
         playlistId: string,
-      ) => Promise<{ ok: boolean; title?: string; tracks?: DesktopImportedTrackMeta[]; error?: string }>;
+      ) => Promise<{
+        ok: boolean;
+        title?: string;
+        description?: string;
+        coverImage?: string | null;
+        tracks?: DesktopImportedTrackMeta[];
+        error?: string;
+      }>;
     };
     wavlyNative?: {
       platform: 'ios';

@@ -110,12 +110,17 @@ export function ImportPlaylistModal({
     void fetchConnectedPlaylists();
   }, [tab, hasAnyConnectedAccount, fetchConnectedPlaylists]);
 
-  const finishImport = (title: string, tracks: Parameters<typeof createPlaylistWithTracks>[1], missed: RawImportTrack[]) => {
+  const finishImport = (
+    title: string,
+    tracks: Parameters<typeof createPlaylistWithTracks>[1],
+    missed: RawImportTrack[],
+    meta?: { description?: string; coverImage?: string | null },
+  ) => {
     if (tracks.length === 0) {
       setError('No matching tracks were found in the catalog.');
       return;
     }
-    const created = createPlaylistWithTracks(title, tracks);
+    const created = createPlaylistWithTracks(title, tracks, meta);
     setImportedId(created.id);
     setImportedCount(created.tracks.length);
     if (missed.length === 0) {
@@ -143,7 +148,10 @@ export function ImportPlaylistModal({
           setProgress({ done, total });
         }
       });
-      finishImport(result.title, result.tracks, result.unmatched);
+      finishImport(result.title, result.tracks, result.unmatched, {
+        description: result.description,
+        coverImage: result.coverImage,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not import playlist from this link.');
     } finally {
@@ -197,7 +205,10 @@ export function ImportPlaylistModal({
           setStageText(`Matching ${done} of ${total} tracks…`);
           setProgress({ done, total });
         });
-        finishImport(res.title || pl.title, tracks, missed);
+        finishImport(res.title || pl.title, tracks, missed, {
+          description: res.description,
+          coverImage: res.coverImage || pl.thumbnail || null,
+        });
         return;
       }
 
@@ -229,7 +240,10 @@ export function ImportPlaylistModal({
             setProgress({ done, total });
           }
         });
-        finishImport(result.title || pl.title, result.tracks, result.unmatched);
+        finishImport(result.title || pl.title, result.tracks, result.unmatched, {
+          description: result.description,
+          coverImage: result.coverImage || pl.thumbnail || null,
+        });
         return;
       }
 

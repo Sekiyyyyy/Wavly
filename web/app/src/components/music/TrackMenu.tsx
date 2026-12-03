@@ -10,6 +10,7 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
@@ -60,10 +61,19 @@ function PlaylistChoices({ track, onDone, onBack }: { track: Track; onDone: () =
   );
 }
 
-function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void }) {
+function TrackMenuItems({
+  track,
+  localPlaylistId,
+  onClose,
+}: {
+  track: Track;
+  localPlaylistId?: string;
+  onClose: () => void;
+}) {
   const [view, setView] = useState<'main' | 'playlists'>('main');
   const liked = useLocalLibrary((s) => s.liked.some((t) => t.videoId === track.videoId));
   const toggleLike = useLocalLibrary((s) => s.toggleLike);
+  const removeTrackFromPlaylist = useLocalLibrary((s) => s.removeTrackFromPlaylist);
   const downloaded = useOfflineLibrary((s) => s.items.some((i) => i.videoId === track.videoId));
   const dlProgress = useOfflineLibrary((s) => s.downloading[track.videoId]);
   const downloadTrack = useOfflineLibrary((s) => s.downloadTrack);
@@ -113,6 +123,20 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       <MenuItem icon={<ListPlus size={15} />} trailing={<ChevronRight size={14} />} onSelect={() => setView('playlists')}>
         Add to Playlist
       </MenuItem>
+      {localPlaylistId && (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            icon={<Trash2 size={15} className="text-red" />}
+            onSelect={() => {
+              removeTrackFromPlaylist(localPlaylistId, track.videoId);
+              onClose();
+            }}
+          >
+            Remove from this Playlist
+          </MenuItem>
+        </>
+      )}
     </>
   );
 }
@@ -123,11 +147,13 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
  */
 export function TrackMenu({
   track,
+  localPlaylistId,
   className,
   placement,
   onOpenChange,
 }: {
   track: Track;
+  localPlaylistId?: string;
   className?: string;
   placement?: MenuPlacement;
   onOpenChange?: (open: boolean) => void;
@@ -156,7 +182,7 @@ export function TrackMenu({
       </button>
       {anchor && (
         <Menu anchor={anchor} label={track.title} placement={placement} onClose={close}>
-          <TrackMenuItems track={track} onClose={close} />
+          <TrackMenuItems track={track} localPlaylistId={localPlaylistId} onClose={close} />
         </Menu>
       )}
     </>

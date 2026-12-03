@@ -8,8 +8,17 @@ const MAX_HISTORY = 100;
 export interface LocalPlaylist {
   id: string;
   name: string;
+  description?: string;
+  coverImage?: string | null;
   tracks: Track[];
   createdAt: number;
+  updatedAt?: number;
+}
+
+export interface PlaylistMetaPatch {
+  name?: string;
+  description?: string;
+  coverImage?: string | null;
 }
 
 interface PersistedLibrary {
@@ -33,11 +42,12 @@ function loadPersisted(): PersistedLibrary {
   }
 }
 
-function savePersisted(data: PersistedLibrary) {
+function savePersisted(data: PersistedLibrary): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
   } catch {
-    // Ignore storage quota errors gracefully
+    return false;
   }
 }
 
@@ -45,8 +55,13 @@ interface LocalLibraryState extends PersistedLibrary {
   isLiked: (videoId: string | null | undefined) => boolean;
   toggleLike: (track: Track) => boolean;
   recordPlay: (track: Track) => void;
-  createPlaylist: (name: string, initialTrack?: Track) => LocalPlaylist;
-  createPlaylistWithTracks: (name: string, tracks: Track[]) => LocalPlaylist;
+  createPlaylist: (name: string, initialTrack?: Track, meta?: Omit<PlaylistMetaPatch, 'name'>) => LocalPlaylist;
+  createPlaylistWithTracks: (
+    name: string,
+    tracks: Track[],
+    meta?: Omit<PlaylistMetaPatch, 'name'>,
+  ) => LocalPlaylist;
+  updatePlaylist: (playlistId: string, patch: PlaylistMetaPatch) => boolean;
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, videoId: string) => void;
   deletePlaylist: (playlistId: string) => void;
@@ -78,13 +93,19 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
     savePersisted({ liked: get().liked, history, playlists: get().playlists });
   },
 
-  createPlaylist: (rawName, initialTrack) => {
+  createPlaylist: (rawName, initialTrack, meta) => {
     const name = rawName.trim() || 'Untitled Playlist';
+    const description = meta?.description?.trim() || undefined;
+    const coverImage = meta?.coverImage?.trim() || null;
+    const now = Date.now();
     const playlist: LocalPlaylist = {
-      id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `pl-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name,
+      ...(description ? { description } : {}),
+      ...(coverImage ? { coverImage } : {}),
       tracks: initialTrack ? [initialTrack] : [],
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
     };
     const playlists = [playlist, ...get().playlists];
     set({ playlists });
@@ -92,19 +113,25 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
     return playlist;
   },
 
-  createPlaylistWithTracks: (rawName, rawTracks) => {
+  createPlaylistWithTracks: (rawName, rawTracks, meta) => {
     const name = rawName.trim() || 'Imported Playlist';
+    const description = meta?.description?.trim() || undefined;
+    const coverImage = meta?.coverImage?.trim() || null;
     const seen = new Set<string>();
     const tracks = rawTracks.filter((t) => {
       if (!t.videoId || seen.has(t.videoId)) return false;
       seen.add(t.videoId);
       return true;
     });
+    const now = Date.now();
     const playlist: LocalPlaylist = {
-      id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `pl-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name,
+      ...(description ? { description } : {}),
+      ...(coverImage ? { coverImage } : {}),
       tracks,
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
     };
     const playlists = [playlist, ...get().playlists];
     set({ playlists });
@@ -112,11 +139,34 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
     return playlist;
   },
 
+  updatePlaylist: (playlistId, patch) => {
+    let found = false;
+    const playlists = get().playlists.map((pl) => {
+      if (pl.id !== playlistId) return pl;
+      found = true;
+      const nextName = patch.name !== undefined ? patch.name.trim() || pl.name : pl.name;
+      const nextDesc = patch.description !== undefined ? patch.description.trim() || undefined : pl.description;
+      const nextCover =
+        patch.coverImage !== undefined ? (patch.coverImage && patch.coverImage.trim() ? patch.coverImage.trim() : null) : pl.coverImage;
+      return {
+        ...pl,
+        name: nextName,
+        description: nextDesc,
+        coverImage: nextCover,
+        updatedAt: Date.now(),
+      };
+    });
+    if (!found) return false;
+    const saved = savePersisted({ liked: get().liked, history: get().history, playlists });
+    set({ playlists });
+    return saved;
+  },
+
   addTrackToPlaylist: (playlistId, track) => {
     const playlists = get().playlists.map((pl) => {
       if (pl.id !== playlistId) return pl;
       if (pl.tracks.some((t) => t.videoId === track.videoId)) return pl;
-      return { ...pl, tracks: [...pl.tracks, track] };
+      return { ...pl, tracks: [...pl.tracks, track], updatedAt: Date.now() };
     });
     set({ playlists });
     savePersisted({ liked: get().liked, history: get().history, playlists });
@@ -124,7 +174,9 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
 
   removeTrackFromPlaylist: (playlistId, videoId) => {
     const playlists = get().playlists.map((pl) =>
-      pl.id === playlistId ? { ...pl, tracks: pl.tracks.filter((t) => t.videoId !== videoId) } : pl,
+      pl.id === playlistId
+        ? { ...pl, tracks: pl.tracks.filter((t) => t.videoId !== videoId), updatedAt: Date.now() }
+        : pl,
     );
     set({ playlists });
     savePersisted({ liked: get().liked, history: get().history, playlists });

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
+import { PlaylistCover } from '@/components/PlaylistCover';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicEqualizerBars } from '@/components/SonicWaveVisualizer';
@@ -292,11 +293,14 @@ export function Sidebar() {
               playlists.map((pl) => (
                 <li key={pl.id}>
                   <PrefetchNavLink to={`/library/playlist/${encodeURIComponent(pl.id)}`} className={itemExpanded} onClick={close}>
-                    <span className={icon}>
-                      <ListMusic size={16} strokeWidth={1.8} />
-                    </span>
+                    <PlaylistCover
+                      coverImage={pl.coverImage}
+                      tracks={pl.tracks}
+                      iconSize={12}
+                      className="size-5 flex-none rounded-[5px]"
+                    />
                     <span className={navLabel}>{pl.name}</span>
-                    <span className="ml-auto type-caption-2 text-tertiary">{pl.tracks.length}</span>
+                    <span className="ml-auto tabular-nums type-caption-2 text-tertiary">{pl.tracks.length}</span>
                   </PrefetchNavLink>
                 </li>
               ))}

@@ -264,7 +264,7 @@ export async function handleWavlyDownload(req, res, next) {
     const iosIpa = buildFileEntry('ios-ipa', release);
 
     const payload = {
-      version: release?.tag_name?.replace(/^v/i, '') || '1.13.0',
+      version: release?.tag_name?.replace(/^v/i, '') || '1.13.1',
       publishedAt: release?.published_at || null,
       files: {
         windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },

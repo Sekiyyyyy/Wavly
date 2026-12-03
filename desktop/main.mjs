@@ -492,7 +492,10 @@ function extractSpotifyLibraryPlaylists(payload) {
 function extractSpotifyTracksFromPathfinder(payload) {
   const tracks = [];
   let title = null;
+  let description = '';
+  let coverImage = null;
   let totalCount = null;
+  let rawItemCount = 0;
 
   const pushTrackNode = (node) => {
     const t = node?.itemV2?.data || node?.track?.data || node?.data || node;
@@ -523,8 +526,16 @@ function extractSpotifyTracksFromPathfinder(payload) {
   const pl = payload?.data?.playlistV2;
   if (pl) {
     if (typeof pl.name === 'string' && pl.name.trim()) title = pl.name.trim();
+    if (typeof pl.description === 'string' && pl.description.trim()) {
+      description = pl.description.replace(/<[^>]+>/g, '').trim();
+    }
+    const imgSources = pl.images?.items?.[0]?.sources || pl.coverArt?.sources || [];
+    if (Array.isArray(imgSources) && imgSources.length > 0) {
+      coverImage = imgSources[0]?.url || imgSources[imgSources.length - 1]?.url || null;
+    }
     if (typeof pl.content?.totalCount === 'number') totalCount = pl.content.totalCount;
     if (Array.isArray(pl.content?.items)) {
+      rawItemCount = pl.content.items.length;
       for (const entry of pl.content.items) pushTrackNode(entry);
     }
   }
@@ -535,11 +546,12 @@ function extractSpotifyTracksFromPathfinder(payload) {
     title = 'Spotify Liked Songs';
     if (typeof libTracks.totalCount === 'number') totalCount = libTracks.totalCount;
     if (Array.isArray(libTracks.items)) {
+      rawItemCount = libTracks.items.length;
       for (const entry of libTracks.items) pushTrackNode(entry);
     }
   }
 
-  return { title, totalCount, tracks };
+  return { title, description, coverImage, totalCount, rawItemCount, tracks };
 }
 
 async function runSpotifyHiddenObserver(url, { timeoutMs = 11_000, onPathfinder, onTimeout }) {
@@ -788,67 +800,190 @@ async function fetchSpotifyPlaylists() {
 
 async function fetchSpotifyPlaylistTracks(playlistId) {
   if (!accounts.spotify?.spDc) return { ok: false, error: 'Not signed in to Spotify' };
-  const targetUrl =
-    playlistId === '__liked__'
-      ? 'https://open.spotify.com/collection/tracks'
-      : `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}`;
+  const isLiked = playlistId === '__liked__';
+  const targetUrl = isLiked
+    ? 'https://open.spotify.com/collection/tracks'
+    : `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}`;
+
+  const MAX_TRACKS = 2000;
 
   try {
-    let playlistTitle = playlistId === '__liked__' ? 'Spotify Liked Songs' : 'Imported Spotify Playlist';
+    let playlistTitle = isLiked ? 'Spotify Liked Songs' : 'Imported Spotify Playlist';
+    let playlistDescription = '';
+    let playlistCover = null;
     let totalExpected = null;
+    let rawSeenCount = 0;
     const collected = [];
     const seenKeys = new Set();
-    let scrollScheduled = false;
+    let paginating = false;
     let resolveTimer = null;
 
-    const result = await runSpotifyHiddenObserver(targetUrl, {
-      timeoutMs: 12_000,
-      onPathfinder: (_op, data, ctx) => {
-        const extracted = extractSpotifyTracksFromPathfinder(data);
-        if (extracted.title) playlistTitle = extracted.title;
-        if (typeof extracted.totalCount === 'number') totalExpected = extracted.totalCount;
-        for (const t of extracted.tracks) {
-          const key = `${t.title.toLowerCase()}|${t.artist.toLowerCase()}`;
-          if (seenKeys.has(key)) continue;
-          seenKeys.add(key);
-          collected.push(t);
+    const ingestPayload = (data) => {
+      const extracted = extractSpotifyTracksFromPathfinder(data);
+      if (extracted.title) playlistTitle = extracted.title;
+      if (extracted.description && !playlistDescription) playlistDescription = extracted.description;
+      if (extracted.coverImage && !playlistCover) playlistCover = extracted.coverImage;
+      if (typeof extracted.totalCount === 'number' && extracted.totalCount > 0) {
+        totalExpected = Math.min(extracted.totalCount, MAX_TRACKS);
+      }
+      let added = 0;
+      for (const t of extracted.tracks) {
+        const key = `${t.title.toLowerCase()}|${t.artist.toLowerCase()}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        collected.push(t);
+        added++;
+      }
+      return { added, rawItemCount: extracted.rawItemCount };
+    };
+
+    const preferredOps = isLiked
+      ? ['fetchLibraryTracks']
+      : ['fetchPlaylistContents', 'fetchPlaylist'];
+
+    const paginateAllRemaining = async (win, ctx) => {
+      if (paginating) return;
+      paginating = true;
+      if (resolveTimer) {
+        clearTimeout(resolveTimer);
+        resolveTimer = null;
+      }
+
+      const pageSize = isLiked ? 50 : 100;
+      let offset = Math.max(rawSeenCount, collected.length);
+      let reachedEnd = false;
+
+      // Primary path: directly call Spotify's own live Pathfinder endpoint using the authenticated page's
+      // captured Authorization + client-token + persistedQuery hash, stepping offset until totalExpected.
+      for (let page = 0; page < 30; page++) {
+        if (win.isDestroyed()) break;
+        if (totalExpected !== null && offset >= totalExpected) {
+          reachedEnd = true;
+          break;
+        }
+        if (collected.length >= MAX_TRACKS) {
+          reachedEnd = true;
+          break;
         }
 
-        if (collected.length > 0) {
-          if (totalExpected !== null && collected.length >= totalExpected) {
-            if (resolveTimer) clearTimeout(resolveTimer);
-            ctx.resolve({ title: playlistTitle, tracks: collected });
-            return;
-          }
-          // For larger playlists, gently scroll the Spotify tracklist container to load more pages.
-          if (!scrollScheduled && (totalExpected === null || totalExpected > collected.length)) {
-            scrollScheduled = true;
-            setTimeout(() => {
-              if (!ctx.win.isDestroyed()) {
-                void ctx.win.webContents
-                  .executeJavaScript(`
-                    (function(){
-                      const scroller = document.querySelector('[data-overlayscrollbars-viewport]') || document.querySelector('main')?.parentElement;
-                      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-                    })()
-                  `)
-                  .catch(() => {});
-              }
-            }, 600);
-          }
+        const res = await win.webContents
+          .executeJavaScript(
+            `window.__wavlyFetchSpotifyPage(${JSON.stringify(preferredOps)}, ${offset}, ${pageSize})`,
+          )
+          .catch(() => null);
+
+        if (!res || !res.ok || !res.data) {
+          break;
+        }
+        const { rawItemCount } = ingestPayload(res.data);
+        if (rawItemCount <= 0) {
+          reachedEnd = true;
+          break;
+        }
+        offset += rawItemCount;
+        if (totalExpected !== null && offset >= totalExpected) {
+          reachedEnd = true;
+          break;
+        }
+      }
+
+      // Fallback path: if Spotify rejected direct Pathfinder pagination or stopped short, scroll the virtualized
+      // tracklist iteratively until all tracks load or 3 consecutive scrolls yield zero new tracks.
+      if (!reachedEnd && totalExpected !== null && collected.length < totalExpected && !win.isDestroyed()) {
+        let staleRounds = 0;
+        for (let step = 0; step < 35 && staleRounds < 3; step++) {
+          if (win.isDestroyed() || collected.length >= totalExpected || collected.length >= MAX_TRACKS) break;
+          const before = collected.length;
+          await win.webContents
+            .executeJavaScript(`
+              (function(){
+                const candidates = [
+                  document.querySelector('[data-overlayscrollbars-viewport]'),
+                  document.querySelector('.main-view-container__scroll-node-child')?.parentElement,
+                  document.querySelector('main')?.parentElement,
+                  document.scrollingElement
+                ].filter(Boolean);
+                for (const el of candidates) {
+                  el.scrollTop = Math.min(el.scrollHeight, el.scrollTop + Math.max(900, el.clientHeight * 1.4));
+                }
+              })()
+            `)
+            .catch(() => {});
+          await new Promise((r) => setTimeout(r, 650));
+          if (collected.length === before) staleRounds++;
+          else staleRounds = 0;
+        }
+      }
+
+      ctx.resolve({
+        title: playlistTitle,
+        description: playlistDescription,
+        coverImage: playlistCover,
+        tracks: collected,
+      });
+    };
+
+    const result = await runSpotifyHiddenObserver(targetUrl, {
+      timeoutMs: 45_000,
+      onPathfinder: (_op, data, ctx) => {
+        const { rawItemCount } = ingestPayload(data);
+        if (rawItemCount > 0 && !paginating) {
+          rawSeenCount = Math.max(rawSeenCount, rawItemCount);
+        }
+
+        if (collected.length === 0 || paginating) return;
+
+        if (totalExpected !== null && collected.length >= totalExpected) {
+          if (resolveTimer) clearTimeout(resolveTimer);
+          ctx.resolve({
+            title: playlistTitle,
+            description: playlistDescription,
+            coverImage: playlistCover,
+            tracks: collected,
+          });
+          return;
+        }
+
+        if (totalExpected !== null && totalExpected > collected.length) {
+          // Give Spotify's initial burst 350ms to finish (in case fetchPlaylistContents fires right after fetchPlaylist),
+          // then paginate every remaining page directly via Pathfinder.
           if (resolveTimer) clearTimeout(resolveTimer);
           resolveTimer = setTimeout(() => {
-            ctx.resolve({ title: playlistTitle, tracks: collected });
-          }, 2200);
+            void paginateAllRemaining(ctx.win, ctx);
+          }, 350);
+          return;
         }
+
+        if (resolveTimer) clearTimeout(resolveTimer);
+        resolveTimer = setTimeout(() => {
+          ctx.resolve({
+            title: playlistTitle,
+            description: playlistDescription,
+            coverImage: playlistCover,
+            tracks: collected,
+          });
+        }, 1800);
       },
       onTimeout: async () => {
-        if (collected.length > 0) return { title: playlistTitle, tracks: collected };
+        if (collected.length > 0) {
+          return {
+            title: playlistTitle,
+            description: playlistDescription,
+            coverImage: playlistCover,
+            tracks: collected,
+          };
+        }
         return null;
       },
     });
 
-    return { ok: true, title: result.title, tracks: result.tracks };
+    return {
+      ok: true,
+      title: result.title,
+      description: result.description || '',
+      coverImage: result.coverImage || null,
+      tracks: result.tracks,
+    };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Failed to fetch Spotify playlist tracks' };
   }
