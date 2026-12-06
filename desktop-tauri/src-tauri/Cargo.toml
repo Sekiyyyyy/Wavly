@@ -1,6 +1,6 @@
 [package]
 name = "wavly-desktop"
-version = "1.15.2"
+version = "1.15.3"
 description = "Wavly — Music, effortlessly fluid. Ultra-light Rust & Tauri v2 desktop player."
 authors = ["Wavly Contributors"]
 license = "GPL-3.0"

@@ -22,17 +22,21 @@ const BRIDGE_JS_TEMPLATE: &str = include_str!("bridge.js");
 /// `AdditionalBrowserArguments`, otherwise creation fails with `HRESULT(0x8007139F)`.
 ///
 /// Tuned for BOTH low RAM and ultra-low CPU (~0.5-2.5% while playing) with ZERO rendering glitches:
-/// - Full native GPU compositing & default GPU tile/VRAM budgets stay untouched so Full-Screen
-///   WebGL waves, HiDPI lyrics, and glass `backdrop-filter` render 100% sharp with zero tile eviction
+/// - `--disable-skia-graphite` + `SkiaGraphite` disabled + `--use-angle=d3d11` avoids the Edge/Chromium
+///   Skia Graphite + AMD Radeon driver collision that causes 400+ MB GPU-process RAM spikes & missing tiles
+/// - Full native GPU compositing (classic Ganesh D3D11) stays ON so glass `backdrop-filter` & Full-Screen
+///   WebGL waves stay 100% sharp at ~1-2% CPU
 /// - `AudioServiceOutOfProcess` disabled avoids spawning a separate audio utility process
 /// - `--renderer-process-limit=1 --disable-site-isolation-trials` keeps renderer to a single process
 /// - Edge bloat features (SmartScreen, Telemetry, Sync, Extensions, Translate, BackForwardCache) off
 /// - `--js-flags="--max-old-space-size=96"` keeps V8 heap lean without GC stutter
 #[cfg(windows)]
 pub const WEBVIEW_BROWSER_ARGS: &str =
-    "--renderer-process-limit=1 \
+    "--disable-skia-graphite \
+     --use-angle=d3d11 \
+     --renderer-process-limit=1 \
      --disable-site-isolation-trials \
-     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
+     --disable-features=SkiaGraphite,UseSkiaGraphite,msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
      --disable-background-timer-throttling \
      --disable-component-update \
      --disable-extensions \
