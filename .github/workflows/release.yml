@@ -243,18 +243,30 @@ jobs:
         id: tag
         run: |
           if [[ "${{ github.ref }}" == refs/tags/win-* ]]; then
-            echo "name=${GITHUB_REF_NAME#win-}" >> "$GITHUB_OUTPUT"
+            VER="${GITHUB_REF_NAME#win-}"
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "title=Wavly Desktop ${VER}" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "title=Wavly ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
           else
-            echo "name=${{ inputs.tag || 'v1.15.1' }}" >> "$GITHUB_OUTPUT"
+            TAG="${{ inputs.tag || 'v1.15.2' }}"
+            echo "name=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "title=Wavly ${TAG}" >> "$GITHUB_OUTPUT"
+            if [[ "${{ inputs.platform }}" == "windows" ]]; then
+              echo "make_latest=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "make_latest=true" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - name: Publish Release Assets
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: Wavly ${{ steps.tag.outputs.name }}
-          make_latest: true
+          name: ${{ steps.tag.outputs.title }}
+          make_latest: ${{ steps.tag.outputs.make_latest }}
           generate_release_notes: true
           files: release-assets/*

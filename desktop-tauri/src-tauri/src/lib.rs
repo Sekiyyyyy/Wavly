@@ -21,22 +21,18 @@ const BRIDGE_JS_TEMPLATE: &str = include_str!("bridge.js");
 /// window sharing the app's user-data directory to pass the exact same
 /// `AdditionalBrowserArguments`, otherwise creation fails with `HRESULT(0x8007139F)`.
 ///
-/// Tuned for BOTH low RAM and ultra-low CPU (~0.5-2.5% while playing) while preserving
-/// 100% of Wavly's exact React/Glass UI and rock-solid GPU stability on AMD/NVIDIA/Intel:
-/// - Standard hardware GPU compositing stays ON so glass `backdrop-filter` & animations run at ~1% CPU (not 20%!)
-/// - `--force-gpu-mem-available-mb=32` caps GPU process texture memory strictly
+/// Tuned for BOTH low RAM and ultra-low CPU (~0.5-2.5% while playing) with ZERO rendering glitches:
+/// - Full native GPU compositing & default GPU tile/VRAM budgets stay untouched so Full-Screen
+///   WebGL waves, HiDPI lyrics, and glass `backdrop-filter` render 100% sharp with zero tile eviction
 /// - `AudioServiceOutOfProcess` disabled avoids spawning a separate audio utility process
 /// - `--renderer-process-limit=1 --disable-site-isolation-trials` keeps renderer to a single process
-/// - `--num-raster-threads=1 --max-tiles-for-interest-area=64` keeps tile memory lean
-/// - `--js-flags="--max-old-space-size=48 --optimize-for-size"` caps V8 heap strictly
+/// - Edge bloat features (SmartScreen, Telemetry, Sync, Extensions, Translate, BackForwardCache) off
+/// - `--js-flags="--max-old-space-size=96"` keeps V8 heap lean without GC stutter
 #[cfg(windows)]
 pub const WEBVIEW_BROWSER_ARGS: &str =
-    "--force-gpu-mem-available-mb=32 \
-     --renderer-process-limit=1 \
-     --num-raster-threads=1 \
-     --max-tiles-for-interest-area=64 \
+    "--renderer-process-limit=1 \
      --disable-site-isolation-trials \
-     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,PaintHolding,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
+     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
      --disable-background-timer-throttling \
      --disable-component-update \
      --disable-extensions \
@@ -47,9 +43,9 @@ pub const WEBVIEW_BROWSER_ARGS: &str =
      --disable-client-side-phishing-detection \
      --no-first-run \
      --metrics-recording-only \
-     --disk-cache-size=16777216 \
-     --media-cache-size=16777216 \
-     --js-flags=\"--max-old-space-size=48 --optimize-for-size\"";
+     --disk-cache-size=20971520 \
+     --media-cache-size=20971520 \
+     --js-flags=\"--max-old-space-size=96\"";
 
 fn random_hex_token() -> String {
     let mut bytes = [0u8; 24];
@@ -115,7 +111,8 @@ pub fn run() {
 
             let main_win = win_builder.build()?;
             taskbar::install_taskbar_controls(&main_win);
-            memory::apply_webview_low_memory(&main_win);
+            memory::apply_webview_settings(&main_win);
+            memory::set_webview_memory_low(&main_win, false);
 
             let is_focused = Arc::new(std::sync::atomic::AtomicBool::new(true));
             let focus_flag = is_focused.clone();
@@ -123,30 +120,30 @@ pub fn run() {
             main_win.on_window_event(move |event| match event {
                 WindowEvent::Focused(focused) => {
                     focus_flag.store(*focused, std::sync::atomic::Ordering::Relaxed);
-                    if !focused {
-                        memory::apply_webview_low_memory(&trim_win);
-                        std::thread::spawn(|| {
-                            std::thread::sleep(std::time::Duration::from_millis(600));
-                            memory::trim_process_tree();
+                    if *focused {
+                        // Immediately restore NORMAL memory target when visible so HiDPI/WebGL never blurs or glitches.
+                        memory::set_webview_memory_low(&trim_win, false);
+                    } else {
+                        // Switch to LOW memory target & gently trim cold pages only when unfocused/minimized.
+                        memory::set_webview_memory_low(&trim_win, true);
+                        let check_focus = focus_flag.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1500));
+                            if !check_focus.load(std::sync::atomic::Ordering::Relaxed) {
+                                memory::trim_process_tree();
+                            }
                         });
                     }
                 }
                 _ => {}
             });
 
-            // Gentle, zero-polling-CPU working set trim once after initial boot settles
-            // and periodically when unfocused/backgrounded so active UI never stutters.
-            let periodic_win = main_win.clone();
+            // Gentle periodic working-set trim ONLY while unfocused/backgrounded so active UI never glitches.
             let periodic_focus = is_focused;
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(10));
-                memory::apply_webview_low_memory(&periodic_win);
-                memory::trim_process_tree();
-                loop {
-                    std::thread::sleep(std::time::Duration::from_secs(60));
-                    if !periodic_focus.load(std::sync::atomic::Ordering::Relaxed) {
-                        memory::trim_process_tree();
-                    }
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                if !periodic_focus.load(std::sync::atomic::Ordering::Relaxed) {
+                    memory::trim_process_tree();
                 }
             });
             Ok(())

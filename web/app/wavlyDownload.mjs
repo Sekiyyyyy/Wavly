@@ -177,39 +177,55 @@ function matchAsset(assets, kind) {
   return null;
 }
 
-async function getLatestRelease() {
+function parseTagVersion(tag) {
+  if (!tag || typeof tag !== 'string') return null;
+  return tag.replace(/^(?:win|android|ios)-/i, '').replace(/^v/i, '');
+}
+
+async function getRecentReleases() {
   const now = Date.now();
   if (cachedRelease && now - cachedAt < CACHE_TTL_MS) {
     return cachedRelease;
   }
   try {
-    let data = await fetchJson(`https://api.github.com/repos/${REPO}/releases/latest`);
-    if (!data) {
-      const list = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=1`);
-      if (Array.isArray(list) && list.length > 0) data = list[0];
+    const list = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=10`);
+    if (Array.isArray(list) && list.length > 0) {
+      const valid = list.filter((r) => r && !r.draft && Array.isArray(r.assets));
+      if (valid.length > 0) {
+        cachedRelease = valid;
+        cachedAt = now;
+        return valid;
+      }
     }
-    if (data && Array.isArray(data.assets)) {
-      cachedRelease = data;
+    const latest = await fetchJson(`https://api.github.com/repos/${REPO}/releases/latest`);
+    if (latest && Array.isArray(latest.assets)) {
+      cachedRelease = [latest];
       cachedAt = now;
-      return data;
+      return [latest];
     }
   } catch {
     // Fall back to local files when running offline/locally.
   }
-  return null;
+  return [];
 }
 
-function buildFileEntry(kind, release) {
-  const asset = release ? matchAsset(release.assets, kind) : null;
-  if (asset) {
-    return {
-      ready: true,
-      name: asset.name,
-      size: asset.size,
-      url: `/api/download?file=${kind}`,
-      source: 'cloud',
-      downloadUrl: asset.browser_download_url,
-    };
+function buildFileEntry(kind, releases) {
+  if (Array.isArray(releases)) {
+    for (const rel of releases) {
+      const asset = matchAsset(rel.assets, kind);
+      if (asset) {
+        return {
+          ready: true,
+          name: asset.name,
+          size: asset.size,
+          url: `/api/download?file=${kind}`,
+          source: 'cloud',
+          downloadUrl: asset.browser_download_url,
+          version: parseTagVersion(rel.tag_name),
+          publishedAt: rel.published_at || null,
+        };
+      }
+    }
   }
   const local = findLocalFile(kind);
   if (local) {
@@ -220,6 +236,8 @@ function buildFileEntry(kind, release) {
       url: `/api/download?file=${kind}`,
       source: 'local',
       localPath: local.localPath,
+      version: null,
+      publishedAt: null,
     };
   }
   return {
@@ -228,6 +246,8 @@ function buildFileEntry(kind, release) {
     size: 0,
     url: null,
     source: null,
+    version: null,
+    publishedAt: null,
   };
 }
 
@@ -254,18 +274,32 @@ export async function handleWavlyDownload(req, res, next) {
 
   const parsed = new URL(rawUrl, 'http://localhost');
   const fileKind = parsed.searchParams.get('file');
-  const release = await getLatestRelease();
+  const releases = await getRecentReleases();
 
   if (!fileKind || parsed.searchParams.get('info') === '1') {
-    const windowsSetup = buildFileEntry('windows-setup', release);
-    const windowsPortable = buildFileEntry('windows-portable', release);
-    const androidApk = buildFileEntry('android-apk', release);
-    const androidApkUniversal = buildFileEntry('android-apk-universal', release);
-    const iosIpa = buildFileEntry('ios-ipa', release);
+    const windowsSetup = buildFileEntry('windows-setup', releases);
+    const windowsPortable = buildFileEntry('windows-portable', releases);
+    const androidApk = buildFileEntry('android-apk', releases);
+    const androidApkUniversal = buildFileEntry('android-apk-universal', releases);
+    const iosIpa = buildFileEntry('ios-ipa', releases);
+
+    const primaryVersion =
+      windowsSetup.version ||
+      parseTagVersion(releases[0]?.tag_name) ||
+      '1.15.2';
+    const primaryPublishedAt =
+      windowsSetup.publishedAt ||
+      releases[0]?.published_at ||
+      null;
 
     const payload = {
-      version: release?.tag_name?.replace(/^v/i, '') || '1.15.1',
-      publishedAt: release?.published_at || null,
+      version: primaryVersion,
+      versions: {
+        windows: windowsSetup.version || primaryVersion,
+        android: androidApk.version || '1.15.1',
+        ios: iosIpa.version || '1.15.1',
+      },
+      publishedAt: primaryPublishedAt,
       files: {
         windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
         windowsPortable: {
@@ -305,7 +339,7 @@ export async function handleWavlyDownload(req, res, next) {
     return;
   }
 
-  const entry = buildFileEntry(fileKind, release);
+  const entry = buildFileEntry(fileKind, releases);
   if (!entry.ready) {
     res.statusCode = 404;
     res.setHeader('Content-Type', 'application/json');
