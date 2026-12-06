@@ -459,7 +459,7 @@ async fn handle_rpc(
             let res = state
                 .http
                 .get("https://wavly-web.vercel.app/api/download?info=1")
-                .header("user-agent", "Wavly-Desktop-Rust/1.14.0")
+                .header("user-agent", "Wavly-Desktop-Rust/1.15.1")
                 .header("accept", "application/json")
                 .send()
                 .await;
@@ -547,11 +547,67 @@ async fn handle_rpc(
         .unwrap()
 }
 
+#[derive(Deserialize)]
+struct OAuthCallbackQuery {
+    code: Option<String>,
+    error: Option<String>,
+    error_description: Option<String>,
+}
+
+async fn handle_oauth_callback(
+    State(state): State<Arc<ServerState>>,
+    Query(q): Query<OAuthCallbackQuery>,
+) -> Response {
+    let (ok, message) = if let Some(code) = q.code.filter(|c| !c.is_empty()) {
+        if let Some(win) = state.app.get_webview_window("main") {
+            let escaped = serde_json::to_string(&code).unwrap_or_else(|_| "\"\"".to_string());
+            let script = format!(
+                "if (window.__wavlyOAuthCallback) {{ window.__wavlyOAuthCallback({escaped}); }}"
+            );
+            let _ = win.eval(&script);
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+        (
+            true,
+            "Signed in to Wavly! You can close this browser tab and return to Wavly.".to_string(),
+        )
+    } else {
+        let err = q
+            .error_description
+            .or(q.error)
+            .unwrap_or_else(|| "Google sign-in was cancelled.".to_string());
+        (false, err)
+    };
+
+    let heading = if ok {
+        "Signed in to Wavly"
+    } else {
+        "Sign-in cancelled"
+    };
+    let html = format!(
+        "<!doctype html><html><head><meta charset='utf-8'><title>Wavly</title>\
+        <style>body{{margin:0;height:100vh;display:grid;place-items:center;background:#09090d;color:#f4f4f9;font-family:system-ui,-apple-system,sans-serif;}}\
+        .card{{padding:32px 36px;border-radius:18px;background:#14141e;border:1px solid rgba(255,255,255,.1);text-align:center;max-width:420px;}}\
+        h1{{margin:0 0 10px;font-size:20px;}}p{{margin:0;color:#9a9ab2;font-size:14px;line-height:1.5;}}</style>\
+        </head><body><div class='card'><h1>{heading}</h1><p>{message}</p></div>\
+        <script>setTimeout(function(){{window.close();}},1600);</script></body></html>"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(html))
+        .unwrap()
+}
+
 /// Binds the embedded Rust server on deterministic loopback port 48219 (falling back to 48220..48229
 /// then ephemeral) so Chromium/WebView2 `localStorage` and `IndexedDB` (offline audio downloads)
 /// share the exact same persistent origin across launches and updates.
 pub async fn start_embedded_server(state: Arc<ServerState>) -> Result<u16, String> {
     let router = Router::new()
+        .route("/auth/callback", get(handle_oauth_callback))
         .route("/__wavly_proxy/health", get(handle_health))
         .route("/__wavly_proxy", any(handle_proxy))
         .route("/__wavly_rpc/{cmd}", post(handle_rpc))

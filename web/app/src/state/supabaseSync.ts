@@ -127,14 +127,40 @@ export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
       const { verifier, challenge } = await createPkcePair();
       sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
       localStorage.setItem(PKCE_VERIFIER_KEY, verifier);
-      const redirectTo = `${window.location.origin}/settings`;
+
+      const desktopBridge = (
+        window as unknown as {
+          wavlyDesktop?: {
+            isDesktopApp?: boolean;
+            openExternal?: (url: string) => Promise<boolean>;
+          };
+        }
+      ).wavlyDesktop;
+
+      const isDesktopLoopback =
+        Boolean(desktopBridge?.isDesktopApp) &&
+        (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
+
+      const redirectTo = isDesktopLoopback
+        ? `${window.location.origin}/auth/callback`
+        : `${window.location.origin}/settings`;
+
       const params = new URLSearchParams({
         provider: 'google',
         redirect_to: redirectTo,
         code_challenge: challenge,
         code_challenge_method: 's256',
       });
-      window.location.assign(`${SUPABASE_URL}/auth/v1/authorize?${params.toString()}`);
+      const authorizeUrl = `${SUPABASE_URL}/auth/v1/authorize?${params.toString()}`;
+
+      if (isDesktopLoopback && desktopBridge?.openExternal) {
+        // Open official Google account chooser in the user's real Chrome/Edge browser;
+        // callback at 127.0.0.1:48219/auth/callback hands `?code=` back to this window.
+        await desktopBridge.openExternal(authorizeUrl);
+        return;
+      }
+
+      window.location.assign(authorizeUrl);
     } catch (e) {
       set({ busy: false, error: e instanceof Error ? e.message : 'Google sign-in failed' });
     }
@@ -189,32 +215,17 @@ async function ensureFreshSession(): Promise<SupabaseUserSession | null> {
 let oauthHandledOnce = false;
 
 /**
- * Completes the Supabase Google OAuth PKCE redirect (`?code=...`) if present on page load.
+ * Exchanges a Supabase PKCE authorization `code` for a session (used by both
+ * web redirect callbacks and the desktop browser loopback `/auth/callback`).
  */
-export async function completeSupabaseOAuthCallback(): Promise<boolean> {
-  if (oauthHandledOnce || typeof window === 'undefined') return false;
-  const params = new URLSearchParams(window.location.search);
-  const code = params.get('code');
-  const errDesc = params.get('error_description') || params.get('error');
-  if (!code && !errDesc) return false;
-  oauthHandledOnce = true;
-
-  // Strip OAuth params cleanly from the address bar.
-  const cleanUrl = new URL(window.location.href);
-  cleanUrl.searchParams.delete('code');
-  cleanUrl.searchParams.delete('error');
-  cleanUrl.searchParams.delete('error_description');
-  window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-
-  if (errDesc) {
-    useSupabaseAuth.setState({ busy: false, error: errDesc });
-    return false;
-  }
-
+export async function completeSupabasePkceCode(code: string): Promise<boolean> {
   const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY) || localStorage.getItem(PKCE_VERIFIER_KEY) || '';
   sessionStorage.removeItem(PKCE_VERIFIER_KEY);
   localStorage.removeItem(PKCE_VERIFIER_KEY);
-  if (!code || !verifier) return false;
+  if (!code || !verifier) {
+    useSupabaseAuth.setState({ busy: false, error: 'Missing PKCE verifier — please try signing in again.' });
+    return false;
+  }
 
   useSupabaseAuth.setState({ busy: true, error: null });
   try {
@@ -246,6 +257,31 @@ export async function completeSupabaseOAuthCallback(): Promise<boolean> {
     });
     return false;
   }
+}
+
+/**
+ * Completes the Supabase Google OAuth PKCE redirect (`?code=...`) if present on page load.
+ */
+export async function completeSupabaseOAuthCallback(): Promise<boolean> {
+  if (oauthHandledOnce || typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  const errDesc = params.get('error_description') || params.get('error');
+  if (!code && !errDesc) return false;
+  oauthHandledOnce = true;
+
+  // Strip OAuth params cleanly from the address bar.
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.searchParams.delete('code');
+  cleanUrl.searchParams.delete('error');
+  cleanUrl.searchParams.delete('error_description');
+  window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+
+  if (errDesc) {
+    useSupabaseAuth.setState({ busy: false, error: errDesc });
+    return false;
+  }
+  return completeSupabasePkceCode(code!);
 }
 
 export async function pullCloudLibrary(): Promise<CloudLibrarySnapshot | null> {

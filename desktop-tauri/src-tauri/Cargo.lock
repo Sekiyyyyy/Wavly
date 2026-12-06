@@ -4555,7 +4555,7 @@ dependencies = [
 
 [[package]]
 name = "wavly-desktop"
-version = "1.14.0"
+version = "1.15.1"
 dependencies = [
  "axum",
  "dirs 6.0.0",
@@ -4571,7 +4571,9 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "url",
+ "webview2-com",
  "windows 0.58.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

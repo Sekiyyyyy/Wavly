@@ -17,6 +17,7 @@ import {
 } from '@/state/localLibrary';
 import { startOfflineLibraryInit } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
+import { completeSupabasePkceCode } from '@/state/supabaseSync';
 import { useUi } from '@/state/ui';
 import { MobileTopBar } from './MobileTopBar';
 import { NowPlayingDock } from './NowPlayingDock';
@@ -141,6 +142,17 @@ export function AppShell() {
   useEffect(() => startLivePresence(), []);
   useEffect(() => {
     void hydrateNativeLibrary().then(() => syncWithWavlyCloud());
+    const win = window as unknown as {
+      __wavlyOAuthCallback?: (code: string) => void;
+    };
+    win.__wavlyOAuthCallback = (code: string) => {
+      void completeSupabasePkceCode(code).then((ok) => {
+        if (ok) void syncWithWavlyCloud();
+      });
+    };
+    return () => {
+      delete win.__wavlyOAuthCallback;
+    };
   }, []);
   useEffect(() => startLocalHistoryTracking(), []);
   useEffect(() => startOfflineLibraryInit(), []);

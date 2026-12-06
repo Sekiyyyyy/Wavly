@@ -5,7 +5,7 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 5 * 60_000,
-      gcTime: 4 * 60_000,
+      gcTime: 90_000,
       retry: 2,
       refetchOnWindowFocus: false,
     },

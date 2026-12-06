@@ -1,4 +1,5 @@
 mod accounts;
+mod memory;
 mod proxy;
 mod storage;
 mod taskbar;
@@ -10,7 +11,7 @@ use rand::Rng;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU16;
 use std::sync::{Arc, RwLock};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use url::Url;
 
 const BRIDGE_JS_TEMPLATE: &str = include_str!("bridge.js");
@@ -19,17 +20,36 @@ const BRIDGE_JS_TEMPLATE: &str = include_str!("bridge.js");
 /// secondary auth/sync WebView2 window. Microsoft Edge WebView2 requires every
 /// window sharing the app's user-data directory to pass the exact same
 /// `AdditionalBrowserArguments`, otherwise creation fails with `HRESULT(0x8007139F)`.
+///
+/// Tuned aggressively for real low RAM while preserving 100% of Wavly's exact React UI:
+/// - `--disable-gpu --disable-gpu-compositing` removes the separate ~95-140 MB GPU process & driver DLLs
+/// - `AudioServiceOutOfProcess` disabled removes the separate audio utility process
+/// - `--renderer-process-limit=1 --disable-site-isolation-trials` keeps renderer to a single process
+/// - `--js-flags=--max-old-space-size=64` caps V8 heap strictly
 #[cfg(windows)]
 pub const WEBVIEW_BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache \
+    "--disable-gpu \
+     --disable-gpu-compositing \
+     --in-process-gpu \
+     --enable-features=NetworkServiceInProcess \
+     --renderer-process-limit=1 \
+     --num-raster-threads=1 \
+     --max-tiles-for-interest-area=64 \
+     --disable-site-isolation-trials \
+     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,PaintHolding,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
      --disable-background-timer-throttling \
-     --disable-renderer-backgrounding \
      --disable-component-update \
      --disable-extensions \
      --disable-sync \
-     --renderer-process-limit=2 \
-     --disk-cache-size=33554432 \
-     --js-flags=--max-old-space-size=256";
+     --disable-background-networking \
+     --disable-default-apps \
+     --disable-domain-reliability \
+     --disable-client-side-phishing-detection \
+     --no-first-run \
+     --metrics-recording-only \
+     --disk-cache-size=16777216 \
+     --media-cache-size=16777216 \
+     --js-flags=\"--max-old-space-size=48 --optimize-for-size\"";
 
 fn random_hex_token() -> String {
     let mut bytes = [0u8; 24];
@@ -95,6 +115,40 @@ pub fn run() {
 
             let main_win = win_builder.build()?;
             taskbar::install_taskbar_controls(&main_win);
+            memory::apply_webview_low_memory(&main_win);
+
+            let is_focused = Arc::new(std::sync::atomic::AtomicBool::new(true));
+            let focus_flag = is_focused.clone();
+            let trim_win = main_win.clone();
+            main_win.on_window_event(move |event| match event {
+                WindowEvent::Focused(focused) => {
+                    focus_flag.store(*focused, std::sync::atomic::Ordering::Relaxed);
+                    if !focused {
+                        memory::apply_webview_low_memory(&trim_win);
+                        std::thread::spawn(|| {
+                            std::thread::sleep(std::time::Duration::from_millis(600));
+                            memory::trim_process_tree();
+                        });
+                    }
+                }
+                _ => {}
+            });
+
+            // Gentle, zero-polling-CPU working set trim once after initial boot settles
+            // and periodically when unfocused/backgrounded so active UI never stutters.
+            let periodic_win = main_win.clone();
+            let periodic_focus = is_focused;
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                memory::apply_webview_low_memory(&periodic_win);
+                memory::trim_process_tree();
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                    if !periodic_focus.load(std::sync::atomic::Ordering::Relaxed) {
+                        memory::trim_process_tree();
+                    }
+                }
+            });
             Ok(())
         });
 

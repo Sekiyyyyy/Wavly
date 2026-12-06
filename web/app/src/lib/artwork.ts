@@ -16,7 +16,7 @@ const RESIZABLE = /googleusercontent\.com|ggpht\.com/;
  */
 export function sizedArtwork(url: string, cssPx: number, aspect = 1): string {
   if (!RESIZABLE.test(url) || Math.abs(aspect - 1) > 0.01) return url;
-  const dpr = Math.min(typeof window === 'undefined' ? 2 : window.devicePixelRatio || 1, 3);
+  const dpr = Math.min(typeof window === 'undefined' ? 1.5 : window.devicePixelRatio || 1, 1.5);
   const needed = cssPx * dpr;
   const size = SQUARE_SIZES.find((s) => s >= needed) ?? SQUARE_SIZES[SQUARE_SIZES.length - 1]!;
   return artworkAtPixels(url, size);

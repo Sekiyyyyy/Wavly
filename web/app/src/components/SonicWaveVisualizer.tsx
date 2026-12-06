@@ -27,6 +27,9 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
     let phase = 0;
     let energy = active ? 1 : 0.28;
     const targetEnergy = active ? 1 : 0.28;
+    let cachedGrad: CanvasGradient | null = null;
+    let cachedGradWidth = 0;
+    let lastDraw = 0;
 
     const waves =
       mode === 'pill'
@@ -48,41 +51,62 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(1, Math.round(rect.width * dpr));
       const h = Math.max(1, Math.round(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+        cachedGrad = null;
       }
     };
 
-    const draw = () => {
-      resize();
+    resize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(canvas);
+
+    const draw = (now: number) => {
+      raf = 0;
+      if (document.hidden) return;
+
+      const minInterval = active ? 33 : 50; // ~30 fps playing, ~20 fps idle breathing (same visual smoothness, low CPU/RAM)
+      if (lastDraw && now - lastDraw < minInterval) {
+        if (!reducedMotion) raf = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
+
       const w = canvas.width;
       const h = canvas.height;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (w < 2 || h < 2) {
+        if (!reducedMotion) raf = requestAnimationFrame(draw);
+        return;
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const midY = mode === 'pill' ? h * 0.72 : h * 0.56;
 
       ctx.clearRect(0, 0, w, h);
 
       // Smoothly interpolate energy when toggling play/pause
-      energy += (targetEnergy - energy) * 0.06;
-      phase += 0.7 + energy * 0.9;
+      energy += (targetEnergy - energy) * 0.1;
+      phase += (active ? 1.4 : 0.9) * (0.7 + energy * 0.9);
 
-      const grad = ctx.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, 'rgba(255, 77, 125, 0)');
-      grad.addColorStop(0.22, 'rgba(255, 77, 125, 0.95)');
-      grad.addColorStop(0.52, 'rgba(250, 45, 85, 1)');
-      grad.addColorStop(0.80, 'rgba(139, 92, 246, 0.95)');
-      grad.addColorStop(1, 'rgba(139, 92, 246, 0)');
+      if (!cachedGrad || cachedGradWidth !== w) {
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
+        grad.addColorStop(0, 'rgba(255, 77, 125, 0)');
+        grad.addColorStop(0.22, 'rgba(255, 77, 125, 0.95)');
+        grad.addColorStop(0.52, 'rgba(250, 45, 85, 1)');
+        grad.addColorStop(0.80, 'rgba(139, 92, 246, 0.95)');
+        grad.addColorStop(1, 'rgba(139, 92, 246, 0)');
+        cachedGrad = grad;
+        cachedGradWidth = w;
+      }
 
       for (const wave of waves) {
         ctx.beginPath();
-        const step = Math.max(4, Math.round(w / 140));
+        const step = Math.max(5, Math.round(w / 110));
         for (let x = 0; x <= w; x += step) {
           const norm = x / w;
-          // Soft envelope fades amplitude cleanly near both edges
           const envelope = Math.sin(norm * Math.PI);
           const pulse =
             Math.sin((x / dpr) * wave.freq + phase * wave.speed + wave.offset) +
@@ -91,20 +115,35 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
-        ctx.strokeStyle = grad;
+        ctx.strokeStyle = cachedGrad;
         ctx.globalAlpha = wave.alpha * (0.55 + energy * 0.45);
         ctx.lineWidth = wave.width * dpr;
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
 
-      if (!reducedMotion) {
+      if (!reducedMotion && active) {
         raf = requestAnimationFrame(draw);
       }
     };
 
-    draw();
-    return () => cancelAnimationFrame(raf);
+    const onVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (!reducedMotion && active && !raf) {
+        lastDraw = 0;
+        raf = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    draw(performance.now());
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+      ro?.disconnect();
+    };
   }, [active, mode]);
 
   return (

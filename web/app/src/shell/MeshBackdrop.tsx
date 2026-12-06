@@ -8,7 +8,7 @@ import { meshPalette, type Rgb } from '@/lib/meshPalette';
 const backdrop =
   'absolute inset-0 -z-1 overflow-hidden bg-[#0c0a14] data-fallback:after:absolute data-fallback:after:inset-0 data-fallback:after:bg-grain data-fallback:after:opacity-6';
 
-const FRAME_MS = 1000 / 60;
+const FRAME_MS = 1000 / 30;
 const FADE_MS = 1200;
 
 /** 5-colour liquid wave palette: [deepShadow, mid1, mid2, accent1, accent2]. */
