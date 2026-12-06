@@ -148,6 +148,8 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
       let last = start;
       let frame = 0;
       const tick = () => {
+        frame = 0;
+        if (document.hidden) return;
         const now = performance.now();
         const head = getPlayhead();
         const sec = head?.sec ?? last;
@@ -161,33 +163,59 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
         }
         frame = requestAnimationFrame(tick);
       };
-      frame = requestAnimationFrame(tick);
-      return () => cancelAnimationFrame(frame);
+      const onVis = () => {
+        if (document.hidden) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        } else if (!frame) {
+          clock.restart();
+          frame = requestAnimationFrame(tick);
+        }
+      };
+      document.addEventListener('visibilitychange', onVis);
+      if (!document.hidden) frame = requestAnimationFrame(tick);
+      return () => {
+        cancelAnimationFrame(frame);
+        document.removeEventListener('visibilitychange', onVis);
+      };
     }
     if (!audio) return;
     const clock = new LyricClock(audio.currentTime * 1000);
     let discontinuity = 0;
     let frame = 0;
     const tick = () => {
+      frame = 0;
+      if (document.hidden) return;
       const now = performance.now();
       el.currentTime = clock.frame(now, Math.trunc(audio.currentTime * 1000), now, discontinuity);
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
+      frame = 0;
       const ms = audio.currentTime * 1000;
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };
     const resume = () => {
       cancelAnimationFrame(frame);
+      frame = 0;
       clock.restart();
-      frame = requestAnimationFrame(tick);
+      if (!document.hidden) frame = requestAnimationFrame(tick);
     };
     const onSeeking = () => {
       discontinuity++;
       if (audio.paused) hold();
     };
+    const onVis = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else if (!audio.paused) {
+        resume();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     audio.addEventListener('seeking', onSeeking);
     audio.addEventListener('seeked', onSeeking);
     audio.addEventListener('pause', hold);
@@ -196,6 +224,7 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
     else resume();
     return () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', onVis);
       audio.removeEventListener('seeking', onSeeking);
       audio.removeEventListener('seeked', onSeeking);
       audio.removeEventListener('pause', hold);

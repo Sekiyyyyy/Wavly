@@ -87,30 +87,97 @@ export function useScrubber() {
     const element = bar.current;
     if ((!audio && !iframeMode) || !element) return;
     let frame = 0;
-    const draw = () => {
+    let lastTick = 0;
+    let lastProgress = -1;
+    let lastElapsedText = '';
+    let lastRemainingText = '';
+    let lastMixOpacity = '';
+    let lastSpanOpacity = '';
+    let lastMixLabelOpacity = '';
+
+    const draw = (now: number, force = false) => {
+      frame = 0;
+      if (document.hidden && !force) return;
+      // Skip hidden mobile/desktop duplicate bar (offsetParent === null when display:none).
+      if (!force && element.offsetParent === null) {
+        return;
+      }
+
       const duration = getDurationSec();
-      // during a loop mix or IFrame fallback, read from getPlayhead()
       const head = getPlayhead();
       const paused = head?.paused ?? audio?.paused ?? true;
+      const beat = dragging === null ? getMixBeat() : null;
+      const highFreq = dragging !== null || Boolean(beat) || pulse.current.cover > 0 || pulse.current.depth > 0;
+      const minInterval = highFreq ? 16 : 120; // 60fps only while dragging/automixing; ~8fps smooth scrub during normal play
+
+      if (!force && lastTick && now - lastTick < minInterval) {
+        if (!paused || highFreq) frame = requestAnimationFrame((t) => draw(t));
+        return;
+      }
+      lastTick = now;
+
       const time = dragging !== null && Number.isFinite(duration) ? dragging * duration : (head?.sec ?? audio?.currentTime ?? 0);
       const base = Math.min(1, Math.max(0, duration > 0 ? time / duration : 0));
-      const beat = dragging === null ? getMixBeat() : null;
-      const mix = stepPulse(pulse.current, performance.now(), beat, paused);
-      element.style.setProperty('--progress', String(base + (1 - base) * mix.cover));
-      element.style.opacity = mix.active ? String(mix.alpha) : '';
-      if (elapsed.current) elapsed.current.textContent = clock(time);
-      if (remaining.current) remaining.current.textContent = `-${clock(Math.max(0, (duration || 0) - time))}`;
-      for (const span of [elapsed.current, remaining.current]) {
-        if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+      const mix = stepPulse(pulse.current, now, beat, paused);
+      const progress = base + (1 - base) * mix.cover;
+
+      if (force || Math.abs(progress - lastProgress) >= 0.0004) {
+        lastProgress = progress;
+        element.style.setProperty('--progress', progress.toFixed(4));
       }
-      if (mixLabel.current) mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
-      if (!paused || dragging !== null || mix.active || beat) frame = requestAnimationFrame(draw);
+
+      const nextBarOpacity = mix.active ? String(mix.alpha) : '';
+      if (nextBarOpacity !== lastMixOpacity) {
+        lastMixOpacity = nextBarOpacity;
+        element.style.opacity = nextBarOpacity;
+      }
+
+      const elapsedStr = clock(time);
+      if (elapsed.current && elapsedStr !== lastElapsedText) {
+        lastElapsedText = elapsedStr;
+        elapsed.current.textContent = elapsedStr;
+      }
+      const remainingStr = `-${clock(Math.max(0, (duration || 0) - time))}`;
+      if (remaining.current && remainingStr !== lastRemainingText) {
+        lastRemainingText = remainingStr;
+        remaining.current.textContent = remainingStr;
+      }
+
+      const nextSpanOpacity = mix.active ? String(1 - mix.cover) : '';
+      if (nextSpanOpacity !== lastSpanOpacity) {
+        lastSpanOpacity = nextSpanOpacity;
+        for (const span of [elapsed.current, remaining.current]) {
+          if (span) span.style.opacity = nextSpanOpacity;
+        }
+      }
+
+      const nextMixLabelOpacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
+      if (mixLabel.current && nextMixLabelOpacity !== lastMixLabelOpacity) {
+        lastMixLabelOpacity = nextMixLabelOpacity;
+        mixLabel.current.style.opacity = nextMixLabelOpacity;
+      }
+
+      if (!paused || dragging !== null || mix.active || beat) {
+        frame = requestAnimationFrame((t) => draw(t));
+      }
     };
-    draw();
-    const onSeeked = () => draw();
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else {
+        draw(performance.now(), true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    draw(performance.now(), true);
+    const onSeeked = () => draw(performance.now(), true);
     audio?.addEventListener('seeked', onSeeked);
     return () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', onVisibility);
       audio?.removeEventListener('seeked', onSeeked);
     };
   }, [status, deck, dragging, mixing]);
