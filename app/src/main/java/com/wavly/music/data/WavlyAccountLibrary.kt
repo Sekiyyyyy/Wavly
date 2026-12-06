@@ -138,6 +138,30 @@ object WavlyAccountLibrary {
         persistAsync(KEY_PREFIX_HISTORY + key, updated)
     }
 
+    /** Merges cloud-synced liked songs and history with on-device records without duplicates. */
+    fun mergeFromCloud(remoteLiked: List<Song>, remoteHistory: List<Song>) {
+        val key: String
+        val mergedLiked: List<Song>
+        val mergedHistory: List<Song>
+        synchronized(lock) {
+            key = activeKey
+            val likedSeen = HashSet<String>()
+            mergedLiked = (remoteLiked + _likedSongs.value)
+                .filter { it.videoId.isNotBlank() && likedSeen.add(it.videoId) }
+                .map { it.sanitized() }
+            val histSeen = HashSet<String>()
+            mergedHistory = (remoteHistory + _history.value)
+                .filter { it.videoId.isNotBlank() && histSeen.add(it.videoId) }
+                .map { it.sanitized() }
+                .take(MAX_HISTORY)
+            _likedSongs.value = mergedLiked
+            _history.value = mergedHistory
+        }
+        persistAsync(KEY_PREFIX_LIKED + key, mergedLiked)
+        persistAsync(KEY_PREFIX_HISTORY + key, mergedHistory)
+        seedLikeState()
+    }
+
     private fun Song.sanitized(): Song = copy(
         setVideoId = null,
         feedbackToken = null,

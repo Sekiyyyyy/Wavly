@@ -156,6 +156,23 @@ object LocalPlaylistStore {
         return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
     }
 
+    /** Merges cloud-synced playlists into the local store, deduplicating by playlist id. */
+    fun mergeFromCloud(remotePlaylists: List<LocalPlaylist>) {
+        if (remotePlaylists.isEmpty()) return
+        val byId = LinkedHashMap<String, LocalPlaylist>()
+        for (pl in remotePlaylists) {
+            if (pl.id.isNotBlank() && pl.title.isNotBlank()) byId[pl.id] = pl
+        }
+        for (pl in _playlists.value) {
+            if (pl.id.isNotBlank() && pl.title.isNotBlank() && pl.id !in byId) {
+                byId[pl.id] = pl
+            }
+        }
+        val merged = byId.values.toList()
+        _playlists.value = merged
+        persist(merged)
+    }
+
     private fun persist(list: List<LocalPlaylist>) {
         if (!this::prefs.isInitialized) return
         runCatching {

@@ -1793,12 +1793,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             combine(
                 WavlyAccountLibrary.likedSongs,
+                WavlyAccountLibrary.history,
                 com.wavly.music.data.spotify.LocalPlaylistStore.playlists,
-            ) { _, _ -> Unit }.drop(1).collect {
+            ) { _, _, _ -> Unit }.drop(1).collect {
                 if (_signedIn.value && !authStore.hasYoutubeSession) {
                     refreshLocalLibrarySnapshot()
+                    scheduleSupabaseCloudPush()
                 }
             }
+        }
+        if (com.wavly.music.auth.SupabaseAuthManager.session.value != null) {
+            viewModelScope.launch { syncWithSupabaseCloud() }
         }
         // Resume or roll back an account switch that died mid-flight.
         recoverPendingAccountTransition()
@@ -3876,12 +3881,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var cloudPushJob: Job? = null
+
+    private fun scheduleSupabaseCloudPush() {
+        if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return
+        cloudPushJob?.cancel()
+        cloudPushJob = viewModelScope.launch {
+            delay(1500L)
+            com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+                liked = WavlyAccountLibrary.likedSongs.value,
+                history = WavlyAccountLibrary.history.value,
+                playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+            )
+        }
+    }
+
+    private suspend fun syncWithSupabaseCloud() {
+        val remote = com.wavly.music.auth.SupabaseAuthManager.pullLibrary()
+        if (remote != null) {
+            WavlyAccountLibrary.mergeFromCloud(remote.liked, remote.history)
+            com.wavly.music.data.spotify.LocalPlaylistStore.mergeFromCloud(remote.playlists)
+            refreshLocalLibrarySnapshot()
+        }
+        com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+            liked = WavlyAccountLibrary.likedSongs.value,
+            history = WavlyAccountLibrary.history.value,
+            playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+        )
+    }
+
     /**
-     * 1-Tap native Google Wavly account sign-in using the Google account already
-     * signed in on the user's Android device — zero WebView, zero password re-entry,
-     * and zero YouTube Music session required.
+     * Completes official Supabase Google OAuth 2.0 PKCE login (`wavly://auth-callback?code=...`),
+     * adopts the user's real Google Name, Email & Avatar, and syncs library with Wavly Cloud.
      */
-    fun signInWithNativeGoogle(email: String, displayName: String? = null) {
+    fun completeSupabaseGoogleSignIn(authCode: String, onError: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            com.wavly.music.auth.SupabaseAuthManager.exchangeAuthCode(authCode).fold(
+                onSuccess = { sess ->
+                    signInWithNativeGoogle(
+                        email = sess.email,
+                        displayName = sess.name,
+                        avatarUrl = sess.avatarUrl,
+                    )
+                    syncWithSupabaseCloud()
+                },
+                onFailure = { err ->
+                    onError(err.message ?: "Google sign-in failed")
+                },
+            )
+        }
+    }
+
+    /**
+     * 1-Tap native Google Wavly account sign-in using Google OAuth / Supabase profile —
+     * zero WebView, zero password re-entry, and zero YouTube Music session required.
+     */
+    fun signInWithNativeGoogle(email: String, displayName: String? = null, avatarUrl: String? = null) {
         val cleanEmail = email.trim()
         if (cleanEmail.isBlank()) return
         val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
@@ -3896,7 +3951,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             profileId = profileIdValue,
             name = resolvedName,
             handle = cleanEmail,
-            avatar = null,
+            avatar = avatarUrl,
             pageId = null,
             dataSyncId = null,
             authUser = null,
@@ -3921,13 +3976,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _activeProfileId.value = profileIdValue
         _selectedChannelKey.value = profileIdValue
         _selectedChannelName.value = resolvedName
-        _account.value = Account(name = resolvedName, email = cleanEmail, thumbnailUrl = null)
+        _account.value = Account(name = resolvedName, email = cleanEmail, thumbnailUrl = avatarUrl)
         _channels.value = emptyList()
         _signedIn.value = true
 
         StreamResolver.onSessionChanged()
         if (wasSignedIn) clearListenerState()
-        _account.value = Account(name = resolvedName, email = cleanEmail, thumbnailUrl = null)
+        _account.value = Account(name = resolvedName, email = cleanEmail, thumbnailUrl = avatarUrl)
         WavlyAccountLibrary.setActiveAccount(accountId)
         WavlyAccountLibrary.seedLikeState()
         refreshLocalLibrarySnapshot()
@@ -4208,6 +4263,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch { runCatching { com.wavly.music.data.listentogether.ListenTogether.leaveParty() } }
+        com.wavly.music.auth.SupabaseAuthManager.signOut()
         authStore.signOut()
         listenerCache.clear()
         Innertube.cookie = null

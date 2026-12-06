@@ -176,6 +176,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
+            <!-- Supabase Google OAuth 2.0 PKCE callback (Chrome Custom Tabs -> wavly://auth-callback) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="wavly"
+                    android:host="auth-callback" />
+            </intent-filter>
+
             <!--
               YouTube Music links: a song, an album, a playlist or an artist,
               tapped anywhere on the device.

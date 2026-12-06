@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import type { Track } from '@/data/music/types';
 import { usePlayer } from '@/state/player';
+import {
+  completeSupabaseOAuthCallback,
+  pullCloudLibrary,
+  pushCloudLibraryNow,
+  scheduleCloudLibraryPush,
+  useSupabaseAuth,
+} from '@/state/supabaseSync';
 
 const STORAGE_KEY = 'wavly:local-library:v1';
 const MAX_HISTORY = 100;
@@ -72,6 +79,7 @@ function scheduleNativeSave(data: PersistedLibrary) {
 
 function savePersisted(data: PersistedLibrary): boolean {
   scheduleNativeSave(data);
+  scheduleCloudLibraryPush(data);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     return true;
@@ -164,6 +172,33 @@ export async function hydrateNativeLibrary(): Promise<void> {
     }
   } catch {
     // Keep existing in-memory state if disk read fails
+  }
+}
+
+/** Completes any pending Google OAuth callback and syncs library with Supabase Cloud. */
+export async function syncWithWavlyCloud(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  await completeSupabaseOAuthCallback();
+  if (!useSupabaseAuth.getState().session) return;
+  const remote = await pullCloudLibrary();
+  const cur = useLocalLibrary.getState();
+  const localSnap: PersistedLibrary = {
+    liked: cur.liked,
+    history: cur.history,
+    playlists: cur.playlists,
+  };
+  if (remote) {
+    const merged = mergeLibraries(remote, localSnap);
+    useLocalLibrary.setState(merged);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Ignore quota
+    }
+    scheduleNativeSave(merged);
+    await pushCloudLibraryNow(merged);
+  } else if (localSnap.liked.length || localSnap.history.length || localSnap.playlists.length) {
+    await pushCloudLibraryNow(localSnap);
   }
 }
 

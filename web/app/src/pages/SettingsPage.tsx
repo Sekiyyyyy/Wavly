@@ -27,7 +27,8 @@ import { useParty } from '@/party/useParty';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useAppUpdate } from '@/state/appUpdate';
 import { useConnectedAccounts } from '@/state/connectedAccounts';
-import { useLocalLibrary } from '@/state/localLibrary';
+import { syncWithWavlyCloud, useLocalLibrary } from '@/state/localLibrary';
+import { useSupabaseAuth } from '@/state/supabaseSync';
 import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
@@ -109,6 +110,14 @@ export default function SettingsPage() {
   const checkingUpdate = useAppUpdate((s) => s.checking);
   const checkForUpdates = useAppUpdate((s) => s.checkForUpdates);
   const openDownloadPortal = useAppUpdate((s) => s.openDownloadPortal);
+
+  // Wavly Cloud Account (Supabase Google OAuth)
+  const cloudSession = useSupabaseAuth((s) => s.session);
+  const cloudBusy = useSupabaseAuth((s) => s.busy);
+  const cloudSyncStatus = useSupabaseAuth((s) => s.syncStatus);
+  const cloudError = useSupabaseAuth((s) => s.error);
+  const signInWavlyGoogle = useSupabaseAuth((s) => s.signInWithGoogle);
+  const signOutWavlyGoogle = useSupabaseAuth((s) => s.signOut);
 
   // Connected Accounts state
   const desktopAccounts = useConnectedAccounts((s) => s.desktop);
@@ -239,6 +248,78 @@ export default function SettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
+        {/* ---- Wavly Cloud Account (Google OAuth + Supabase Sync) ---- */}
+        <h2 className={settingsUi.sectionHeader}>Wavly Account</h2>
+        <section className={settingsUi.group}>
+          <div className="flex min-h-[64px] items-center gap-3 px-4 py-3">
+            {cloudSession?.avatarUrl ? (
+              <img
+                src={cloudSession.avatarUrl}
+                alt=""
+                className="size-9 flex-none rounded-full border border-white/[0.12] object-cover"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="grid size-9 flex-none place-items-center rounded-full border border-white/[0.1] bg-white/[0.06] type-body-reduced font-semibold text-primary">
+                {cloudSession?.name ? cloudSession.name.slice(0, 1).toUpperCase() : 'G'}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-body-reduced font-semibold text-primary">
+                {cloudSession ? cloudSession.name : 'Sign in with Google'}
+              </p>
+              <p className="flex items-center gap-1.5 truncate type-caption-1 text-secondary">
+                {cloudSession ? (
+                  <>
+                    <span className="inline-block size-1.5 flex-none rounded-full bg-green" />
+                    <span className="truncate">
+                      {cloudSession.email}
+                      {cloudSyncStatus ? ` · ${cloudSyncStatus}` : ''}
+                    </span>
+                  </>
+                ) : (
+                  'Sync playlists, liked songs & history across Android, Windows, iOS & Web'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-none items-center gap-1.5">
+              {cloudSession ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void syncWithWavlyCloud()}
+                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                  >
+                    Sync
+                  </button>
+                  <button
+                    type="button"
+                    onClick={signOutWavlyGoogle}
+                    title="Sign out"
+                    aria-label="Sign out of Wavly Account"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                  >
+                    <LogOut size={14} />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={() => void signInWavlyGoogle()}
+                  className="flex h-8 cursor-pointer items-center gap-1.5 rounded-pill bg-white px-3.5 type-caption-1 font-semibold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {cloudBusy && <Loader2 size={12} className="animate-spin" />}
+                  Continue with Google
+                </button>
+              )}
+            </div>
+          </div>
+          {cloudError && (
+            <p className="border-t border-white/[0.06] px-4 py-2 type-caption-1 text-key-color">{cloudError}</p>
+          )}
+        </section>
+
         {/* ---- Connected Accounts ---- */}
         <h2 className={settingsUi.sectionHeader}>Accounts</h2>
         <section className={settingsUi.group}>

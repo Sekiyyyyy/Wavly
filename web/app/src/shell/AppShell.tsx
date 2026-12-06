@@ -9,7 +9,12 @@ import { startPartySync } from '@/party/partySync';
 import { startLivePresence } from '@/playback/livePresence';
 import { startAppUpdatePolling } from '@/state/appUpdate';
 import { startConnectedScrobbling } from '@/state/connectedAccounts';
-import { hydrateNativeLibrary, startLocalHistoryTracking, useLocalLibrary } from '@/state/localLibrary';
+import {
+  hydrateNativeLibrary,
+  startLocalHistoryTracking,
+  syncWithWavlyCloud,
+  useLocalLibrary,
+} from '@/state/localLibrary';
 import { startOfflineLibraryInit } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
@@ -135,7 +140,7 @@ export function AppShell() {
   }, []);
   useEffect(() => startLivePresence(), []);
   useEffect(() => {
-    void hydrateNativeLibrary();
+    void hydrateNativeLibrary().then(() => syncWithWavlyCloud());
   }, []);
   useEffect(() => startLocalHistoryTracking(), []);
   useEffect(() => startOfflineLibraryInit(), []);

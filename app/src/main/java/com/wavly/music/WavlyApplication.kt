@@ -194,6 +194,7 @@ class WavlyApplication : Application(), SingletonImageLoader.Factory, Configurat
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
         ListeningStats.init(this)
+        com.wavly.music.auth.SupabaseAuthManager.init(this)
         val initialAccountId = com.wavly.music.auth.AuthStore(this).activeSession?.accountId
         com.wavly.music.data.WavlyAccountLibrary.init(this, initialAccountId)
         com.wavly.music.data.spotify.LocalPlaylistStore.init(this)
@@ -308,14 +309,14 @@ class WavlyApplication : Application(), SingletonImageLoader.Factory, Configurat
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    // Leaner 14% memory cap keeps Android RAM footprint lighter without reducing cover sharpness.
-                    .maxSizePercent(context, 0.14)
+                    // Lean 8% memory cap keeps Android RAM footprint tight while keeping covers sharp.
+                    .maxSizePercent(context, 0.08)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(80L * 1024 * 1024)
+                    .maxSizeBytes(60L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as
@@ -343,6 +344,17 @@ class WavlyApplication : Application(), SingletonImageLoader.Factory, Configurat
     private val emulatedGpu: Boolean by lazy {
         listOf("/vendor/lib64", "/vendor/lib", "/system/lib64", "/system/lib")
             .any { java.io.File("$it/egl/libEGL_emulation.so").exists() }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Release decoded cover-art bitmaps immediately when UI moves to background / screen off.
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            runCatching {
+                SingletonImageLoader.get(this).memoryCache?.clear()
+            }
+        }
     }
 
     private fun initLastfm() {

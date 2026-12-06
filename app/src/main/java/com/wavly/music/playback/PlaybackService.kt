@@ -10616,17 +10616,14 @@ class PlaybackService : MediaLibraryService() {
         /** How long the loop mix waits for a song's synced lyrics before planning on the vocal mask. */
         const val LOOP_MIX_LYRICS_TIMEOUT_MS = 10_000L
 
-        /** Past any song, so the byte ceiling is what stops loading. */
-        const val FAR_BUFFER_MS = 15 * 60 * 1000
+        /** 3-minute forward buffer cap — prevents ExoPlayer from hoarding excess RAM while keeping streams glitch-free. */
+        const val FAR_BUFFER_MS = 3 * 60 * 1000
 
-        /** ~6 minutes at 160kbps: a whole track, for all but the longest. */
-        const val FAR_BUFFER_BYTES = 8 * 1024 * 1024
+        /** 4 MB per player ceiling (halves audio buffer RAM footprint without affecting playback smoothness). */
+        const val FAR_BUFFER_BYTES = 4 * 1024 * 1024
 
-        /**
-         * A short nudge backwards, and no more: this shares the byte ceiling
-         * above with the read-ahead it would otherwise starve.
-         */
-        const val BACK_BUFFER_MS = 30 * 1000
+        /** 15s back-buffer for instant rewind without doubling memory use. */
+        const val BACK_BUFFER_MS = 15 * 1000
 
         /** Enough to cover the decoder's own latency, not seconds of dead air. */
         const val START_PLAYBACK_MS = 500

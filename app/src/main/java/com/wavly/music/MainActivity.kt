@@ -130,6 +130,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wavly.music.auth.DiscordLoginScreen
 import com.wavly.music.auth.SpotifyLoginScreen
@@ -436,6 +437,7 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
+        com.wavly.music.auth.SupabaseAuthManager.consumeDeepLink(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -543,6 +545,7 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
+        com.wavly.music.auth.SupabaseAuthManager.consumeDeepLink(intent)
     }
 }
 
@@ -658,37 +661,28 @@ private fun WavlyApp(
             PlayerDeepLink.handled()
         }
     }
-    /** Fallback email dialog only when the device has no native Google Account Picker (e.g. non-GMS/emulator). */
+    /** Fallback email dialog only when the device has no browser / Custom Tabs handler. */
     var showLocalGoogleEmailDialog by remember { mutableStateOf(false) }
     var localGoogleEmailInput by remember { mutableStateOf("") }
-    val googleAccountPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val pickedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-            if (!pickedEmail.isNullOrBlank()) {
-                viewModel.signInWithNativeGoogle(pickedEmail)
-            }
+    val pendingOAuthCode by com.wavly.music.auth.SupabaseAuthManager.pendingAuthCode.collectAsStateWithLifecycle()
+    val pendingOAuthError by com.wavly.music.auth.SupabaseAuthManager.authError.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingOAuthCode) {
+        val code = pendingOAuthCode ?: return@LaunchedEffect
+        com.wavly.music.auth.SupabaseAuthManager.clearPendingAuthCode()
+        viewModel.completeSupabaseGoogleSignIn(code) { err ->
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
         }
     }
+    LaunchedEffect(pendingOAuthError) {
+        val err = pendingOAuthError ?: return@LaunchedEffect
+        com.wavly.music.auth.SupabaseAuthManager.clearAuthError()
+        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+    }
     val launchGoogleSignIn: () -> Unit = {
-        val pickerIntent = runCatching {
-            AccountManager.newChooseAccountIntent(
-                null,
-                null,
-                arrayOf("com.google"),
-                null,
-                null,
-                null,
-                null,
-            )
-        }.getOrNull()
-        if (pickerIntent != null) {
-            runCatching { googleAccountPicker.launch(pickerIntent) }.onFailure {
-                localGoogleEmailInput = ""
-                showLocalGoogleEmailDialog = true
-            }
-        } else {
+        // Launch official Google OAuth 2.0 account chooser ("Pilih akun — Lanjutkan ke Wavly")
+        // via Chrome Custom Tabs using the user's real signed-in Chrome/Google accounts.
+        val launched = com.wavly.music.auth.SupabaseAuthManager.launchGoogleOAuth(context)
+        if (!launched) {
             localGoogleEmailInput = ""
             showLocalGoogleEmailDialog = true
         }
@@ -3945,7 +3939,11 @@ private fun WavlyApp(
                     // The playing bars hold still with the player up, the app in
                     // the background, or this page on its way out: each frame of
                     // them redraws the page under the glass, for nobody.
-                    val barsMotion = artworkMotion && transition.targetState == EnterExitState.Visible
+                    val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current
+                        .lifecycle.currentStateAsState()
+                    val barsMotion = artworkMotion &&
+                        lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                        transition.targetState == EnterExitState.Visible
                     CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
                         if (destination is AppDestination.Tab) {
                             pageContent()
