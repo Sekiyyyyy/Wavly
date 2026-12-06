@@ -25,6 +25,9 @@
     "shortDescription": "Wavly — Music, effortlessly fluid.",
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
         "installMode": "currentUser",
         "displayLanguageSelector": false
       }
