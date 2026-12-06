@@ -182,15 +182,29 @@ function parseTagVersion(tag) {
   return tag.replace(/^(?:win|android|ios)-/i, '').replace(/^v/i, '');
 }
 
+function compareSemverDesc(a, b) {
+  const pa = (parseTagVersion(a?.tag_name) || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = (parseTagVersion(b?.tag_name) || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pb[i] || 0) - (pa[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  const ta = Date.parse(a?.published_at || '') || 0;
+  const tb = Date.parse(b?.published_at || '') || 0;
+  return tb - ta;
+}
+
 async function getRecentReleases() {
   const now = Date.now();
   if (cachedRelease && now - cachedAt < CACHE_TTL_MS) {
     return cachedRelease;
   }
   try {
-    const list = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=10`);
+    const list = await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=15`);
     if (Array.isArray(list) && list.length > 0) {
-      const valid = list.filter((r) => r && !r.draft && Array.isArray(r.assets));
+      const valid = list
+        .filter((r) => r && !r.draft && Array.isArray(r.assets))
+        .sort(compareSemverDesc);
       if (valid.length > 0) {
         cachedRelease = valid;
         cachedAt = now;
