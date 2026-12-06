@@ -4,6 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
+/** Marker stored in [GoogleAccountSession.cookie] for native 1-tap Wavly Google accounts (no YouTube cookie). */
+const val WAVLY_NATIVE_ACCOUNT_MARKER = "wavly:google-native"
+
 /** A Google login kept independently from every other captured login. */
 data class GoogleAccountSession(
     val accountId: String,
@@ -12,7 +15,26 @@ data class GoogleAccountSession(
     val email: String = "",
     val profiles: List<YouTubeProfile> = emptyList(),
     val activeProfileId: String? = null,
-)
+) {
+    /** True when this session is a native 1-tap Wavly Google account without a YouTube Music WebView cookie. */
+    val isNativeGoogle: Boolean
+        get() = cookie == WAVLY_NATIVE_ACCOUNT_MARKER
+}
+
+internal fun nativeAccountId(email: String): String =
+    "google:${email.trim().lowercase()}"
+
+internal fun displayNameFromEmail(email: String): String =
+    email.trim()
+        .substringBefore('@')
+        .replace('.', ' ')
+        .replace('_', ' ')
+        .replace('-', ' ')
+        .split(' ')
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+        .ifBlank { "Wavly Listener" }
+        .take(32)
 
 /** One Personal or Brand identity available under a Google login. */
 data class YouTubeProfile(

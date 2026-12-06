@@ -104,13 +104,23 @@ class AuthStore(context: Context) {
         replaceSessions(remaining)
         val fallback = remaining.firstOrNull()
         select(fallback?.accountId.orEmpty(), fallback?.activeProfileId)
-        prefs.edit().putString(KEY_COOKIE, fallback?.cookie).apply()
+        val ytCookie = fallback?.cookie?.takeIf { hasApiSid(it) }
+        prefs.edit().putString(KEY_COOKIE, ytCookie).apply()
         BrowserSession.clearGoogleCookies()
         return fallback
     }
 
-    val isSignedIn: Boolean
+    /** True when the active session holds an authenticated YouTube Music cookie. */
+    val hasYoutubeSession: Boolean
         get() = activeSession?.cookie?.let { hasApiSid(it) } == true
+
+    /** Returns the active YouTube Music cookie, or null for native Wavly Google / guest accounts. */
+    val youtubeCookie: String?
+        get() = activeSession?.cookie?.takeIf { hasApiSid(it) }
+
+    /** True when the user is signed in to a native Wavly Google account or a legacy YouTube session. */
+    val isSignedIn: Boolean
+        get() = activeSession?.let { it.isNativeGoogle || hasApiSid(it.cookie) } == true
 
     /** The Discord account's bearer token. See DiscordRPC for why a user token. */
     var discordToken: String?

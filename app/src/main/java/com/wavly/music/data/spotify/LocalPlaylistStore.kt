@@ -95,13 +95,60 @@ object LocalPlaylistStore {
      * to say which copy was picked, and they play the same either way.
      */
     fun removeSong(browseId: String, song: Song) {
+        val cleanId = browseId.removePrefix("local:playlist:").removePrefix("VL")
         val updated = _playlists.value.map { playlist ->
-            if (playlist.browseId != browseId) return@map playlist
+            if (playlist.browseId != browseId && playlist.id != cleanId && playlist.id != browseId) return@map playlist
             val index = playlist.songs.indexOfFirst { it.videoId == song.videoId }
             if (index < 0) playlist else playlist.copy(songs = playlist.songs.filterIndexed { i, _ -> i != index })
         }
         _playlists.value = updated
         persist(updated)
+    }
+
+    /** Appends [songs] to the matching local playlist, skipping duplicates by [Song.videoId]. */
+    fun addSongs(playlistId: String, songs: List<Song>): Pair<Int, Int> {
+        val cleanId = playlistId.removePrefix("local:playlist:").removePrefix("VL")
+        var added = 0
+        var alreadyThere = 0
+        val updated = _playlists.value.map { playlist ->
+            if (playlist.id != cleanId && playlist.id != playlistId && playlist.browseId != playlistId) {
+                return@map playlist
+            }
+            val known = playlist.songs.mapTo(HashSet()) { it.videoId }
+            val fresh = mutableListOf<Song>()
+            for (song in songs) {
+                if (song.videoId.isBlank()) continue
+                if (known.add(song.videoId)) {
+                    fresh += song.copy(setVideoId = null, feedbackToken = null)
+                    added++
+                } else {
+                    alreadyThere++
+                }
+            }
+            if (fresh.isEmpty()) playlist else playlist.copy(songs = playlist.songs + fresh)
+        }
+        if (added > 0) {
+            _playlists.value = updated
+            persist(updated)
+        }
+        return added to alreadyThere
+    }
+
+    fun reorderSongs(playlistId: String, reordered: List<Song>): Boolean {
+        val cleanId = playlistId.removePrefix("local:playlist:").removePrefix("VL")
+        var matched = false
+        val updated = _playlists.value.map { playlist ->
+            if (playlist.id != cleanId && playlist.id != playlistId && playlist.browseId != playlistId) {
+                return@map playlist
+            }
+            matched = true
+            playlist.copy(songs = reordered)
+        }
+        if (matched) {
+            _playlists.value = updated
+            persist(updated)
+        }
+        return matched
     }
 
     fun getPlaylist(id: String): LocalPlaylist? {

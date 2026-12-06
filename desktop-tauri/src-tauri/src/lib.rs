@@ -15,6 +15,22 @@ use url::Url;
 
 const BRIDGE_JS_TEMPLATE: &str = include_str!("bridge.js");
 
+/// Shared WebView2 browser flags applied identically to the main window AND every
+/// secondary auth/sync WebView2 window. Microsoft Edge WebView2 requires every
+/// window sharing the app's user-data directory to pass the exact same
+/// `AdditionalBrowserArguments`, otherwise creation fails with `HRESULT(0x8007139F)`.
+#[cfg(windows)]
+pub const WEBVIEW_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache \
+     --disable-background-timer-throttling \
+     --disable-renderer-backgrounding \
+     --disable-component-update \
+     --disable-extensions \
+     --disable-sync \
+     --renderer-process-limit=2 \
+     --disk-cache-size=33554432 \
+     --js-flags=--max-old-space-size=256";
+
 fn random_hex_token() -> String {
     let mut bytes = [0u8; 24];
     rand::thread_rng().fill(&mut bytes);
@@ -74,21 +90,7 @@ pub fn run() {
 
             #[cfg(windows)]
             {
-                // Ultra-low-RAM WebView2 tuning (zero visual or audio quality compromise):
-                // - Disables unused Edge UI/telemetry/spare renderer/bfcache features
-                // - Keeps a single renderer process & 32 MB disk cache ceiling
-                // - Caps V8 heap ceiling at 256 MB while preventing background audio throttling
-                win_builder = win_builder.additional_browser_args(
-                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache \
-                     --disable-background-timer-throttling \
-                     --disable-renderer-backgrounding \
-                     --disable-component-update \
-                     --disable-extensions \
-                     --disable-sync \
-                     --renderer-process-limit=1 \
-                     --disk-cache-size=33554432 \
-                     --js-flags=--max-old-space-size=256",
-                );
+                win_builder = win_builder.additional_browser_args(WEBVIEW_BROWSER_ARGS);
             }
 
             let main_win = win_builder.build()?;

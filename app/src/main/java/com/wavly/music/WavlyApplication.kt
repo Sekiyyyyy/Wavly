@@ -194,6 +194,9 @@ class WavlyApplication : Application(), SingletonImageLoader.Factory, Configurat
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
         ListeningStats.init(this)
+        val initialAccountId = com.wavly.music.auth.AuthStore(this).activeSession?.accountId
+        com.wavly.music.data.WavlyAccountLibrary.init(this, initialAccountId)
+        com.wavly.music.data.spotify.LocalPlaylistStore.init(this)
         // After AppSettings, whose switch decides whether half of it runs.
         ArtistFacts.init(this)
         // One cache directory can only be opened once per process, and

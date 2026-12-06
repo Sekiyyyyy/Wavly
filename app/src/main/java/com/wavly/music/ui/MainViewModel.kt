@@ -8,12 +8,16 @@ import com.wavly.music.auth.AuthStore
 import com.wavly.music.auth.SignedIn
 import com.wavly.music.auth.GoogleAccountSession
 import com.wavly.music.auth.YouTubeProfile
+import com.wavly.music.auth.WAVLY_NATIVE_ACCOUNT_MARKER
+import com.wavly.music.auth.displayNameFromEmail
+import com.wavly.music.auth.nativeAccountId
 import com.wavly.music.auth.profileId
 import com.wavly.music.auth.sessionId
 import com.wavly.music.auth.adjacentProfile
 import com.wavly.music.data.AppUpdateChecker
 import com.wavly.music.data.LocalMediaRepository
 import com.wavly.music.data.LikeState
+import com.wavly.music.data.WavlyAccountLibrary
 import com.wavly.music.data.YtMusicRepository
 import com.wavly.music.data.TopPicks
 import com.wavly.music.data.AppleArtistPhotos
@@ -127,6 +131,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Process-wide, so the playback service offers Like on the same tracks.
     private val _signedIn = SignedIn.state(app)
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    /** True only when a legacy YouTube Music WebView cookie is active; false for native Wavly Google accounts. */
+    val hasYoutubeSession: Boolean
+        get() = authStore.hasYoutubeSession
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
@@ -724,11 +732,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * on a round trip before the heart fills reads as the tap not having
      * registered, and people tap again.
      */
-    fun setLike(videoId: String, status: LikeStatus) {
+    fun setLike(videoId: String, status: LikeStatus, song: Song? = null) {
         if (!requireSignIn()) return
         val previous = likeStatusOf(videoId)
         if (previous == status) return
         LikeState.set(videoId, status)
+        if (!authStore.hasYoutubeSession) {
+            val resolvedSong = song ?: findKnownSong(videoId)
+            WavlyAccountLibrary.setLikedById(videoId, status == LikeStatus.LIKE, resolvedSong)
+            if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
+            refreshLocalLibrarySnapshot()
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.rate(videoId, status).fold(
                 onSuccess = {
@@ -746,6 +761,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
             )
         }
+    }
+
+    private fun findKnownSong(videoId: String): Song? {
+        (_detailStack.value.asReversed().asSequence()
+            .mapNotNull { (it.songs as? UiState.Success)?.data?.firstOrNull { s -> s.videoId == videoId } }
+            .firstOrNull())?.let { return it }
+        (_history.value as? UiState.Success)?.data?.firstOrNull { it.videoId == videoId }?.let { return it }
+        (_library.value as? UiState.Success)?.data?.likedSongs?.firstOrNull { it.videoId == videoId }?.let { return it }
+        (_results.value as? UiState.Success)?.data?.firstNotNullOfOrNull { res ->
+            when (res) {
+                is SearchResult.Track -> res.song.takeIf { s -> s.videoId == videoId }
+                is SearchResult.TopTrack -> res.song.takeIf { s -> s.videoId == videoId }
+                is SearchResult.Browse -> null
+            }
+        }?.let { return it }
+        return WavlyAccountLibrary.history.value.firstOrNull { it.videoId == videoId }
     }
 
     /**
@@ -808,6 +839,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleLike(videoId: String) = setLike(
         videoId,
         if (likeStatusOf(videoId) == LikeStatus.LIKE) LikeStatus.INDIFFERENT else LikeStatus.LIKE,
+    )
+
+    /** Full-metadata heart toggle so native Wavly Google accounts keep title, artist, and artwork. */
+    fun toggleLike(song: Song) = setLike(
+        song.videoId,
+        if (likeStatusOf(song.videoId) == LikeStatus.LIKE) LikeStatus.INDIFFERENT else LikeStatus.LIKE,
+        song = song,
     )
 
     /** As [toggleLike], for the thumb-down. */
@@ -932,7 +970,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadSongMenu(videoId: String?) {
         songMenuJob?.cancel()
         _songMenu.value = null
-        if (videoId == null || !_signedIn.value) return
+        if (videoId == null || !_signedIn.value || !authStore.hasYoutubeSession) return
         songMenuJob = viewModelScope.launch {
             val menu = YtMusicRepository.songMenu(videoId).getOrNull() ?: return@launch
             _songMenu.value = menu
@@ -947,9 +985,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
 
+    /** Rebuilds the Library tab & Playlists picker from on-device Wavly storage for native Google accounts. */
+    private fun refreshLocalLibrarySnapshot() {
+        if (!_signedIn.value || authStore.hasYoutubeSession) return
+        val localLists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value
+        val liked = WavlyAccountLibrary.likedSongs.value
+        val userPlaylists = localLists.map { pl ->
+            UserPlaylist(
+                playlistId = pl.id,
+                title = pl.title,
+                subtitle = getApplication<Application>().resources.getQuantityString(
+                    R.plurals.song_count_plural, pl.songs.size, pl.songs.size,
+                ),
+                thumbnailUrl = pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+            )
+        }
+        _playlists.value = userPlaylists
+        val ownedMap = buildMap<String, Boolean> {
+            localLists.forEach { pl ->
+                put(pl.browseId, true)
+                put("VL${pl.id}", true)
+            }
+        }
+        _playlistOwned.value = ownedMap
+
+        val playlistShelfItems = buildList {
+            if (liked.isNotEmpty()) {
+                add(
+                    ShelfItem(
+                        title = text(R.string.auto_liked),
+                        subtitle = getApplication<Application>().resources.getQuantityString(
+                            R.plurals.song_count_plural, liked.size, liked.size,
+                        ),
+                        thumbnailUrl = liked.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                        videoId = null,
+                        browseId = YtMusicRepository.LIKED_MUSIC,
+                    ),
+                )
+            }
+            localLists.forEach { pl ->
+                add(
+                    ShelfItem(
+                        title = pl.title,
+                        subtitle = getApplication<Application>().resources.getQuantityString(
+                            R.plurals.song_count_plural, pl.songs.size, pl.songs.size,
+                        ),
+                        thumbnailUrl = pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                        videoId = null,
+                        browseId = pl.browseId,
+                    ),
+                )
+            }
+        }
+        _library.value = UiState.Success(
+            LibraryPage(
+                likedSongs = liked,
+                librarySongs = emptyList(),
+                shelves = listOf(HomeShelf(title = "Playlists", items = playlistShelfItems)),
+            ),
+        )
+    }
+
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
         if (!_signedIn.value || _playlistsLoading.value) return
+        if (!authStore.hasYoutubeSession) {
+            refreshLocalLibrarySnapshot()
+            return
+        }
         val identity = listenerKey()
         _playlistsLoading.value = true
         viewModelScope.launch {
@@ -1038,6 +1141,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
     ) {
         if (!requireSignIn() || playlists.isEmpty()) return
+        if (!authStore.hasYoutubeSession) {
+            var added = 0
+            var alreadyThere = 0
+            playlists.forEach { pl ->
+                val (a, dup) = com.wavly.music.data.spotify.LocalPlaylistStore.addSongs(pl.playlistId, listOf(song))
+                added += a
+                alreadyThere += dup
+                if (a > 0) {
+                    appendToOpenPlaylist("local:playlist:${pl.playlistId}", song, null)
+                    appendToOpenPlaylist(pl.browseId, song, null)
+                }
+            }
+            refreshLocalLibrarySnapshot()
+            onResult(added, alreadyThere, 0)
+            return
+        }
         viewModelScope.launch {
             val outcomes = playlists.map { addOne(it, song) }
             onResult(
@@ -1057,6 +1176,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (songs.isEmpty()) return onResult(0, 0, 0)
         // Answered either way: the queue's picker waits on this to close.
         if (!requireSignIn() || playlists.isEmpty()) return onResult(0, 0, songs.size)
+        if (!authStore.hasYoutubeSession) {
+            var addedCount = 0
+            var alreadyThereCount = 0
+            val uniqueSongs = songs.distinctBy { it.videoId }
+            playlists.forEach { pl ->
+                val (a, dup) = com.wavly.music.data.spotify.LocalPlaylistStore.addSongs(pl.playlistId, uniqueSongs)
+                addedCount += a
+                alreadyThereCount += dup
+                if (a > 0) {
+                    uniqueSongs.forEach { song ->
+                        appendToOpenPlaylist("local:playlist:${pl.playlistId}", song, null)
+                        appendToOpenPlaylist(pl.browseId, song, null)
+                    }
+                }
+            }
+            refreshLocalLibrarySnapshot()
+            onResult(addedCount, alreadyThereCount, 0)
+            return
+        }
         viewModelScope.launch {
             var addedCount = 0
             var alreadyThereCount = 0
@@ -1115,6 +1253,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun createPlaylist(title: String, privacy: PlaylistPrivacy, song: Song? = null) {
         if (!requireSignIn()) return
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        if (!authStore.hasYoutubeSession) {
+            com.wavly.music.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(song))
+            refreshLocalLibrarySnapshot()
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.createPlaylist(
                 title = name,
@@ -1151,6 +1294,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         val uniqueSongs = songs.distinctBy { it.videoId }
+        if (!authStore.hasYoutubeSession) {
+            com.wavly.music.data.spotify.LocalPlaylistStore.savePlaylist(name, uniqueSongs)
+            refreshLocalLibrarySnapshot()
+            onResult(uniqueSongs.size, songs.size - uniqueSongs.size, 0)
+            return
+        }
         viewModelScope.launch {
             val initial = uniqueSongs.take(50)
             val playlistId = YtMusicRepository.createPlaylist(
@@ -1234,7 +1383,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         viewModelScope.launch {
-            if (authStore.isSignedIn) {
+            if (authStore.hasYoutubeSession) {
                 val initialBatch = videoIds.take(50)
                 YtMusicRepository.createPlaylist(
                     title = name,
@@ -1402,6 +1551,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!requireSignIn()) return
         val name = title.trim()
         if (name.isBlank() || name == playlist.title) return
+        if (!authStore.hasYoutubeSession || com.wavly.music.data.spotify.LocalPlaylistStore.getPlaylist(playlist.playlistId) != null) {
+            com.wavly.music.data.spotify.LocalPlaylistStore.renamePlaylist(playlist.playlistId, name)
+            setPlaylistTitle(playlist, name)
+            _detailStack.value = _detailStack.value.map {
+                if (it.browseId == "local:playlist:${playlist.playlistId}") it.copy(title = name) else it
+            }
+            refreshLocalLibrarySnapshot()
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.renamePlaylist(playlist.playlistId, name).fold(
                 onSuccess = {
@@ -1419,6 +1577,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun loadPlaylistEntries(playlist: UserPlaylist, onResult: (Result<List<Song>>) -> Unit) {
         if (!requireSignIn()) return onResult(Result.failure(IllegalStateException("signed out")))
+        com.wavly.music.data.spotify.LocalPlaylistStore.getPlaylist(playlist.playlistId)?.let { local ->
+            onResult(Result.success(local.songs))
+            return
+        }
+        if (!authStore.hasYoutubeSession) {
+            onResult(Result.success(emptyList()))
+            return
+        }
         viewModelScope.launch {
             onResult(YtMusicRepository.playlistEntries(playlist.browseId))
         }
@@ -1437,6 +1603,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (Boolean) -> Unit = {},
     ) {
         if (!requireSignIn()) return onResult(false)
+        if (!authStore.hasYoutubeSession || com.wavly.music.data.spotify.LocalPlaylistStore.getPlaylist(playlist.playlistId) != null) {
+            val ok = com.wavly.music.data.spotify.LocalPlaylistStore.reorderSongs(playlist.playlistId, reordered)
+            if (ok) {
+                val localBrowseId = "local:playlist:${playlist.playlistId}"
+                _detailStack.value = _detailStack.value.map { page ->
+                    if ((page.browseId != playlist.browseId && page.browseId != localBrowseId) || page.songs !is UiState.Success) {
+                        page
+                    } else {
+                        page.copy(songs = UiState.Success(reordered.withArtwork(page.thumbnailUrl)))
+                    }
+                }
+                refreshLocalLibrarySnapshot()
+            }
+            onResult(ok)
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.reorderPlaylist(
                 playlist.playlistId,
@@ -1461,6 +1643,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(playlist: UserPlaylist) {
         if (!requireSignIn()) return
+        if (!authStore.hasYoutubeSession || com.wavly.music.data.spotify.LocalPlaylistStore.getPlaylist(playlist.playlistId) != null) {
+            val localBrowseId = "local:playlist:${playlist.playlistId}"
+            com.wavly.music.data.spotify.LocalPlaylistStore.deletePlaylist(playlist.playlistId)
+            _detailStack.value = _detailStack.value
+                .filterNot { it.browseId == playlist.browseId || it.browseId == localBrowseId }
+            navigator.onDetailStackShrunk(_detailStack.value.size)
+            refreshLocalLibrarySnapshot()
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.deletePlaylist(playlist.playlistId).fold(
                 onSuccess = {
@@ -1535,7 +1726,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * would be a request spent to rule out what was never on offer.
      */
     fun resolvePlaylistOwnership(browseId: String?) {
-        if (!_signedIn.value || browseId == null) return
+        if (!_signedIn.value || browseId == null || !authStore.hasYoutubeSession) return
         if (browseId in _playlistOwned.value || browseId in ownershipInFlight) return
         if (_playlists.value.none { it.browseId == browseId }) return
         ownershipInFlight += browseId
@@ -1590,9 +1781,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // and the dozen-odd artwork browses after it went out at launch with
         // Home's own requests, to the same host, for a page not yet opened.
         if (_signedIn.value) {
+            if (!authStore.hasYoutubeSession) {
+                Innertube.cookie = null
+                WavlyAccountLibrary.setActiveAccount(_activeAccountId.value)
+                WavlyAccountLibrary.seedLikeState()
+            }
             loadLibrary()
             loadAccount()
             loadPlaylists()
+        }
+        viewModelScope.launch {
+            combine(
+                WavlyAccountLibrary.likedSongs,
+                com.wavly.music.data.spotify.LocalPlaylistStore.playlists,
+            ) { _, _ -> Unit }.drop(1).collect {
+                if (_signedIn.value && !authStore.hasYoutubeSession) {
+                    refreshLocalLibrarySnapshot()
+                }
+            }
         }
         // Resume or roll back an account switch that died mid-flight.
         recoverPendingAccountTransition()
@@ -1682,6 +1888,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadAccount() {
+        val active = authStore.activeSession
+        if (active != null && !authStore.hasYoutubeSession) {
+            val profile = active.profiles.firstOrNull { it.profileId == active.activeProfileId }
+                ?: active.profiles.firstOrNull()
+            val displayName = profile?.name?.takeIf { it.isNotBlank() }
+                ?: active.name.takeIf { it.isNotBlank() }
+                ?: displayNameFromEmail(active.email)
+            _account.value = Account(
+                name = displayName,
+                email = active.email,
+                thumbnailUrl = profile?.avatar,
+            )
+            _selectedChannelName.value = displayName
+            return
+        }
         val identity = listenerKey()
         viewModelScope.launch {
             val account = YtMusicRepository.account().getOrNull()
@@ -2086,12 +2307,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadLibrary() {
         if (!_signedIn.value) return
+        if (!authStore.hasYoutubeSession) {
+            WavlyAccountLibrary.seedLikeState()
+            refreshLocalLibrarySnapshot()
+            return
+        }
         val identity = listenerKey()
         _library.value = UiState.Loading
         viewModelScope.launch { fetchLibrary(identity) }
     }
 
     private suspend fun fetchLibrary(identity: String?) {
+        if (!authStore.hasYoutubeSession) {
+            WavlyAccountLibrary.seedLikeState()
+            refreshLocalLibrarySnapshot()
+            return
+        }
         val next = YtMusicRepository.library().fold(
             onSuccess = { page ->
                 // Liked Music is published with just its first page on the tab;
@@ -2140,7 +2371,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun loadHistory() {
         if (!_signedIn.value) {
-            _history.value = UiState.Error(text(R.string.history_sign_in_required))
+            val localHistory = WavlyAccountLibrary.history.value
+            _history.value = if (localHistory.isNotEmpty()) {
+                UiState.Success(localHistory)
+            } else {
+                UiState.Error(text(R.string.history_sign_in_required))
+            }
+            return
+        }
+        if (!authStore.hasYoutubeSession) {
+            val songs = WavlyAccountLibrary.history.value
+            _history.value = if (songs.isEmpty()) {
+                UiState.Error(text(R.string.history_empty))
+            } else {
+                UiState.Success(songs)
+            }
             return
         }
         val identity = listenerKey()
@@ -2159,6 +2404,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Removes a track from the account's listening history via its feedback token. Optimistically removes it from the in-memory list on success; leaves the list untouched on failure. */
     fun removeFromHistory(token: String, onSuccess: () -> Unit = {}, onFailure: (Throwable) -> Unit = {}) {
+        if (!authStore.hasYoutubeSession) {
+            WavlyAccountLibrary.removeFromHistory(token)
+            val current = _history.value
+            if (current is UiState.Success) {
+                val filtered = current.data.filterNot { it.videoId == token || it.feedbackToken == token }
+                _history.value = if (filtered.isEmpty()) UiState.Error(text(R.string.history_empty)) else UiState.Success(filtered)
+            }
+            onSuccess()
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.removeFromHistory(token).onSuccess {
                 // Optimistically remove only the first entry whose feedbackToken matches, so the list updates immediately without a loading flash
@@ -3188,6 +3443,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fun nonEmpty(songs: List<Song>, empty: () -> String): UiState<List<Song>> =
             if (songs.isEmpty()) UiState.Error(empty()) else UiState.Success(songs)
 
+        if (browseId == YtMusicRepository.LIKED_MUSIC && !authStore.hasYoutubeSession) {
+            return nonEmpty(WavlyAccountLibrary.likedSongs.value) { text(R.string.offline_liked_empty) }
+        }
         if (OfflinePlaylists.isOfflinePlaylist(browseId)) {
             // A playlist deleted while its page was still reachable — from
             // "Playing from", say — is an empty page, not a YouTube lookup.
@@ -3471,7 +3729,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *   itself reports which channel is active.
      */
     fun loadChannels(force: Boolean = false) {
-        if (!_signedIn.value) return
+        if (!_signedIn.value || !authStore.hasYoutubeSession) return
         if (_channelsLoading.value) return
         if (!force && _channels.value.isNotEmpty()) return
         viewModelScope.launch {
@@ -3618,11 +3876,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 1-Tap native Google Wavly account sign-in using the Google account already
+     * signed in on the user's Android device — zero WebView, zero password re-entry,
+     * and zero YouTube Music session required.
+     */
+    fun signInWithNativeGoogle(email: String, displayName: String? = null) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank()) return
+        val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: com.wavly.music.data.listentogether.ListenTogether.nickname().trim().takeIf { it.isNotEmpty() }
+            ?: displayNameFromEmail(cleanEmail)
+        if (com.wavly.music.data.listentogether.ListenTogether.nickname().isBlank()) {
+            com.wavly.music.data.listentogether.ListenTogether.setNickname(resolvedName)
+        }
+        val accountId = nativeAccountId(cleanEmail)
+        val profileIdValue = "wavly:${cleanEmail.lowercase()}"
+        val profile = YouTubeProfile(
+            profileId = profileIdValue,
+            name = resolvedName,
+            handle = cleanEmail,
+            avatar = null,
+            pageId = null,
+            dataSyncId = null,
+            authUser = null,
+            isBrandAccount = false,
+        )
+        val stored = GoogleAccountSession(
+            accountId = accountId,
+            cookie = WAVLY_NATIVE_ACCOUNT_MARKER,
+            name = resolvedName,
+            email = cleanEmail,
+            profiles = listOf(profile),
+            activeProfileId = profileIdValue,
+        )
+        val wasSignedIn = _signedIn.value
+        if (wasSignedIn) cacheCurrentListener()
+        authStore.upsertSession(stored)
+        authStore.cookie = null
+        Innertube.cookie = null
+        Innertube.selectChannel(null, null)
+        _googleAccounts.value = authStore.sessions
+        _activeAccountId.value = accountId
+        _activeProfileId.value = profileIdValue
+        _selectedChannelKey.value = profileIdValue
+        _selectedChannelName.value = resolvedName
+        _account.value = Account(name = resolvedName, email = cleanEmail, thumbnailUrl = null)
+        _channels.value = emptyList()
+        _signedIn.value = true
+
+        StreamResolver.onSessionChanged()
+        if (wasSignedIn) clearListenerState()
+        _account.value = Account(name = resolvedName, email = cleanEmail, thumbnailUrl = null)
+        WavlyAccountLibrary.setActiveAccount(accountId)
+        WavlyAccountLibrary.seedLikeState()
+        refreshLocalLibrarySnapshot()
+        loadHome()
+    }
+
     /** Put request signing back exactly as it was after a rejected candidate. */
     private fun restoreActiveSession(accountId: String?, selectedProfileId: String?) {
         val account = authStore.sessions.firstOrNull { it.accountId == accountId }
         val profile = account?.profiles?.firstOrNull { it.profileId == selectedProfileId }
-        Innertube.cookie = account?.cookie
+        Innertube.cookie = account?.cookie?.takeIf { AuthStore.hasApiSid(it) }
         Innertube.selectChannel(profile?.pageId, profile?.dataSyncId, profile?.authUser)
     }
 
@@ -3647,11 +3963,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _googleAccounts.value = authStore.sessions
         _activeAccountId.value = accountId
         _activeProfileId.value = profile.profileId
-        authStore.cookie = updated.cookie
-        Innertube.cookie = updated.cookie
+        val ytCookie = updated.cookie.takeIf { AuthStore.hasApiSid(it) }
+        authStore.cookie = ytCookie
+        Innertube.cookie = ytCookie
         Innertube.selectChannel(profile.pageId, profile.dataSyncId, profile.authUser)
         _selectedChannelKey.value = profile.profileId
         _selectedChannelName.value = profile.name
+        if (ytCookie == null) {
+            WavlyAccountLibrary.setActiveAccount(accountId)
+        }
         StreamResolver.onSessionChanged()
         clearListenerState(restoreCached = true)
         reloadForAccount()
@@ -3720,12 +4040,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _googleAccounts.value = authStore.sessions
                 _activeAccountId.value = targetAccountId
                 _activeProfileId.value = profile.profileId
-                authStore.cookie = session.cookie
-                Innertube.cookie = session.cookie
+                val ytCookie = session.cookie.takeIf { AuthStore.hasApiSid(it) }
+                authStore.cookie = ytCookie
+                Innertube.cookie = ytCookie
                 Innertube.selectChannel(profile.pageId, profile.dataSyncId, profile.authUser)
                 _selectedChannelKey.value = profile.profileId
                 _selectedChannelName.value = profile.name
-                _signedIn.value = AuthStore.hasApiSid(session.cookie)
+                _signedIn.value = session.isNativeGoogle || ytCookie != null
+                if (ytCookie == null) {
+                    WavlyAccountLibrary.setActiveAccount(targetAccountId)
+                }
                 StreamResolver.onSessionChanged()
                 clearListenerState(restoreCached = true)
                 reloadForAccount()
@@ -3862,7 +4186,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun reloadForAccount() {
         viewModelScope.launch {
-            Innertube.ensureSessionScope()
+            if (authStore.hasYoutubeSession) {
+                Innertube.ensureSessionScope()
+            } else {
+                WavlyAccountLibrary.seedLikeState()
+            }
             loadHome()
             loadLibrary()
             loadAccount()

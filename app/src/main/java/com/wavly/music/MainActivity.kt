@@ -133,8 +133,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wavly.music.auth.DiscordLoginScreen
 import com.wavly.music.auth.SpotifyLoginScreen
-import com.wavly.music.auth.WebSessionMode
-import com.wavly.music.auth.YtMusicLoginScreen
 import com.wavly.music.data.AppUpdateChecker
 import com.wavly.music.data.LocalMediaRepository
 import com.wavly.music.data.listentogether.JamInviteLink
@@ -660,28 +658,17 @@ private fun WavlyApp(
             PlayerDeepLink.handled()
         }
     }
-    /**
-     * What the in-app browser is open for, or null while it is closed —
-     * signing in, or picking a channel in YouTube Music's own Accounts list.
-     */
-    var webSession by remember { mutableStateOf<WebSessionMode?>(null) }
-    var pendingGoogleEmailHint by remember { mutableStateOf<String?>(null) }
+    /** Fallback email dialog only when the device has no native Google Account Picker (e.g. non-GMS/emulator). */
+    var showLocalGoogleEmailDialog by remember { mutableStateOf(false) }
+    var localGoogleEmailInput by remember { mutableStateOf("") }
     val googleAccountPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val pickedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-            pendingGoogleEmailHint = pickedEmail
-            if (!pickedEmail.isNullOrBlank() && ListenTogether.nickname().isBlank()) {
-                val derived = pickedEmail.substringBefore('@')
-                    .replace('.', ' ')
-                    .replace('_', ' ')
-                    .trim()
-                    .replaceFirstChar { it.uppercase() }
-                    .take(32)
-                if (derived.isNotEmpty()) ListenTogether.setNickname(derived)
+            if (!pickedEmail.isNullOrBlank()) {
+                viewModel.signInWithNativeGoogle(pickedEmail)
             }
-            webSession = WebSessionMode.SIGN_IN
         }
     }
     val launchGoogleSignIn: () -> Unit = {
@@ -698,12 +685,12 @@ private fun WavlyApp(
         }.getOrNull()
         if (pickerIntent != null) {
             runCatching { googleAccountPicker.launch(pickerIntent) }.onFailure {
-                pendingGoogleEmailHint = null
-                webSession = WebSessionMode.SIGN_IN
+                localGoogleEmailInput = ""
+                showLocalGoogleEmailDialog = true
             }
         } else {
-            pendingGoogleEmailHint = null
-            webSession = WebSessionMode.SIGN_IN
+            localGoogleEmailInput = ""
+            showLocalGoogleEmailDialog = true
         }
     }
     // Replay: the page (a route on the back stack — see [AppNavigator]), the
@@ -998,7 +985,7 @@ private fun WavlyApp(
         dismissPlayer()
         replayStory = null
         showReplayShare = false
-        webSession = null
+        showLocalGoogleEmailDialog = false
         navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
         JamInviteLink.handled()
     }
@@ -1076,7 +1063,7 @@ private fun WavlyApp(
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
-        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
+        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song)
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
     // offers the way back out of a revert rather than the revert again.
@@ -3240,6 +3227,7 @@ private fun WavlyApp(
                         } else if (pageRoute == AppRoute.AccountScrobbling) {
                             AccountAndScrobblingScreen(
                                 signedIn = signedIn,
+                                hasYoutubeSession = viewModel.hasYoutubeSession,
                                 account = account,
                                 channelName = selectedChannelName,
                                 onSignIn = {
@@ -3944,7 +3932,8 @@ private fun WavlyApp(
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
-                                deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                deviceItems = libraryDeviceItems(downloadedReleases) +
+                                    if (signedIn && !viewModel.hasYoutubeSession) emptyList() else localPlaylistItems,
                             )
                         }
                     }
@@ -4805,7 +4794,8 @@ private fun WavlyApp(
                 } else {
                     null
                 },
-                onRemoveFromHistory = song.feedbackToken?.takeIf { menuFromHistory }?.let { token ->
+                onRemoveFromHistory = (song.feedbackToken ?: song.videoId.takeIf { !viewModel.hasYoutubeSession })
+                    ?.takeIf { menuFromHistory }?.let { token ->
                     {
                         songActions = null
                         viewModel.removeFromHistory(token, onFailure = {
@@ -5718,97 +5708,38 @@ private fun WavlyApp(
             )
         }
 
-        // ---- Google sign-in (full screen WebView) ----
-        webSession?.let { mode ->
-            BackHandler { webSession = null }
-            // Raised by "Use this channel", read by the browser as "take the
-            // session from the page as it now stands". A counter rather than a
-            // flag so a second tap, after a failed first one, is still a new
-            // request rather than a value that was already true.
-            var captureRequest by remember(mode) { mutableIntStateOf(0) }
-            var captureFailed by remember(mode) { mutableStateOf(false) }
-            var pageReady by remember(mode) { mutableStateOf(false) }
-            var confirmingProfile by remember(mode) { mutableStateOf(false) }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { webSession = null }) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = when (mode) {
-                                    WebSessionMode.SIGN_IN -> stringResource(R.string.sign_in_youtube_music)
-                                    WebSessionMode.SWITCH_CHANNEL -> stringResource(R.string.choose_profile)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            if (pageReady) {
-                                Text(
-                                    text = if (captureFailed) {
-                                         stringResource(R.string.profile_unavailable)
-                                     } else {
-                                         stringResource(R.string.switch_profile_hint)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                )
-                            }
-                        }
-                        if (pageReady) {
-                            TextButton(onClick = {
-                                captureFailed = false
-                                confirmingProfile = true
-                                captureRequest++
-                            }, enabled = !confirmingProfile) {
-                                Text(
-                                    if (confirmingProfile) stringResource(R.string.checking)
-                                    else stringResource(R.string.use_this_profile),
-                                )
-                            }
-                        }
-                    }
-                    YtMusicLoginScreen(
-                        mode = mode,
-                        initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
-                            googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
-                        } else null,
-                        loginHintEmail = if (mode == WebSessionMode.SIGN_IN) pendingGoogleEmailHint else null,
-                        captureRequest = captureRequest,
-                        onPageReady = { pageReady = it },
-                        onCaptureUnavailable = {
-                            confirmingProfile = false
-                            captureFailed = true
-                        },
-                        onCaptured = { session ->
-                            viewModel.onWebSession(session, mode) { accepted ->
-                                confirmingProfile = false
-                                if (accepted) {
-                                    webSession = null
-                                    if (mode == WebSessionMode.SIGN_IN) {
-                                        navigator.clear()
-                                        selectedTab = TAB_LIBRARY
-                                    }
-                                } else {
-                                    captureFailed = true
-                                }
-                            }
-                        },
+        // ---- Fallback Wavly Google account dialog (only on devices without Android Google Account Picker) ----
+        if (showLocalGoogleEmailDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showLocalGoogleEmailDialog = false },
+                title = { Text(stringResource(R.string.onboarding_sign_in_google)) },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = localGoogleEmailInput,
+                        onValueChange = { localGoogleEmailInput = it },
+                        singleLine = true,
+                        placeholder = { Text("name@gmail.com") },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = localGoogleEmailInput.trim().contains("@"),
+                        onClick = {
+                            val email = localGoogleEmailInput.trim()
+                            showLocalGoogleEmailDialog = false
+                            viewModel.signInWithNativeGoogle(email)
+                        },
+                    ) {
+                        Text(stringResource(R.string.sign_in))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showLocalGoogleEmailDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
 
         // ---- Update available (once per launch; held until the welcome is done) ----

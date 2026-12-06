@@ -1435,7 +1435,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
 
         if (com.wavly.music.data.innertube.Innertube.cookie == null) {
-            com.wavly.music.data.innertube.Innertube.cookie = com.wavly.music.auth.AuthStore(this).cookie
+            com.wavly.music.data.innertube.Innertube.cookie = com.wavly.music.auth.AuthStore(this).youtubeCookie
         }
 
         // First, because everything below assumes it is standing up fresh and
@@ -4174,9 +4174,19 @@ class PlaybackService : MediaLibraryService() {
         }
 
         // Match the player UI: update both surfaces immediately, then reconcile
-        // the optimistic state with YouTube in the background.
+        // with the active Wavly local account or legacy YouTube Music session.
         LikeState.set(videoId, target)
         refreshCustomLayouts()
+        val authStore = com.wavly.music.auth.AuthStore(this)
+        if (!authStore.hasYoutubeSession) {
+            val currentSong = player?.currentMediaItem?.toSong()?.takeIf { it.videoId == videoId }
+            com.wavly.music.data.WavlyAccountLibrary.setLikedById(
+                videoId = videoId,
+                liked = target == LikeStatus.LIKE,
+                fallbackSong = currentSong,
+            )
+            return
+        }
         favoriteActionJob = scope.launch {
             YtMusicRepository.rate(videoId, target)
                 .onFailure {

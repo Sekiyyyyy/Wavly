@@ -12,6 +12,21 @@ use url::Url;
 
 const SPOTIFY_HOOK_TEMPLATE: &str = include_str!("spotify_hook.js");
 
+/// Applies identical WebView2 browser flags to every secondary auth/sync window so
+/// WebView2 reuses the main window's environment cleanly without `HRESULT(0x8007139F)`.
+fn apply_shared_webview_args<'a, R: tauri::Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    #[cfg(windows)]
+    {
+        builder.additional_browser_args(crate::WEBVIEW_BROWSER_ARGS)
+    }
+    #[cfg(not(windows))]
+    {
+        builder
+    }
+}
+
 pub struct SpotifyCache {
     pub items: Option<Vec<RemotePlaylist>>,
     pub fetched_at: Option<Instant>,
@@ -146,12 +161,13 @@ pub async fn sign_in_youtube_music(
         .parse()
         .unwrap();
 
-    let win = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(login_url))
-        .title("Sign in with YouTube Music — Wavly")
-        .inner_size(520.0, 700.0)
-        .center()
-        .user_agent(CHROME_UA)
-        .build()
+    let win = match apply_shared_webview_args(
+        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(login_url))
+            .title("Sign in with YouTube Music — Wavly")
+            .inner_size(520.0, 700.0)
+            .center(),
+    )
+    .build()
     {
         Ok(w) => w,
         Err(e) => return json!({ "ok": false, "error": format!("Failed to open sign-in window: {e}") }),
@@ -654,13 +670,15 @@ pub async fn sign_in_spotify(
         .parse()
         .unwrap();
 
-    let win = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(login_url))
-        .title("Sign in with Spotify — Wavly")
-        .inner_size(520.0, 700.0)
-        .center()
-        .user_agent(CHROME_UA)
-        .initialization_script(&hook)
-        .build()
+    let win = match apply_shared_webview_args(
+        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(login_url))
+            .title("Sign in with Spotify — Wavly")
+            .inner_size(520.0, 700.0)
+            .center()
+            .user_agent(CHROME_UA)
+            .initialization_script(&hook),
+    )
+    .build()
     {
         Ok(w) => w,
         Err(e) => {
@@ -791,12 +809,14 @@ pub async fn fetch_spotify_playlists(
     let hook = build_spotify_hook(port, &server.internal_token, &sid, false, false);
     let url: Url = "https://open.spotify.com/".parse().unwrap();
 
-    let win = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .visible(false)
-        .inner_size(1280.0, 820.0)
-        .user_agent(CHROME_UA)
-        .initialization_script(&hook)
-        .build()
+    let win = match apply_shared_webview_args(
+        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+            .visible(false)
+            .inner_size(1280.0, 820.0)
+            .user_agent(CHROME_UA)
+            .initialization_script(&hook),
+    )
+    .build()
     {
         Ok(w) => w,
         Err(e) => {
@@ -885,12 +905,14 @@ pub async fn fetch_spotify_playlist_tracks(
     let mut rx = register_spotify_channel(server, &sid);
     let hook = build_spotify_hook(port, &server.internal_token, &sid, true, is_liked);
 
-    let win = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .visible(false)
-        .inner_size(1280.0, 820.0)
-        .user_agent(CHROME_UA)
-        .initialization_script(&hook)
-        .build()
+    let win = match apply_shared_webview_args(
+        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+            .visible(false)
+            .inner_size(1280.0, 820.0)
+            .user_agent(CHROME_UA)
+            .initialization_script(&hook),
+    )
+    .build()
     {
         Ok(w) => w,
         Err(e) => {
