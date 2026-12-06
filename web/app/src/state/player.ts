@@ -4,8 +4,10 @@ import type { Track } from '@/data/music/types';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
 import { isDirectProxyAvailable } from '@/lib/directProxy';
+import { isInstalledNativeApp } from '@/lib/platform';
 import { queryClient } from '@/lib/queryClient';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
+import { youtubeIframe } from '@/playback/youtube/iframeFallback';
 import { extendStation } from '@/playback/queue/builder';
 import {
   applyJump,
@@ -149,10 +151,73 @@ interface Deck {
 let decks: Deck[] | null = null;
 let decksPromise: Promise<Deck[]> | null = null;
 let active = 0;
+/** True while the current track is playing via the YouTube IFrame Web fallback. */
+let iframeActive = false;
+/** Once Vercel's cloud IP hits YouTube's bot check in a browser session, jump straight to IFrame for instant playback. */
+let preferWebIframe = false;
+let iframeWired = false;
+
+function wireIframeCallbacks() {
+  if (iframeWired) return;
+  iframeWired = true;
+  youtubeIframe.setCallbacks({
+    onPlaying: () => {
+      if (!iframeActive) return;
+      usePlayer.setState({ status: 'playing', error: null });
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+      updatePositionState();
+    },
+    onPaused: () => {
+      if (!iframeActive) return;
+      if (usePlayer.getState().status !== 'error') {
+        usePlayer.setState({ status: 'paused' });
+      }
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    },
+    onBuffering: () => {
+      if (!iframeActive) return;
+      usePlayer.setState({ status: 'buffering' });
+    },
+    onDuration: (sec) => {
+      if (!iframeActive || sec <= 0) return;
+      const np = usePlayer.getState().nowPlaying;
+      if (np && (!np.durationSec || Math.abs(np.durationSec - sec) > 2)) {
+        usePlayer.setState({ nowPlaying: { ...np, durationSec: Math.round(sec) } });
+      }
+      updatePositionState();
+    },
+    onEnded: () => {
+      if (!iframeActive) return;
+      endedListeners.forEach((listener) => listener());
+      void advance(true).then(intent);
+    },
+    onError: (message) => {
+      if (!iframeActive) return;
+      usePlayer.setState({ status: 'error', error: message });
+    },
+  });
+}
+
+/** True when playback is currently served via the Web YouTube IFrame fallback. */
+export function isIframePlayback(): boolean {
+  return iframeActive && youtubeIframe.isActive();
+}
 
 /** The audio element in front, if playback has started at least once. */
 export function getAudio(): HTMLAudioElement | null {
   return decks?.[active]?.audio ?? null;
+}
+
+/** Total duration of the active track in seconds (works for both HTMLAudio and Web IFrame fallback). */
+export function getDurationSec(): number {
+  if (isIframePlayback()) {
+    const d = youtubeIframe.getDuration();
+    if (d > 0) return d;
+    return usePlayer.getState().nowPlaying?.durationSec ?? 0;
+  }
+  const audio = getAudio();
+  if (audio && Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+  return usePlayer.getState().nowPlaying?.durationSec ?? 0;
 }
 
 /**
@@ -162,6 +227,9 @@ export function getAudio(): HTMLAudioElement | null {
  * underneath). The lyrics and the seek bars read this.
  */
 export function getPlayhead(): { sec: number; paused: boolean } | null {
+  if (isIframePlayback()) {
+    return { sec: youtubeIframe.getCurrentTime(), paused: youtubeIframe.isPaused() };
+  }
   const audio = getAudio();
   const { mixing, nowPlaying } = usePlayer.getState();
   if (mixing && graph && nowPlaying) {
@@ -216,6 +284,7 @@ function getDecks(): Promise<Deck[]> {
 function applyVolumes() {
   const { volume, muted } = usePlayer.getState();
   const level = muted ? 0 : Math.min(1, Math.max(0, volume));
+  youtubeIframe.setVolume(level, muted);
   if (graph) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
     const now = graph.ctx.currentTime;
@@ -524,8 +593,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   previous() {
     const { index, queue, repeat } = get();
-    const audio = getAudio();
-    if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
+    const curSec = getPlayhead()?.sec ?? 0;
+    if (curSec > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
     if (index > 0) void startAt(index - 1);
     else if (repeat === 'all' && queue.length > 1) void startAt(queue.length - 1);
     else return get().seek(0);
@@ -535,9 +604,24 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   togglePlay() {
     // A loop mix holds both elements paused: settle it onto a playing song first.
     if (graph?.dj.loopMixing) cancelCrossfade();
-    const audio = getAudio();
     const { nowPlaying, status, index } = get();
     if (!nowPlaying) return;
+
+    if (isIframePlayback()) {
+      const resuming = youtubeIframe.isPaused() || status === 'error';
+      if (partyHooks?.onLockedTransport(resuming)) return;
+      if (status === 'error') {
+        void startAt(index, { startSec: youtubeIframe.getCurrentTime() });
+      } else if (youtubeIframe.isPaused()) {
+        if (!partyHooks?.shouldDeferPlay()) youtubeIframe.play();
+      } else {
+        youtubeIframe.pause();
+      }
+      intent();
+      return;
+    }
+
+    const audio = getAudio();
     const resuming = !audio || audio.paused || status === 'error';
     // A routed graph left suspended (no gesture when it was built) would play silence.
     if (resuming) void graph?.ctx.resume();
@@ -557,6 +641,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   seek(seconds) {
+    if (isIframePlayback()) {
+      youtubeIframe.seek(seconds);
+      updatePositionState();
+      intent();
+      return;
+    }
     const audio = getAudio();
     if (!audio) return;
     cancelCrossfade();
@@ -690,7 +780,49 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
 
   usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
+
+  const canUseWebIframe =
+    !isInstalledNativeApp() &&
+    !useOfflineLibrary.getState().isDownloaded(entry.track.videoId) &&
+    typeof window !== 'undefined';
+
+  const startViaWebIframe = async () => {
+    wireIframeCallbacks();
+    if (decks) {
+      void decks[0]?.engine.stop().catch(() => {});
+      void decks[1]?.engine.stop().catch(() => {});
+    }
+    iframeActive = true;
+    applyVolumes();
+    const meta = await youtubeIframe.load(entry.track.videoId, { startSec, autoplay });
+    if (token !== loadToken) return;
+    const base = hintOf(entry.track);
+    const nowPlaying: NowPlaying = {
+      ...base,
+      title: base.title || meta.title,
+      artist: base.artist || meta.author.replace(/ - Topic$/, ''),
+      durationSec: meta.durationSec || base.durationSec,
+      streamInfo: 'Web Player via YouTube',
+      stream: { codec: 'AAC/Opus', itag: null, bitrateKbps: null, sampleRateHz: null, channels: 2, mode: 'direct', client: 'WEB' },
+    };
+    usePlayer.setState((s) => ({
+      nowPlaying,
+      error: null,
+      deck: s.deck + 1,
+      status: youtubeIframe.isPaused() ? 'paused' : 'playing',
+    }));
+    updateMediaSession(nowPlaying);
+    afterTrackStarted();
+  };
+
   try {
+    if (preferWebIframe && canUseWebIframe) {
+      await startViaWebIframe();
+      return;
+    }
+
+    iframeActive = false;
+    youtubeIframe.stop();
     const all = await getDecks();
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
@@ -704,6 +836,32 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     syncAutomix();
   } catch (error) {
     if (token !== loadToken || (error instanceof Error && error.name === 'SupersededError')) return;
+
+    // On public Web (Vercel), cloud datacenter IPs are frequently bot-blocked by YouTube's /player endpoint.
+    // Automatically fall back to YouTube's official IFrame Player using the listener's own residential IP!
+    if (canUseWebIframe) {
+      try {
+        trackLog.i('direct stream blocked on web; switching to browser IFrame player', entry.track.videoId);
+        if ((error as { botBlocked?: boolean })?.botBlocked) {
+          preferWebIframe = true;
+        }
+        await startViaWebIframe();
+        return;
+      } catch (iframeErr) {
+        iframeActive = false;
+        youtubeIframe.stop();
+        if (token !== loadToken) return;
+        const msg = iframeErr instanceof Error ? iframeErr.message : String(iframeErr);
+        usePlayer.setState({ status: 'error', error: msg });
+        if (auto && planNext(true)) {
+          setTimeout(() => {
+            if (token === loadToken) void advance(true);
+          }, 1500);
+        }
+        return;
+      }
+    }
+
     const message = error instanceof Error ? error.message : String(error);
     usePlayer.setState({ status: 'error', error: message });
     // A track the player reached on its own that can't play is skipped, as on the phone.
@@ -748,6 +906,11 @@ async function advance(auto: boolean): Promise<void> {
     return;
   }
   if (plan.kind === 'repeat-one') {
+    if (isIframePlayback()) {
+      youtubeIframe.seek(0);
+      youtubeIframe.play();
+      return;
+    }
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
@@ -1069,26 +1232,30 @@ function updateMediaSession(track: NowPlaying | null) {
   const player = () => usePlayer.getState();
   // Through the store, so a party hears about them like any other press.
   // A loop mix holds the elements paused while it plays: that's playing, for the keys.
-  const sounding = () => graph?.dj.loopMixing || getAudio()?.paused === false;
+  const sounding = () =>
+    graph?.dj.loopMixing || (isIframePlayback() ? !youtubeIframe.isPaused() : getAudio()?.paused === false);
   handle('play', () => !sounding() && player().togglePlay());
   handle('pause', () => sounding() && player().togglePlay());
   handle('seekto', (details) => {
     if (details.seekTime !== undefined) player().seek(details.seekTime);
   });
-  handle('seekbackward', (details) => player().seek((getAudio()?.currentTime ?? 0) - (details.seekOffset ?? 10)));
-  handle('seekforward', (details) => player().seek((getAudio()?.currentTime ?? 0) + (details.seekOffset ?? 10)));
+  handle('seekbackward', (details) => player().seek((getPlayhead()?.sec ?? 0) - (details.seekOffset ?? 10)));
+  handle('seekforward', (details) => player().seek((getPlayhead()?.sec ?? 0) + (details.seekOffset ?? 10)));
   handle('previoustrack', () => player().previous());
   handle('nexttrack', () => player().next());
 }
 
 function updatePositionState() {
-  const audio = getAudio();
-  if (!audio || !('mediaSession' in navigator) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  if (!('mediaSession' in navigator)) return;
+  const duration = getDurationSec();
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  const pos = getPlayhead()?.sec ?? 0;
+  const rate = isIframePlayback() ? 1 : (getAudio()?.playbackRate ?? 1);
   try {
     navigator.mediaSession.setPositionState({
-      duration: audio.duration,
-      playbackRate: audio.playbackRate,
-      position: Math.min(audio.currentTime, audio.duration),
+      duration,
+      playbackRate: rate,
+      position: Math.min(Math.max(0, pos), duration),
     });
   } catch {
     // Position past duration during a seek; the next event corrects it.

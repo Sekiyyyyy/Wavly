@@ -59,6 +59,8 @@ declare global {
         tracks?: DesktopImportedTrackMeta[];
         error?: string;
       }>;
+      loadLibrary?: () => Promise<{ ok: boolean; data?: string | null }>;
+      saveLibrary?: (json: string) => Promise<{ ok: boolean }>;
     };
     wavlyNative?: {
       platform: 'ios';
@@ -85,10 +87,11 @@ export function isMobileBrowser(): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 }
 
-/** True when running inside the packaged Wavly Windows/Desktop Electron app (already installed). */
+/** True when running inside the packaged Wavly Windows/Desktop app (Tauri/Rust or Electron). */
 export function isDesktopApp(): boolean {
   if (typeof window === 'undefined') return false;
   if (window.wavlyDesktop?.isDesktopApp) return true;
+  if ('__TAURI_INTERNALS__' in window) return true;
   return typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent);
 }
 

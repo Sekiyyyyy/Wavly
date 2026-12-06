@@ -102,8 +102,10 @@ fun SpotifyLoginScreen(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.databaseEnabled = true
                 // The device's own mobile Chrome, minus the WebView markers. A
                 // desktop user agent served the desktop layout scaled into a
                 // phone, where part of the page fell off screen.

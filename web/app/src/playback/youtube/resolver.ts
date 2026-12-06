@@ -55,10 +55,13 @@ export class UnplayableError extends Error {
 
   /** An age gate, which a signed-in request may get past (prompt §5.3). */
   readonly ageGated: boolean;
+  /** Cloud/datacenter IP bot verification ("Sign in to confirm you're not a bot"). */
+  readonly botBlocked: boolean;
 
-  constructor(message: string, ageGated = false) {
+  constructor(message: string, ageGated = false, botBlocked = false) {
     super(message);
     this.ageGated = ageGated;
+    this.botBlocked = botBlocked;
   }
 }
 
@@ -77,12 +80,12 @@ export interface ResolvedPlayer {
 
 // Verdicts and exclusions are kept per identity: what YouTube refuses a
 // visitor it may serve the signed-in user, and the other way round.
-const unplayable = new Map<string, { reason: string; at: number; ageGated: boolean }>();
+const unplayable = new Map<string, { reason: string; at: number; ageGated: boolean; botBlocked: boolean }>();
 const excluded = new Map<string, Map<PlayerClientName, number>>();
 
 const keyOf = (videoId: string, signed: boolean) => (signed ? `${videoId}#signed` : videoId);
 
-function knownVerdict(videoId: string, signed: boolean): { reason: string; ageGated: boolean } | null {
+function knownVerdict(videoId: string, signed: boolean): { reason: string; ageGated: boolean; botBlocked: boolean } | null {
   const key = keyOf(videoId, signed);
   const verdict = unplayable.get(key);
   if (!verdict) return null;
@@ -95,9 +98,9 @@ export function unplayableReason(videoId: string, signed = false): string | null
   return knownVerdict(videoId, signed)?.reason ?? null;
 }
 
-function rememberUnplayable(videoId: string, signed: boolean, reason: string, ageGated: boolean) {
+function rememberUnplayable(videoId: string, signed: boolean, reason: string, ageGated: boolean, botBlocked = false) {
   if (unplayable.size > MAX_REMEMBERED) unplayable.clear();
-  unplayable.set(keyOf(videoId, signed), { reason, at: Date.now(), ageGated });
+  unplayable.set(keyOf(videoId, signed), { reason, at: Date.now(), ageGated, botBlocked });
   trackLog.w(`not playable${signed ? ' signed in' : ''}: ${reason}; not asking again for 10 minutes`, videoId);
 }
 
@@ -181,10 +184,14 @@ export async function playerRequest(
 }
 
 /** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
-const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm/;
+const BOT_CHECK = /confirm you['’]?re not a bot|not a bot/;
+const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users/;
 
 function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
   const text = (reason ?? '').toLowerCase();
+  if (BOT_CHECK.test(text)) {
+    return 'YouTube memblokir IP proxy cloud. Mencoba pemutar langsung dari browser…';
+  }
   if (AGE_GATE.test(text)) {
     return signedIn
       ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
@@ -213,13 +220,14 @@ export async function resolvePlayer(
   signed = false,
 ): Promise<ResolvedPlayer> {
   const known = knownVerdict(videoId, signed);
-  if (known) throw new UnplayableError(known.reason, known.ageGated);
+  if (known) throw new UnplayableError(known.reason, known.ageGated, known.botBlocked);
 
   const { Utils, YT } = await import('youtubei.js/web');
   const candidates = clientsFor(videoId, signed).filter((c) => !skip.has(c)).slice(0, CLIENT_ATTEMPTS);
   let lastReason = 'No YouTube client would play this track';
   let permanent: string | null = null;
   let ageGated = false;
+  let botBlocked = false;
 
   for (const client of candidates) {
     const started = performance.now();
@@ -236,10 +244,12 @@ export async function resolvePlayer(
       }
       const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
       lastReason = reason;
+      const lower = reason.toLowerCase();
       const verdict = permanentReason(status, reason, signed);
       if (verdict) {
         permanent = verdict;
-        ageGated ||= AGE_GATE.test(reason.toLowerCase());
+        if (BOT_CHECK.test(lower)) botBlocked = true;
+        else if (AGE_GATE.test(lower)) ageGated = true;
       }
       excludeClient(videoId, client, `${status}: ${reason} (${ms}ms)`, signed);
     } catch (error) {
@@ -249,8 +259,8 @@ export async function resolvePlayer(
   }
 
   if (permanent) {
-    rememberUnplayable(videoId, signed, permanent, ageGated);
-    throw new UnplayableError(permanent, ageGated);
+    if (!botBlocked) rememberUnplayable(videoId, signed, permanent, ageGated, botBlocked);
+    throw new UnplayableError(permanent, ageGated, botBlocked);
   }
   throw new Error(lastReason);
 }

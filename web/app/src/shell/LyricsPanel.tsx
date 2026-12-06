@@ -10,7 +10,7 @@ import { enabledSources, useLyricsSettings } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { translateTtmlToIndonesian, type TranslationOutcome } from '@/lyrics/translate';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
-import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { getAudio, getPlayhead, isIframePlayback, usePlayer } from '@/state/player';
 import { LyricsSettings } from './LyricsSettings';
 
 type AmLyricsElement = HTMLElement & {
@@ -138,25 +138,33 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
 
   useEffect(() => {
     const audio = getAudio();
+    const iframeMode = isIframePlayback();
     const el = element.current;
-    if (!audio || !el) return;
-    if (mixing) {
-      const start = getPlayhead()?.sec ?? audio.currentTime;
+    if ((!audio && !iframeMode) || !el) return;
+    if (mixing || iframeMode) {
+      const start = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
       const clock = new LyricClock(start * 1000);
       let discontinuity = 0;
       let last = start;
       let frame = 0;
       const tick = () => {
         const now = performance.now();
-        const sec = getPlayhead()?.sec ?? last;
+        const head = getPlayhead();
+        const sec = head?.sec ?? last;
         if (sec < last - 0.15 || sec > last + 1) discontinuity++;
         last = sec;
-        el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+        if (head?.paused) {
+          clock.hold(Math.trunc(sec * 1000), now);
+          el.currentTime = Math.trunc(sec * 1000);
+        } else {
+          el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+        }
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
+    if (!audio) return;
     const clock = new LyricClock(audio.currentTime * 1000);
     let discontinuity = 0;
     let frame = 0;

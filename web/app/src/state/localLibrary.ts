@@ -42,12 +42,128 @@ function loadPersisted(): PersistedLibrary {
   }
 }
 
+let nativeSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingNativeSerialized: string | null = null;
+
+function flushNativeSaveNow() {
+  if (!pendingNativeSerialized || typeof window === 'undefined' || !window.wavlyDesktop?.saveLibrary) return;
+  const payload = pendingNativeSerialized;
+  pendingNativeSerialized = null;
+  if (nativeSaveTimer !== null) {
+    clearTimeout(nativeSaveTimer);
+    nativeSaveTimer = null;
+  }
+  void window.wavlyDesktop.saveLibrary(payload).catch(() => {});
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushNativeSaveNow);
+  window.addEventListener('beforeunload', flushNativeSaveNow);
+}
+
+function scheduleNativeSave(data: PersistedLibrary) {
+  if (typeof window === 'undefined' || !window.wavlyDesktop?.saveLibrary) return;
+  if (nativeSaveTimer !== null) clearTimeout(nativeSaveTimer);
+  pendingNativeSerialized = JSON.stringify(data);
+  nativeSaveTimer = setTimeout(() => {
+    flushNativeSaveNow();
+  }, 150);
+}
+
 function savePersisted(data: PersistedLibrary): boolean {
+  scheduleNativeSave(data);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     return true;
   } catch {
-    return false;
+    // Even if localStorage quota is tight, native disk storage still succeeds on Desktop.
+    return typeof window !== 'undefined' && Boolean(window.wavlyDesktop?.saveLibrary);
+  }
+}
+
+function mergeLibraries(primary: PersistedLibrary, secondary: PersistedLibrary): PersistedLibrary {
+  const likedSeen = new Set<string>();
+  const liked: Track[] = [];
+  for (const t of [...primary.liked, ...secondary.liked]) {
+    if (!t?.videoId || likedSeen.has(t.videoId)) continue;
+    likedSeen.add(t.videoId);
+    liked.push(t);
+  }
+
+  const histSeen = new Set<string>();
+  const history: Track[] = [];
+  for (const t of [...primary.history, ...secondary.history]) {
+    if (!t?.videoId || histSeen.has(t.videoId)) continue;
+    histSeen.add(t.videoId);
+    history.push(t);
+    if (history.length >= MAX_HISTORY) break;
+  }
+
+  const plById = new Map<string, LocalPlaylist>();
+  for (const pl of secondary.playlists) {
+    if (pl?.id && pl?.name) plById.set(pl.id, pl);
+  }
+  for (const pl of primary.playlists) {
+    if (!pl?.id || !pl?.name) continue;
+    const prev = plById.get(pl.id);
+    if (!prev || (pl.updatedAt ?? pl.createdAt ?? 0) >= (prev.updatedAt ?? prev.createdAt ?? 0)) {
+      plById.set(pl.id, pl);
+    }
+  }
+  const playlists = [...plById.values()].sort(
+    (a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0),
+  );
+
+  return { liked, history, playlists };
+}
+
+let hydratedOnce = false;
+
+/**
+ * Loads the user's persistent `%APPDATA%/Wavly/library.json` from the native Rust/Desktop host
+ * on startup so playlists, custom covers, liked songs, and listening history survive restarts & updates.
+ */
+export async function hydrateNativeLibrary(): Promise<void> {
+  if (hydratedOnce || typeof window === 'undefined' || !window.wavlyDesktop?.loadLibrary) return;
+  hydratedOnce = true;
+  try {
+    const res = await window.wavlyDesktop.loadLibrary();
+    const cur = useLocalLibrary.getState();
+    const currentSnapshot: PersistedLibrary = {
+      liked: cur.liked,
+      history: cur.history,
+      playlists: cur.playlists,
+    };
+    if (!res?.ok || !res.data) {
+      // First boot with native disk store: persist any existing localStorage data immediately.
+      if (currentSnapshot.liked.length || currentSnapshot.history.length || currentSnapshot.playlists.length) {
+        void window.wavlyDesktop.saveLibrary?.(JSON.stringify(currentSnapshot)).catch(() => {});
+      }
+      return;
+    }
+    const parsed = JSON.parse(res.data) as Partial<PersistedLibrary>;
+    const disk: PersistedLibrary = {
+      liked: Array.isArray(parsed.liked) ? parsed.liked : [],
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+      playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+    };
+    const merged = mergeLibraries(disk, currentSnapshot);
+    useLocalLibrary.setState(merged);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Ignore localStorage quota
+    }
+    // If localStorage had newer entries not yet on disk, flush merged snapshot back to disk.
+    if (
+      merged.liked.length !== disk.liked.length ||
+      merged.history.length !== disk.history.length ||
+      merged.playlists.length !== disk.playlists.length
+    ) {
+      void window.wavlyDesktop.saveLibrary?.(JSON.stringify(merged)).catch(() => {});
+    }
+  } catch {
+    // Keep existing in-memory state if disk read fails
   }
 }
 

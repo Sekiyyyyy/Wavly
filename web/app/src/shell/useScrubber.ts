@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAudio, getMixBeat, getPlayhead, usePlayer } from '@/state/player';
+import { getAudio, getDurationSec, getMixBeat, getPlayhead, isIframePlayback, usePlayer } from '@/state/player';
 
 export function clock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -83,22 +83,23 @@ export function useScrubber() {
 
   useEffect(() => {
     const audio = getAudio();
+    const iframeMode = isIframePlayback();
     const element = bar.current;
-    if (!audio || !element) return;
+    if ((!audio && !iframeMode) || !element) return;
     let frame = 0;
     const draw = () => {
-      const duration = audio.duration;
-      // during a loop mix the element is paused under the decks: the mix's own playhead
+      const duration = getDurationSec();
+      // during a loop mix or IFrame fallback, read from getPlayhead()
       const head = getPlayhead();
-      const paused = head?.paused ?? audio.paused;
-      const time = dragging !== null && Number.isFinite(duration) ? dragging * duration : (head?.sec ?? audio.currentTime);
+      const paused = head?.paused ?? audio?.paused ?? true;
+      const time = dragging !== null && Number.isFinite(duration) ? dragging * duration : (head?.sec ?? audio?.currentTime ?? 0);
       const base = Math.min(1, Math.max(0, duration > 0 ? time / duration : 0));
       const beat = dragging === null ? getMixBeat() : null;
       const mix = stepPulse(pulse.current, performance.now(), beat, paused);
       element.style.setProperty('--progress', String(base + (1 - base) * mix.cover));
       element.style.opacity = mix.active ? String(mix.alpha) : '';
       if (elapsed.current) elapsed.current.textContent = clock(time);
-      if (remaining.current) remaining.current.textContent = `-${clock((duration || 0) - time)}`;
+      if (remaining.current) remaining.current.textContent = `-${clock(Math.max(0, (duration || 0) - time))}`;
       for (const span of [elapsed.current, remaining.current]) {
         if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
       }
@@ -107,10 +108,10 @@ export function useScrubber() {
     };
     draw();
     const onSeeked = () => draw();
-    audio.addEventListener('seeked', onSeeked);
+    audio?.addEventListener('seeked', onSeeked);
     return () => {
       cancelAnimationFrame(frame);
-      audio.removeEventListener('seeked', onSeeked);
+      audio?.removeEventListener('seeked', onSeeked);
     };
   }, [status, deck, dragging, mixing]);
 
@@ -121,7 +122,7 @@ export function useScrubber() {
 
   const handlers = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (!getAudio()) return;
+      if (!getAudio() && !isIframePlayback()) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragging(fractionAt(e));
     },
@@ -130,8 +131,8 @@ export function useScrubber() {
     },
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
       if (dragging === null) return;
-      const audio = getAudio();
-      if (audio && Number.isFinite(audio.duration)) seek(fractionAt(e) * audio.duration);
+      const dur = getDurationSec();
+      if (Number.isFinite(dur) && dur > 0) seek(fractionAt(e) * dur);
       setDragging(null);
     },
     onPointerCancel: () => setDragging(null),

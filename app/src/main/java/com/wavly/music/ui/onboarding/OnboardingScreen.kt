@@ -181,6 +181,19 @@ fun OnboardingScreen(
                             onNameChosen(chosen)
                             if (signedIn) onFinish() else page = PAGE_CONNECT
                         },
+                        onQuickSignIn = {
+                            focusManager.clearFocus()
+                            val chosen = name.trim()
+                            if (chosen.isNotEmpty()) onNameChosen(chosen)
+                            page = PAGE_CONNECT
+                            onSignIn()
+                        },
+                        onSkip = {
+                            focusManager.clearFocus()
+                            val chosen = name.trim()
+                            if (chosen.isNotEmpty()) onNameChosen(chosen)
+                            onFinish()
+                        },
                     )
                     else -> ConnectPage(
                         onBack = { page = PAGE_NAME },
@@ -215,6 +228,8 @@ private fun ColumnScope.NamePage(
     name: String,
     onNameChange: (String) -> Unit,
     onNext: () -> Unit,
+    onQuickSignIn: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     // With the keyboard up there is room for the title or the logo, not both;
     // the title is the one that says where you are.
@@ -254,14 +269,45 @@ private fun ColumnScope.NamePage(
         color = Color.White.copy(alpha = 0.55f),
         modifier = Modifier.padding(horizontal = 4.dp),
     )
-    Spacer(Modifier.height(28.dp))
+    Spacer(Modifier.height(24.dp))
     PillButton(
         label = stringResource(R.string.onboarding_next),
         onClick = onNext,
         enabled = name.isNotBlank(),
         primary = true,
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(10.dp))
+    PillButton(
+        label = stringResource(R.string.onboarding_sign_in_google),
+        onClick = onQuickSignIn,
+        primary = false,
+        leading = {
+            Image(
+                painter = painterResource(Res.drawable.ic_google_g),
+                contentDescription = null,
+                modifier = Modifier.size(19.dp),
+            )
+        },
+    )
+    Spacer(Modifier.height(6.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onSkip),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_skip_sign_in),
+            style = MaterialTheme.typography.titleMedium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.W600,
+            color = Color.White.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
 }
 
 @Composable

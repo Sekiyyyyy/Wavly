@@ -50,6 +50,9 @@ AGENTS.md
 *.ipa
 desktop/node_modules/
 desktop/release/
+desktop-tauri/node_modules/
+desktop-tauri/src-tauri/target/
+desktop-tauri/src-tauri/gen/
 ios/Wavly.xcodeproj/
 ios/DerivedData/
 ios/ipa-stage/

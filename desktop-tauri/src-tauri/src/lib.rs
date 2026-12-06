@@ -1,0 +1,102 @@
+mod accounts;
+mod proxy;
+mod storage;
+mod taskbar;
+
+use crate::accounts::SpotifyCache;
+use crate::proxy::ServerState;
+use crate::storage::load_accounts_from_disk;
+use rand::Rng;
+use std::collections::HashMap;
+use std::sync::atomic::AtomicU16;
+use std::sync::{Arc, RwLock};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use url::Url;
+
+const BRIDGE_JS_TEMPLATE: &str = include_str!("bridge.js");
+
+fn random_hex_token() -> String {
+    let mut bytes = [0u8; 24];
+    rand::thread_rng().fill(&mut bytes);
+    hex::encode(bytes)
+}
+
+pub fn run() {
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let accounts_store = Arc::new(RwLock::new(load_accounts_from_disk()));
+            let spotify_cache = Arc::new(RwLock::new(SpotifyCache::default()));
+            let internal_token = random_hex_token();
+
+            let http = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::limited(5))
+                .timeout(std::time::Duration::from_secs(30))
+                .pool_max_idle_per_host(8)
+                .build()
+                .expect("failed to build reqwest client");
+
+            let server_state = Arc::new(ServerState {
+                app: handle.clone(),
+                http,
+                accounts: accounts_store,
+                spotify_cache,
+                internal_token: internal_token.clone(),
+                bound_port: AtomicU16::new(0),
+                spotify_channels: Arc::new(RwLock::new(HashMap::new())),
+            });
+
+            let port = tauri::async_runtime::block_on(proxy::start_embedded_server(
+                server_state.clone(),
+            ))?;
+
+            let version = app.package_info().version.to_string();
+            let bridge_js = BRIDGE_JS_TEMPLATE
+                .replace("__WAVLY_VERSION__", &version)
+                .replace("__WAVLY_TOKEN__", &internal_token);
+            let start_url: Url = format!("http://127.0.0.1:{port}/home").parse()?;
+
+            let mut win_builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(start_url))
+                    .title("Wavly — Music, effortlessly fluid.")
+                    .inner_size(1340.0, 860.0)
+                    .min_inner_size(900.0, 600.0)
+                    .center()
+                    .background_color(tauri::window::Color(9, 9, 13, 255))
+                    .initialization_script(&bridge_js);
+
+            #[cfg(windows)]
+            {
+                // Ultra-low-RAM WebView2 tuning (zero visual or audio quality compromise):
+                // - Disables unused Edge UI/telemetry/spare renderer/bfcache features
+                // - Keeps a single renderer process & 32 MB disk cache ceiling
+                // - Caps V8 heap ceiling at 256 MB while preventing background audio throttling
+                win_builder = win_builder.additional_browser_args(
+                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache \
+                     --disable-background-timer-throttling \
+                     --disable-renderer-backgrounding \
+                     --disable-component-update \
+                     --disable-extensions \
+                     --disable-sync \
+                     --renderer-process-limit=1 \
+                     --disk-cache-size=33554432 \
+                     --js-flags=--max-old-space-size=256",
+                );
+            }
+
+            let main_win = win_builder.build()?;
+            taskbar::install_taskbar_controls(&main_win);
+            Ok(())
+        });
+
+    builder
+        .run(tauri::generate_context!())
+        .expect("error while running Wavly Desktop");
+}

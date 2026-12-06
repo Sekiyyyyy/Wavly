@@ -670,7 +670,17 @@ private fun WavlyApp(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            pendingGoogleEmailHint = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            val pickedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            pendingGoogleEmailHint = pickedEmail
+            if (!pickedEmail.isNullOrBlank() && ListenTogether.nickname().isBlank()) {
+                val derived = pickedEmail.substringBefore('@')
+                    .replace('.', ' ')
+                    .replace('_', ' ')
+                    .trim()
+                    .replaceFirstChar { it.uppercase() }
+                    .take(32)
+                if (derived.isNotEmpty()) ListenTogether.setNickname(derived)
+            }
             webSession = WebSessionMode.SIGN_IN
         }
     }

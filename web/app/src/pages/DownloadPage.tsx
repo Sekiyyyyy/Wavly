@@ -263,7 +263,7 @@ export default function DownloadPage() {
         : {
             platform: 'windows',
             title: 'Wavly untuk Windows',
-            subtitle: 'Windows 10 / 11 (64-bit) · Direct Stream Proxy bawaan',
+            subtitle: 'Windows 10 / 11 (64-bit) · Rust native, super ringan & hemat RAM',
             filename: windowsFilename,
             sizeBytes: winSetupInfo?.size ?? 0,
             href: winSetupHref,
@@ -342,7 +342,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<WindowsMark size={17} />}
               title="Windows Installer"
-              detail="Windows 10/11 (64-bit) · Installer standar dengan shortcut"
+              detail="Windows 10/11 (64-bit) · Rust native, ringan & hemat RAM"
               filename={windowsFilename}
               sizeBytes={winSetupInfo?.size ?? 0}
               href={winSetupHref}
@@ -352,7 +352,7 @@ export default function DownloadPage() {
             <PackageRow
               icon={<WindowsMark size={17} />}
               title="Windows Portable"
-              detail="Windows 10/11 (64-bit) · Langsung jalan tanpa install"
+              detail="Windows 10/11 (64-bit) · Single-file Rust .exe tanpa install"
               filename={portableFilename}
               sizeBytes={winPortableInfo?.size ?? 0}
               href={winPortableHref}

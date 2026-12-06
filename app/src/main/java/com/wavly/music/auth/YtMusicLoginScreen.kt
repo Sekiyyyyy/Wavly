@@ -2,6 +2,8 @@ package com.wavly.music.auth
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -16,14 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.wavly.music.data.DebugLog as Log
+import com.wavly.music.data.web.QuietWebChromeClient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import com.wavly.music.data.web.QuietWebChromeClient
 
 private const val MUSIC_ORIGIN = "https://music.youtube.com"
+private const val ACCOUNTS_ORIGIN = "https://accounts.google.com"
 
 private const val LOGIN_URL =
     "https://accounts.google.com/ServiceLogin" +
@@ -33,8 +36,9 @@ private const val LOGIN_URL =
 private fun loginUrlFor(emailHint: String?): String {
     val hint = emailHint?.trim()?.takeIf { it.isNotEmpty() }
     return if (hint != null) {
+        val encoded = Uri.encode(hint)
         "https://accounts.google.com/ServiceLogin" +
-            "?ltmpl=music&service=youtube&Email=${Uri.encode(hint)}" +
+            "?ltmpl=music&service=youtube&Email=$encoded&login_hint=$encoded" +
             "&continue=https%3A%2F%2Fmusic.youtube.com%2F"
     } else {
         LOGIN_URL
@@ -44,27 +48,13 @@ private fun loginUrlFor(emailHint: String?): String {
 private const val TAG = "Wavly"
 
 /**
- * In-app Google sign-in for YouTube Music, and the way to change which channel
- * it listens as.
+ * Streamlined in-app Google sign-in for YouTube Music.
  *
- * [WebSessionMode.SIGN_IN] loads the standard Google web login with
- * `continue=music.youtube.com`. The user authenticates directly against
- * accounts.google.com (2FA, passkeys etc. all work — it's the real page). When
- * Google redirects back to music.youtube.com the listener confirms the profile
- * shown by the live page. This deliberately leaves a multiple-channel account
- * enough time to choose its Personal or Brand identity before anything is
- * saved. The browser's local Google cookies are cleared on the way in without
- * visiting Google's logout endpoint, so adding an account cannot invalidate a
- * previously saved session.
- *
- * [WebSessionMode.SWITCH_CHANNEL] keeps those cookies and opens YouTube Music
- * itself, so the listener can use the avatar menu's own Accounts list — the one
- * screen that authoritatively knows which channels exist and which is which.
- * Nothing is taken automatically there: the session is read when they say so,
- * by raising [captureRequest].
- *
- * Either way what is read is the page's own `ytcfg`, not a guess made later
- * from a server-side fetch. The credential itself never passes through app code.
+ * When the user selects an existing Google account from Android's native account picker
+ * ([loginHintEmail]), this screen passes both `Email`/`login_hint` and auto-fills/submits
+ * Google's identifier input so users never have to retype their email address, enables
+ * Android Autofill/Password Manager/Passkey prompts, and automatically completes sign-in
+ * once Google redirects back to `music.youtube.com`.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -106,25 +96,86 @@ fun YtMusicLoginScreen(
             if (mode == WebSessionMode.SIGN_IN) {
                 BrowserSession.clearGoogleCookies()
             } else initialCookie?.let(BrowserSession::installGoogleCookies)
+
+            var emailAutoSubmitted = false
+            var autoCaptureStarted = false
+
             WebView(context).apply {
-                if (mode == WebSessionMode.SIGN_IN) {
-                    clearCache(true)
-                    clearHistory()
-                    clearFormData()
-                }
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                val cm = CookieManager.getInstance()
+                cm.setAcceptCookie(true)
+                cm.setAcceptThirdPartyCookies(this, true)
+
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                // Use Mobile Chrome UA without WebView `; wv)` marker so Google unlocks
+                // Passkey / Password Manager 1-tap login instead of flagging an embedded WebView.
+                settings.userAgentString = browserUserAgent(settings.userAgentString)
                 webChromeClient = QuietWebChromeClient()
                 configureWebView(this)
 
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
-                        // Reaching the Music origin only enables confirmation.
-                        // A multi-channel login can still be waiting for the
-                        // listener to choose an identity on this very page.
-                        // Capturing automatically here is the race that used to
-                        // create a fake "Personal" profile and close too soon.
-                        currentOnPageReady(url?.startsWith(MUSIC_ORIGIN) == true)
+                        val safeView = view ?: return
+                        val currentUrl = url.orEmpty()
+
+                        // Auto-fill and advance Google's email identifier page when the user
+                        // already picked their Gmail from Android's system Account Picker.
+                        val hint = loginHintEmail?.trim()
+                        if (
+                            mode == WebSessionMode.SIGN_IN &&
+                            !emailAutoSubmitted &&
+                            !hint.isNullOrEmpty() &&
+                            currentUrl.startsWith(ACCOUNTS_ORIGIN) &&
+                            (currentUrl.contains("/identifier") || currentUrl.contains("ServiceLogin"))
+                        ) {
+                            val escaped = JsonPrimitive(hint).toString()
+                            val fillScript = """
+                                (function() {
+                                  var input = document.querySelector('input[type="email"], #identifierId');
+                                  if (!input || input.offsetParent === null) return false;
+                                  var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                                  setter.call(input, $escaped);
+                                  input.dispatchEvent(new Event('input', { bubbles: true }));
+                                  input.dispatchEvent(new Event('change', { bubbles: true }));
+                                  setTimeout(function() {
+                                    var nextBtn = document.querySelector('#identifierNext button, #identifierNext, button[jsname="LgbsSe"]');
+                                    if (nextBtn) nextBtn.click();
+                                  }, 180);
+                                  return true;
+                                })();
+                            """.trimIndent()
+                            safeView.evaluateJavascript(fillScript) { res ->
+                                if (res == "true") emailAutoSubmitted = true
+                            }
+                        }
+
+                        val atMusic = currentUrl.startsWith(MUSIC_ORIGIN)
+                        currentOnPageReady(atMusic)
+
+                        // Auto-complete sign-in smoothly once Google lands back on music.youtube.com
+                        // with a valid SAPISID cookie, so users don't get stuck hunting for a Confirm button.
+                        if (mode == WebSessionMode.SIGN_IN && atMusic && !autoCaptureStarted) {
+                            val cookies = CookieManager.getInstance().getCookie(MUSIC_ORIGIN)
+                            if (cookies != null && AuthStore.hasApiSid(cookies)) {
+                                autoCaptureStarted = true
+                                safeView.postDelayed({
+                                    captureFrom(
+                                        view = safeView,
+                                        onCaptured = currentOnCaptured,
+                                        onUnavailable = {
+                                            // Keep manual confirmation button active if page was still settling.
+                                            autoCaptureStarted = false
+                                        },
+                                    )
+                                }, 850L)
+                            }
+                        }
                     }
                 }
 
@@ -137,11 +188,6 @@ fun YtMusicLoginScreen(
 
 /**
  * Takes the session from [view], if it is holding one.
- *
- * @return whether there was one to take. False means the cookie jar has no
- *   signing secret in it yet — the page is mid-login, or is not a YouTube page
- *   at all — and the caller should leave the screen open rather than saving
- *   something that cannot sign a request. See [AuthStore.hasApiSid].
  */
 private fun captureFrom(
     view: WebView,
@@ -153,9 +199,6 @@ private fun captureFrom(
         onUnavailable()
         return
     }
-    // Flushed here rather than left to the WebView's own schedule: the screen
-    // is usually closing in the next frame, and a cookie jar written after
-    // that is a jar the next sign-in reads instead of this one.
     CookieManager.getInstance().flush()
 
     view.evaluateJavascript(YTCFG_PROBE) { raw ->
@@ -172,8 +215,6 @@ private fun captureFrom(
         onCaptured(
             CapturedSession(
                 cookie = cookies,
-                // A delegated identity is the most specific answer the live
-                // page can give. Otherwise normalise its DATASYNC_ID.
                 dataSyncId = pageId ?: normalizeDataSyncId(config.string("dataSyncId")),
                 pageId = pageId,
                 authUser = config.string("authUser"),
@@ -185,14 +226,6 @@ private fun captureFrom(
     }
 }
 
-/**
- * The identity of the page as the page itself has it.
- *
- * Returns an object rather than a string so the WebView serialises it — a
- * probe that stringified its own result would come back double-encoded. A page
- * without `ytcfg` (an error page, a redirect that hasn't landed) returns null,
- * which is a fine answer and not an error.
- */
 private const val YTCFG_PROBE = """
 (function () {
   try {
@@ -217,7 +250,6 @@ private const val YTCFG_PROBE = """
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** The probe's result, or null for anything that isn't the object it promises. */
 private fun String?.parseConfig(): JsonObject? =
     this?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
 

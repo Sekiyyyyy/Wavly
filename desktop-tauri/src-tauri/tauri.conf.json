@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Wavly",
+  "version": "1.14.0",
+  "identifier": "com.wavly.music.desktop",
+  "build": {
+    "frontendDist": "../../web/app/dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "publisher": "Wavly",
+    "copyright": "Copyright © Wavly Contributors (GPLv3)",
+    "shortDescription": "Wavly — Music, effortlessly fluid.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

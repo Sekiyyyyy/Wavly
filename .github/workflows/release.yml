@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.13.1 — existing tags are updated in-place without forcing other platforms to update)'
+        description: 'Release tag (e.g. v1.14.0 — existing tags are updated in-place without forcing other platforms to update)'
         required: true
-        default: 'v1.13.1'
+        default: 'v1.14.0'
       platform:
         description: 'Which platform(s) to build'
         required: true
@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows (.exe)
+    name: Build Windows Rust (.exe)
     if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     steps:
@@ -40,29 +40,35 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri
+
       - name: Build Wavly Web bundle
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @wavly/app build
 
-      - name: Build Windows Installer & Portable (.exe)
-        working-directory: desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Build ultra-light Rust/Tauri Windows Installer & Portable (.exe)
+        working-directory: desktop-tauri
         run: |
           npm install
-          npx electron-builder --win nsis portable
+          npx tauri build --bundles nsis
 
       - name: Prepare clean release filenames
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null
-          $setup = Get-ChildItem "desktop\release\*Setup*.exe" | Select-Object -First 1
-          $portable = Get-ChildItem "desktop\release\*Portable*.exe" | Select-Object -First 1
+          $setup = Get-ChildItem "desktop-tauri\src-tauri\target\release\bundle\nsis\*setup.exe" | Select-Object -First 1
+          $portable = Get-Item "desktop-tauri\src-tauri\target\release\wavly-desktop.exe"
+          if (-not $setup) { throw "NSIS setup exe not found" }
           Copy-Item $setup.FullName "dist-release\Wavly-Setup.exe"
           Copy-Item $portable.FullName "dist-release\Wavly-Portable.exe"
-          Get-ChildItem dist-release
+          Get-ChildItem dist-release | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,2)}}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -238,7 +244,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=${{ inputs.tag || 'v1.13.1' }}" >> "$GITHUB_OUTPUT"
+            echo "name=${{ inputs.tag || 'v1.14.0' }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish Release Assets
