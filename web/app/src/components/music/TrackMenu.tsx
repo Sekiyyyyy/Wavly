@@ -10,6 +10,7 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -78,6 +79,7 @@ function TrackMenuItems({
   const dlProgress = useOfflineLibrary((s) => s.downloading[track.videoId]);
   const downloadTrack = useOfflineLibrary((s) => s.downloadTrack);
   const removeDownload = useOfflineLibrary((s) => s.removeDownload);
+  const openShareMusicModal = useUi((s) => s.openShareMusicModal);
 
   if (view === 'playlists') {
     return <PlaylistChoices track={track} onDone={onClose} onBack={() => setView('main')} />;
@@ -122,6 +124,15 @@ function TrackMenuItems({
       </MenuItem>
       <MenuItem icon={<ListPlus size={15} />} trailing={<ChevronRight size={14} />} onSelect={() => setView('playlists')}>
         Add to Playlist
+      </MenuItem>
+      <MenuItem
+        icon={<Sparkles size={15} className="text-key" />}
+        onSelect={() => {
+          onClose();
+          openShareMusicModal(track);
+        }}
+      >
+        Share Aesthetic Card
       </MenuItem>
       {localPlaylistId && (
         <>

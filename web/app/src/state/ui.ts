@@ -49,6 +49,10 @@ interface UiState {
   editPlaylistId: string | null;
   openEditPlaylistModal: (playlistId: string) => void;
   closeEditPlaylistModal: () => void;
+  /** Global Aesthetic Music Share Card studio modal. */
+  shareMusicTrack: Track | null;
+  openShareMusicModal: (track: Track) => void;
+  closeShareMusicModal: () => void;
   /** Global Confirm Dialog (replaces window.confirm across Web, Electron, and iOS). */
   confirmDialog: PendingConfirm | null;
   confirm: (opts: ConfirmDialogOptions) => Promise<boolean>;
@@ -117,6 +121,9 @@ export const useUi = create<UiState>()((set, get) => ({
   editPlaylistId: null,
   openEditPlaylistModal: (playlistId) => set({ editPlaylistId: playlistId }),
   closeEditPlaylistModal: () => set({ editPlaylistId: null }),
+  shareMusicTrack: null,
+  openShareMusicModal: (track) => set({ shareMusicTrack: track }),
+  closeShareMusicModal: () => set({ shareMusicTrack: null }),
   confirmDialog: null,
   confirm: (opts) =>
     new Promise<boolean>((resolve) => {

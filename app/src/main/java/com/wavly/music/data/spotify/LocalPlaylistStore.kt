@@ -12,6 +12,12 @@ data class LocalPlaylist(
     val id: String,
     val title: String,
     val songs: List<Song>,
+    val description: String? = null,
+    val coverImage: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+    val shareId: String? = null,
+    val isPublic: Boolean = false,
 ) {
     val browseId: String get() = "local:playlist:$id"
 }
@@ -19,19 +25,38 @@ data class LocalPlaylist(
 object LocalPlaylistStore {
     private const val PREF_NAME = "wavly_local_playlists"
     private const val KEY_PLAYLISTS = "playlists_json"
+    private const val KEY_DELETED_IDS = "deleted_playlists_json"
 
     private lateinit var prefs: SharedPreferences
 
     private val _playlists = MutableStateFlow<List<LocalPlaylist>>(emptyList())
     val playlists = _playlists.asStateFlow()
 
+    @Volatile
+    private var deletedIds: Map<String, Long> = emptyMap()
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         load()
     }
 
+    fun deletedPlaylistIdsSnapshot(): Map<String, Long> = deletedIds
+
     private fun load() {
         if (!this::prefs.isInitialized) return
+        prefs.getString(KEY_DELETED_IDS, null)?.let { rawDel ->
+            runCatching {
+                val obj = JSONObject(rawDel)
+                val map = LinkedHashMap<String, Long>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optLong(k, 0L)
+                    if (v > 0L) map[k] = v
+                }
+                deletedIds = map
+            }
+        }
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return
         runCatching {
             val list = mutableListOf<LocalPlaylist>()
@@ -57,15 +82,44 @@ object LocalPlaylistStore {
                     )
                     songs.add(song)
                 }
-                list.add(LocalPlaylist(id, title, songs))
+                val createdAt = obj.optLong("createdAt", System.currentTimeMillis()).takeIf { it > 0L }
+                    ?: System.currentTimeMillis()
+                val updatedAt = obj.optLong("updatedAt", createdAt).takeIf { it > 0L } ?: createdAt
+                list.add(
+                    LocalPlaylist(
+                        id = id,
+                        title = title,
+                        songs = songs,
+                        description = obj.optString("description", "").takeIf { it.isNotBlank() && it != "null" },
+                        coverImage = obj.optString("coverImage", "").takeIf { it.isNotBlank() && it != "null" },
+                        createdAt = createdAt,
+                        updatedAt = updatedAt,
+                        shareId = obj.optString("shareId", "").takeIf { it.isNotBlank() && it != "null" },
+                        isPublic = obj.optBoolean("isPublic", false),
+                    ),
+                )
             }
             _playlists.value = list
         }
     }
 
-    fun savePlaylist(title: String, songs: List<Song>): LocalPlaylist {
-        val id = "sp_local_" + System.currentTimeMillis()
-        val playlist = LocalPlaylist(id = id, title = title, songs = songs)
+    fun savePlaylist(
+        title: String,
+        songs: List<Song>,
+        description: String? = null,
+        coverImage: String? = null,
+    ): LocalPlaylist {
+        val now = System.currentTimeMillis()
+        val id = "pl_${now.toString(36)}_${(now % 9999).toString(36)}"
+        val playlist = LocalPlaylist(
+            id = id,
+            title = title,
+            songs = songs,
+            description = description?.trim()?.takeIf { it.isNotEmpty() },
+            coverImage = coverImage?.trim()?.takeIf { it.isNotEmpty() },
+            createdAt = now,
+            updatedAt = now,
+        )
         val updated = listOf(playlist) + _playlists.value.filterNot { it.id == id }
         _playlists.value = updated
         persist(updated)
@@ -73,16 +127,37 @@ object LocalPlaylistStore {
     }
 
     fun deletePlaylist(id: String) {
-        val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val target = _playlists.value.firstOrNull {
+            it.id == id || it.browseId == id || it.id == cleanId
+        }
+        val removedId = target?.id ?: cleanId
+        val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == cleanId }
+        val nextDeleted = deletedIds.toMutableMap().apply { put(removedId, System.currentTimeMillis()) }
+        deletedIds = nextDeleted
         _playlists.value = updated
         persist(updated)
+        persistDeleted(nextDeleted)
     }
 
     fun renamePlaylist(id: String, newTitle: String) {
         val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val now = System.currentTimeMillis()
         val updated = _playlists.value.map {
             if (it.id == cleanId || it.id == id || it.browseId == id) {
-                it.copy(title = newTitle)
+                it.copy(title = newTitle, updatedAt = now)
+            } else it
+        }
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    fun updateShareMeta(id: String, shareId: String?, isPublic: Boolean) {
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val now = System.currentTimeMillis()
+        val updated = _playlists.value.map {
+            if (it.id == cleanId || it.id == id || it.browseId == id) {
+                it.copy(shareId = shareId, isPublic = isPublic, updatedAt = now)
             } else it
         }
         _playlists.value = updated
@@ -90,16 +165,18 @@ object LocalPlaylistStore {
     }
 
     /**
-     * Takes one row of [song] out of the playlist at [browseId]. The first
-     * copy, when the playlist holds it twice: rows here carry no per-row id
-     * to say which copy was picked, and they play the same either way.
+     * Takes one row of [song] out of the playlist at [browseId].
      */
     fun removeSong(browseId: String, song: Song) {
         val cleanId = browseId.removePrefix("local:playlist:").removePrefix("VL")
+        val now = System.currentTimeMillis()
         val updated = _playlists.value.map { playlist ->
             if (playlist.browseId != browseId && playlist.id != cleanId && playlist.id != browseId) return@map playlist
             val index = playlist.songs.indexOfFirst { it.videoId == song.videoId }
-            if (index < 0) playlist else playlist.copy(songs = playlist.songs.filterIndexed { i, _ -> i != index })
+            if (index < 0) playlist else playlist.copy(
+                songs = playlist.songs.filterIndexed { i, _ -> i != index },
+                updatedAt = now,
+            )
         }
         _playlists.value = updated
         persist(updated)
@@ -108,6 +185,7 @@ object LocalPlaylistStore {
     /** Appends [songs] to the matching local playlist, skipping duplicates by [Song.videoId]. */
     fun addSongs(playlistId: String, songs: List<Song>): Pair<Int, Int> {
         val cleanId = playlistId.removePrefix("local:playlist:").removePrefix("VL")
+        val now = System.currentTimeMillis()
         var added = 0
         var alreadyThere = 0
         val updated = _playlists.value.map { playlist ->
@@ -125,7 +203,7 @@ object LocalPlaylistStore {
                     alreadyThere++
                 }
             }
-            if (fresh.isEmpty()) playlist else playlist.copy(songs = playlist.songs + fresh)
+            if (fresh.isEmpty()) playlist else playlist.copy(songs = playlist.songs + fresh, updatedAt = now)
         }
         if (added > 0) {
             _playlists.value = updated
@@ -136,13 +214,14 @@ object LocalPlaylistStore {
 
     fun reorderSongs(playlistId: String, reordered: List<Song>): Boolean {
         val cleanId = playlistId.removePrefix("local:playlist:").removePrefix("VL")
+        val now = System.currentTimeMillis()
         var matched = false
         val updated = _playlists.value.map { playlist ->
             if (playlist.id != cleanId && playlist.id != playlistId && playlist.browseId != playlistId) {
                 return@map playlist
             }
             matched = true
-            playlist.copy(songs = reordered)
+            playlist.copy(songs = reordered, updatedAt = now)
         }
         if (matched) {
             _playlists.value = updated
@@ -156,21 +235,65 @@ object LocalPlaylistStore {
         return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
     }
 
-    /** Merges cloud-synced playlists into the local store, deduplicating by playlist id. */
-    fun mergeFromCloud(remotePlaylists: List<LocalPlaylist>) {
-        if (remotePlaylists.isEmpty()) return
-        val byId = LinkedHashMap<String, LocalPlaylist>()
-        for (pl in remotePlaylists) {
-            if (pl.id.isNotBlank() && pl.title.isNotBlank()) byId[pl.id] = pl
+    /**
+     * Merges cloud-synced playlists & deletion tombstones into the local store,
+     * picking the newest `updatedAt` per playlist id while preserving covers & descriptions.
+     */
+    fun mergeFromCloud(
+        remotePlaylists: List<LocalPlaylist>,
+        remoteDeletedIds: Map<String, Long> = emptyMap(),
+    ) {
+        val mergedDeleted = LinkedHashMap(deletedIds)
+        for ((id, ts) in remoteDeletedIds) {
+            val prev = mergedDeleted[id] ?: 0L
+            if (ts > prev) mergedDeleted[id] = ts
         }
-        for (pl in _playlists.value) {
-            if (pl.id.isNotBlank() && pl.title.isNotBlank() && pl.id !in byId) {
+        deletedIds = mergedDeleted
+
+        val byId = LinkedHashMap<String, LocalPlaylist>()
+        fun consider(pl: LocalPlaylist) {
+            if (pl.id.isBlank() || pl.title.isBlank()) return
+            val plTs = maxOf(pl.updatedAt, pl.createdAt, 1L)
+            val delTs = mergedDeleted[pl.id] ?: 0L
+            if (delTs >= plTs) return
+            val prev = byId[pl.id]
+            if (prev == null) {
                 byId[pl.id] = pl
+                return
+            }
+            val prevTs = maxOf(prev.updatedAt, prev.createdAt, 1L)
+            if (plTs > prevTs) {
+                byId[pl.id] = pl.copy(
+                    description = pl.description ?: prev.description,
+                    coverImage = pl.coverImage ?: prev.coverImage,
+                    shareId = pl.shareId ?: prev.shareId,
+                    isPublic = pl.isPublic || prev.isPublic,
+                )
+            } else if (plTs == prevTs) {
+                byId[pl.id] = prev.copy(
+                    description = prev.description ?: pl.description,
+                    coverImage = prev.coverImage ?: pl.coverImage,
+                    shareId = prev.shareId ?: pl.shareId,
+                    isPublic = prev.isPublic || pl.isPublic,
+                )
             }
         }
-        val merged = byId.values.toList()
+        for (pl in _playlists.value) consider(pl)
+        for (pl in remotePlaylists) consider(pl)
+
+        val merged = byId.values.sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
         _playlists.value = merged
         persist(merged)
+        persistDeleted(mergedDeleted)
+    }
+
+    private fun persistDeleted(map: Map<String, Long>) {
+        if (!this::prefs.isInitialized) return
+        runCatching {
+            val obj = JSONObject()
+            for ((k, v) in map) obj.put(k, v)
+            prefs.edit().putString(KEY_DELETED_IDS, obj.toString()).apply()
+        }
     }
 
     private fun persist(list: List<LocalPlaylist>) {
@@ -181,6 +304,12 @@ object LocalPlaylistStore {
                 val pObj = JSONObject()
                 pObj.put("id", playlist.id)
                 pObj.put("title", playlist.title)
+                pObj.put("description", playlist.description ?: JSONObject.NULL)
+                pObj.put("coverImage", playlist.coverImage ?: JSONObject.NULL)
+                pObj.put("createdAt", playlist.createdAt)
+                pObj.put("updatedAt", playlist.updatedAt)
+                pObj.put("shareId", playlist.shareId ?: JSONObject.NULL)
+                pObj.put("isPublic", playlist.isPublic)
                 val songsArray = JSONArray()
                 for (song in playlist.songs) {
                     val sObj = JSONObject()

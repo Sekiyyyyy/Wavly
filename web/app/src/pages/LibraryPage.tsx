@@ -1,15 +1,20 @@
 import {
   AlertCircle,
   Camera,
+  Check,
+  Copy,
+  ExternalLink,
   HardDriveDownload,
   Loader2,
   Pencil,
   Play,
   Plus,
   RefreshCw,
+  Share2,
   Shuffle,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
@@ -26,6 +31,7 @@ import { useConnectedAccounts, type RemoteUserPlaylist } from '@/state/connected
 import { useLocalLibrary, type LocalPlaylist } from '@/state/localLibrary';
 import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
+import { publishSharedPlaylist } from '@/state/social';
 import { useUi } from '@/state/ui';
 import { seeAllTracks } from './pageStyles';
 
@@ -84,6 +90,25 @@ export default function LibraryPage() {
   const [syncingKey, setSyncingKey] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [sharingPlaylist, setSharingPlaylist] = useState(false);
+  const [shareModal, setShareModal] = useState<{ name: string; shareUrl: string; shareId: string } | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+
+  const handleShareLocalPlaylist = async (pl: LocalPlaylist) => {
+    setSharingPlaylist(true);
+    setShareError(null);
+    const res = await publishSharedPlaylist(pl);
+    setSharingPlaylist(false);
+    if (res.ok && res.shareUrl && res.shareId) {
+      await navigator.clipboard?.writeText(res.shareUrl).catch(() => {});
+      setCopiedShareLink(true);
+      setShareModal({ name: pl.name, shareUrl: res.shareUrl, shareId: res.shareId });
+      window.setTimeout(() => setCopiedShareLink(false), 2200);
+    } else {
+      setShareError(res.error ?? 'Gagal membuat link share playlist.');
+    }
+  };
 
   const hasConnectedPlatform =
     desktopAccounts.spotify.connected ||
@@ -220,6 +245,15 @@ export default function LibraryPage() {
               )}
               <button
                 type="button"
+                disabled={sharingPlaylist}
+                onClick={() => void handleShareLocalPlaylist(playlist)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-key/35 bg-nav-selected px-3.5 type-callout-emphasized text-key transition-colors hover:bg-key/20 disabled:opacity-60"
+              >
+                {sharingPlaylist ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
+                <span>Share</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => openEditPlaylistModal(playlist.id)}
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-white/[0.1] bg-white/[0.05] px-3.5 type-callout-emphasized text-primary transition-colors hover:bg-white/[0.1]"
               >
@@ -235,8 +269,66 @@ export default function LibraryPage() {
                 <span>Hapus</span>
               </button>
             </div>
+            {shareError && (
+              <p className="mt-2.5 type-caption-1 text-red-400">{shareError}</p>
+            )}
           </div>
         </section>
+
+        {shareModal && (
+          <div
+            className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/70 p-4 backdrop-blur-md"
+            onClick={() => setShareModal(null)}
+          >
+            <div
+              className="w-full max-w-[460px] rounded-[22px] border border-white/12 bg-[#121219]/95 p-5 shadow-2xl backdrop-blur-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="type-title-3-emphasized text-primary">Share Playlist</h3>
+                  <p className="type-caption-1 text-tertiary">Siapa saja dengan link ini bisa membuka &amp; menyimpan &ldquo;{shareModal.name}&rdquo;.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareModal(null)}
+                  className="grid size-8 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="mt-4 flex items-center gap-2 rounded-[12px] border border-divider bg-quinary px-3 py-2.5">
+                <span className="min-w-0 flex-1 truncate type-caption-1 text-primary">{shareModal.shareUrl}</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard?.writeText(shareModal.shareUrl).catch(() => {});
+                    setCopiedShareLink(true);
+                    window.setTimeout(() => setCopiedShareLink(false), 2000);
+                  }}
+                  className="inline-flex h-7 flex-none items-center gap-1 rounded-pill wavly-gradient-bg px-3 type-caption-1 font-semibold text-white"
+                >
+                  {copiedShareLink ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedShareLink ? 'Disalin' : 'Copy'}</span>
+                </button>
+              </div>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sid = shareModal.shareId;
+                    setShareModal(null);
+                    navigate(`/p/${encodeURIComponent(sid)}`);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-divider bg-quinary px-4 type-callout-medium text-primary hover:bg-quaternary"
+                >
+                  <ExternalLink size={14} />
+                  <span>Lihat Halaman Publik</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {playlist.tracks.length === 0 ? (
           <EmptyState

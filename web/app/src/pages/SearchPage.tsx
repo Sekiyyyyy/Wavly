@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { Artwork } from '@/components/music/Artwork';
@@ -12,6 +13,7 @@ import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries'
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+import { searchProfiles, type UserProfile } from '@/state/social';
 
 const KIND_LABEL: Record<MusicItem['kind'], string> = {
   song: 'Song',
@@ -107,6 +109,57 @@ function ResultsSkeleton() {
   );
 }
 
+function MatchingPeople({ query }: { query: string }) {
+  const [people, setPeople] = useState<UserProfile[]>([]);
+  useEffect(() => {
+    let active = true;
+    const q = query.trim();
+    if (q.length < 2) {
+      setPeople([]);
+      return;
+    }
+    void searchProfiles(q, 6).then((rows) => {
+      if (active) setPeople(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [query]);
+
+  if (!people.length) return null;
+  return (
+    <section aria-label="Wavly Profiles" className="mb-6">
+      <h2 className={sectionTitle}>People on Wavly</h2>
+      <div className="mx-(--body-gutter) mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {people.map((u) => (
+          <PrefetchLink
+            key={u.userId}
+            to={`/u/${encodeURIComponent(u.username)}`}
+            className="flex items-center gap-3 rounded-[14px] border border-divider/70 bg-quinary p-3 transition-colors hover:bg-quaternary"
+          >
+            {u.avatarUrl ? (
+              <img
+                src={u.avatarUrl}
+                alt={u.displayName}
+                className="size-11 flex-none rounded-full object-cover"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="grid size-11 flex-none place-items-center rounded-full wavly-gradient-bg font-bold text-white">
+                {(u.displayName[0] || 'W').toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate type-callout-emphasized text-primary">{u.displayName}</div>
+              <div className="truncate type-caption-1 text-tertiary">@{u.username}</div>
+            </div>
+          </PrefetchLink>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Results({ query }: { query: string }) {
   const search = useSearch(query);
   if (search.isError) return <LoadError error={search.error} onRetry={() => void search.refetch()} />;
@@ -114,10 +167,16 @@ function Results({ query }: { query: string }) {
   const results = search.data;
   const shelves = shelvesFor(results);
   if (!results.top.length && !shelves.length) {
-    return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
+    return (
+      <>
+        <MatchingPeople query={query} />
+        <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />
+      </>
+    );
   }
   return (
     <>
+      <MatchingPeople query={query} />
       {results.top.length > 0 && (
         <section aria-label="Top Results">
           <h2 className={sectionTitle}>Top Results</h2>

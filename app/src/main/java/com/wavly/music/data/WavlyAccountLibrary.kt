@@ -15,17 +15,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Persistent on-device library (Liked Songs & Listening History) for native Wavly
- * Google accounts — zero YouTube Music session cookie required.
- *
- * Partitioned by account key (e.g. `google:user@gmail.com`) so switching Google
- * accounts keeps each listener's likes and history isolated, and signing back in
- * with the same Gmail restores everything immediately.
+ * Persistent on-device library (Liked Songs & Listening History + like/unlike tombstones)
+ * for native Wavly Google accounts — synchronized bidirectionally with Supabase Cloud.
  */
 object WavlyAccountLibrary {
     private const val PREF_NAME = "wavly_account_library"
     private const val KEY_PREFIX_LIKED = "liked:"
     private const val KEY_PREFIX_HISTORY = "history:"
+    private const val KEY_PREFIX_LIKED_AT = "liked_at:"
+    private const val KEY_PREFIX_UNLIKED_AT = "unliked_at:"
     private const val DEFAULT_ACCOUNT_KEY = "default"
     private const val MAX_HISTORY = 100
 
@@ -35,6 +33,12 @@ object WavlyAccountLibrary {
 
     @Volatile
     private var activeKey: String = DEFAULT_ACCOUNT_KEY
+
+    @Volatile
+    private var likedAtMap: Map<String, Long> = emptyMap()
+
+    @Volatile
+    private var unlikedAtMap: Map<String, Long> = emptyMap()
 
     private val _likedSongs = MutableStateFlow<List<Song>>(emptyList())
     val likedSongs: StateFlow<List<Song>> = _likedSongs.asStateFlow()
@@ -49,6 +53,10 @@ object WavlyAccountLibrary {
         setActiveAccount(initialAccountKey)
     }
 
+    fun likedAtSnapshot(): Map<String, Long> = likedAtMap
+
+    fun unlikedAtSnapshot(): Map<String, Long> = unlikedAtMap
+
     fun setActiveAccount(accountKey: String?) {
         val nextKey = accountKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: DEFAULT_ACCOUNT_KEY
         synchronized(lock) {
@@ -56,23 +64,35 @@ object WavlyAccountLibrary {
             if (!this::prefs.isInitialized) return
             _likedSongs.value = decodeSongs(prefs.getString(KEY_PREFIX_LIKED + nextKey, null))
             _history.value = decodeSongs(prefs.getString(KEY_PREFIX_HISTORY + nextKey, null))
+            likedAtMap = decodeTsMap(prefs.getString(KEY_PREFIX_LIKED_AT + nextKey, null))
+            unlikedAtMap = decodeTsMap(prefs.getString(KEY_PREFIX_UNLIKED_AT + nextKey, null))
         }
     }
 
     fun isLiked(videoId: String): Boolean =
         _likedSongs.value.any { it.videoId == videoId }
 
-    /** Seeds [LikeState] with every song currently liked in the active Wavly account. */
+    /** Seeds [LikeState] with every song currently liked (or unliked) in the active Wavly account. */
     fun seedLikeState() {
+        val likedIds = _likedSongs.value.mapTo(HashSet()) { it.videoId }
         _likedSongs.value.forEach { song ->
             LikeState.rememberStated(song.videoId, LikeStatus.LIKE)
+        }
+        for ((vid, uTs) in unlikedAtMap) {
+            val lTs = likedAtMap[vid] ?: 0L
+            if (uTs > lTs && vid !in likedIds) {
+                LikeState.rememberStated(vid, LikeStatus.INDIFFERENT)
+            }
         }
     }
 
     fun setLiked(song: Song, liked: Boolean) {
         if (song.videoId.isBlank()) return
+        val now = System.currentTimeMillis()
         val key: String
         val updated: List<Song>
+        val nextLikedAt: Map<String, Long>
+        val nextUnlikedAt: Map<String, Long>
         synchronized(lock) {
             key = activeKey
             val current = _likedSongs.value
@@ -81,9 +101,15 @@ object WavlyAccountLibrary {
             } else {
                 current.filterNot { it.videoId == song.videoId }
             }
+            nextLikedAt = if (liked) likedAtMap + (song.videoId to now) else likedAtMap
+            nextUnlikedAt = if (!liked) unlikedAtMap + (song.videoId to now) else unlikedAtMap
+            likedAtMap = nextLikedAt
+            unlikedAtMap = nextUnlikedAt
             _likedSongs.value = updated
         }
         persistAsync(KEY_PREFIX_LIKED + key, updated)
+        persistTsMapAsync(KEY_PREFIX_LIKED_AT + key, nextLikedAt)
+        persistTsMapAsync(KEY_PREFIX_UNLIKED_AT + key, nextUnlikedAt)
     }
 
     fun setLikedById(videoId: String, liked: Boolean, fallbackSong: Song? = null) {
@@ -100,25 +126,33 @@ object WavlyAccountLibrary {
             )
             setLiked(song, true)
         } else {
+            val now = System.currentTimeMillis()
             val key: String
             val updated: List<Song>
+            val nextUnlikedAt: Map<String, Long>
             synchronized(lock) {
                 key = activeKey
                 updated = _likedSongs.value.filterNot { it.videoId == videoId }
+                nextUnlikedAt = unlikedAtMap + (videoId to now)
+                unlikedAtMap = nextUnlikedAt
                 _likedSongs.value = updated
             }
             persistAsync(KEY_PREFIX_LIKED + key, updated)
+            persistTsMapAsync(KEY_PREFIX_UNLIKED_AT + key, nextUnlikedAt)
         }
     }
 
     fun recordPlay(song: Song) {
         if (song.videoId.isBlank() || song.title.isBlank()) return
+        // Ignore local content:// URIs so cloud history only contains playable streaming tracks.
+        if (song.videoId.startsWith("content://") || song.videoId.startsWith("file://")) return
         val key: String
         val updated: List<Song>
         synchronized(lock) {
             key = activeKey
             val current = _history.value
             val clean = song.sanitized()
+            if (current.firstOrNull()?.videoId == clean.videoId) return
             updated = (listOf(clean) + current.filterNot { it.videoId == clean.videoId })
                 .take(MAX_HISTORY)
             _history.value = updated
@@ -138,28 +172,61 @@ object WavlyAccountLibrary {
         persistAsync(KEY_PREFIX_HISTORY + key, updated)
     }
 
-    /** Merges cloud-synced liked songs and history with on-device records without duplicates. */
-    fun mergeFromCloud(remoteLiked: List<Song>, remoteHistory: List<Song>) {
+    /**
+     * Merges cloud-synced liked songs, history, and like/unlike tombstones with on-device records
+     * without duplicates and without resurrecting songs unliked on another device.
+     */
+    fun mergeFromCloud(
+        remoteLiked: List<Song>,
+        remoteHistory: List<Song>,
+        remoteLikedAt: Map<String, Long> = emptyMap(),
+        remoteUnlikedAt: Map<String, Long> = emptyMap(),
+    ) {
         val key: String
         val mergedLiked: List<Song>
         val mergedHistory: List<Song>
+        val nextLikedAt: Map<String, Long>
+        val nextUnlikedAt: Map<String, Long>
         synchronized(lock) {
             key = activeKey
+            nextLikedAt = mergeTsMaps(likedAtMap, remoteLikedAt)
+            nextUnlikedAt = mergeTsMaps(unlikedAtMap, remoteUnlikedAt)
+            likedAtMap = nextLikedAt
+            unlikedAtMap = nextUnlikedAt
+
             val likedSeen = HashSet<String>()
             mergedLiked = (remoteLiked + _likedSongs.value)
-                .filter { it.videoId.isNotBlank() && likedSeen.add(it.videoId) }
+                .filter { song ->
+                    if (song.videoId.isBlank() || !likedSeen.add(song.videoId)) return@filter false
+                    val lTs = nextLikedAt[song.videoId] ?: 1L
+                    val uTs = nextUnlikedAt[song.videoId] ?: 0L
+                    uTs <= lTs
+                }
                 .map { it.sanitized() }
+
             val histSeen = HashSet<String>()
             mergedHistory = (remoteHistory + _history.value)
                 .filter { it.videoId.isNotBlank() && histSeen.add(it.videoId) }
                 .map { it.sanitized() }
                 .take(MAX_HISTORY)
+
             _likedSongs.value = mergedLiked
             _history.value = mergedHistory
         }
         persistAsync(KEY_PREFIX_LIKED + key, mergedLiked)
         persistAsync(KEY_PREFIX_HISTORY + key, mergedHistory)
+        persistTsMapAsync(KEY_PREFIX_LIKED_AT + key, nextLikedAt)
+        persistTsMapAsync(KEY_PREFIX_UNLIKED_AT + key, nextUnlikedAt)
         seedLikeState()
+    }
+
+    private fun mergeTsMaps(a: Map<String, Long>, b: Map<String, Long>): Map<String, Long> {
+        val out = LinkedHashMap(a)
+        for ((k, v) in b) {
+            val prev = out[k] ?: 0L
+            if (v > prev) out[k] = v
+        }
+        return out
     }
 
     private fun Song.sanitized(): Song = copy(
@@ -175,6 +242,33 @@ object WavlyAccountLibrary {
                 prefs.edit().putString(prefKey, encodeSongs(snapshot)).apply()
             }
         }
+    }
+
+    private fun persistTsMapAsync(prefKey: String, map: Map<String, Long>) {
+        if (!this::prefs.isInitialized) return
+        val copy = HashMap(map)
+        io.launch {
+            runCatching {
+                val obj = JSONObject()
+                for ((k, v) in copy) obj.put(k, v)
+                prefs.edit().putString(prefKey, obj.toString()).apply()
+            }
+        }
+    }
+
+    private fun decodeTsMap(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val map = LinkedHashMap<String, Long>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optLong(k, 0L)
+                if (v > 0L) map[k] = v
+            }
+            map
+        }.getOrDefault(emptyMap())
     }
 
     private fun encodeSongs(songs: List<Song>): String {

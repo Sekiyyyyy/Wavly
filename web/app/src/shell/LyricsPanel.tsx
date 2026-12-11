@@ -1,6 +1,6 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { Check, ChevronDown, Languages, Loader2, Minus, Settings2 } from 'lucide-react';
+import { ArrowDown, Check, ChevronDown, Languages, Loader2, Minus, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCanvas } from '@/data/spotify/canvas';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
@@ -17,12 +17,22 @@ type AmLyricsElement = HTMLElement & {
   currentTime: number;
   ttml?: string;
   showTranslation?: boolean;
+  noAutoAlternates?: boolean;
   interpolate: boolean;
   autoScroll: boolean;
   highlightColor: string;
   fontFamily?: string;
   updateComplete?: Promise<unknown>;
+  isUserScrolling?: boolean;
+  isProgrammaticScroll?: boolean;
+  userScrollTimeoutId?: number;
+  setUserScrolling?: (value: boolean) => void;
+  _handleActiveLineScroll?: (forceScroll?: boolean) => void;
+  fetchLyrics?: () => Promise<void> | void;
+  _onTimeChanged?: (oldTime: number, newTime: number) => void;
 };
+
+const AUTO_RETURN_IDLE_MS = 3200;
 
 /**
  * am-lyrics' own footer offers to fetch from its own providers; ours decide.
@@ -79,14 +89,61 @@ const FULL_SIZE =
 function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTranslation: boolean; full: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<AmLyricsElement | null>(null);
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  const returnTimerRef = useRef<number | null>(null);
+  const pointerInteractingRef = useRef(false);
+  const programmaticGuardUntilRef = useRef(0);
+  const [userScrolledAway, setUserScrolledAway] = useState(false);
+
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId);
+
+  const returnToActiveLine = useCallback(() => {
+    if (returnTimerRef.current !== null) {
+      window.clearTimeout(returnTimerRef.current);
+      returnTimerRef.current = null;
+    }
+    setUserScrolledAway(false);
+
+    const el = element.current;
+    const scroller = scrollerRef.current;
+    if (!el) return;
+
+    programmaticGuardUntilRef.current = performance.now() + 900;
+    if (el.userScrollTimeoutId) {
+      window.clearTimeout(el.userScrollTimeoutId);
+      el.userScrollTimeoutId = undefined;
+    }
+    el.setUserScrolling?.(false);
+
+    const prevTop = scroller?.scrollTop ?? 0;
+    el._handleActiveLineScroll?.(true);
+
+    // Fallback: if `<am-lyrics>` is between lines (gap) or paused so `_handleActiveLineScroll(true)`
+    // didn't move the viewport back to the active line, smoothly scroll the active line into view.
+    if (scroller) {
+      window.requestAnimationFrame(() => {
+        if (!scrollerRef.current) return;
+        const activeLine = scroller.querySelector<HTMLElement>(
+          '.lyrics-line.lyrics-activest, .lyrics-line.active, .lyrics-line.pre-active',
+        );
+        if (!activeLine) return;
+        const desiredTop = Math.max(0, activeLine.offsetTop - Math.round(scroller.clientHeight * 0.3));
+        const moved = Math.abs(scroller.scrollTop - prevTop) > 4;
+        if (!moved && Math.abs(scroller.scrollTop - desiredTop) > 24) {
+          programmaticGuardUntilRef.current = performance.now() + 750;
+          scroller.scrollTo({ top: desiredTop, behavior: 'smooth' });
+        }
+      });
+    }
+  }, []);
 
   useEffect(() => {
     const el = document.createElement('am-lyrics') as AmLyricsElement;
     el.ttml = ttml;
     el.showTranslation = showTranslation;
+    el.noAutoAlternates = true;
     el.interpolate = true;
     el.autoScroll = true;
     el.highlightColor = '#ffffff';
@@ -95,46 +152,125 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
     el.toggleAttribute('data-full', full);
     const onLineClick = (event: Event) => {
       const timestamp = (event as CustomEvent<{ timestamp: number }>).detail?.timestamp;
-      if (typeof timestamp === 'number') usePlayer.getState().seek(timestamp / 1000);
+      if (typeof timestamp === 'number') {
+        if (returnTimerRef.current !== null) {
+          window.clearTimeout(returnTimerRef.current);
+          returnTimerRef.current = null;
+        }
+        setUserScrolledAway(false);
+        programmaticGuardUntilRef.current = performance.now() + 900;
+        usePlayer.getState().seek(timestamp / 1000);
+      }
     };
     el.addEventListener('line-click', onLineClick);
     host.current?.append(el);
     element.current = el;
     const unmounted = new AbortController();
+
+    const scheduleAutoReturn = () => {
+      if (unmounted.signal.aborted) return;
+      if (performance.now() < programmaticGuardUntilRef.current) return;
+      setUserScrolledAway(true);
+      if (returnTimerRef.current !== null) {
+        window.clearTimeout(returnTimerRef.current);
+      }
+      returnTimerRef.current = window.setTimeout(() => {
+        returnTimerRef.current = null;
+        if (!unmounted.signal.aborted) {
+          returnToActiveLine();
+        }
+      }, AUTO_RETURN_IDLE_MS);
+    };
+
     void Promise.resolve(el.updateComplete).then(() => {
       const root = el.shadowRoot;
       if (!root) return;
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(HIDE_FOOTER + TRANSLATION_STYLE + FAR_LINES + FULL_SIZE);
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-      const scroller = root.querySelector('.lyrics-container');
+      const scroller = root.querySelector<HTMLElement>('.lyrics-container');
+      scrollerRef.current = scroller;
       const target = host.current;
-      if (!full || !scroller || !target) return;
-      const fade = () => target.style.setProperty('--lyrics-top-fade', `${Math.min(scroller.scrollTop, 80)}px`);
-      fade();
-      scroller.addEventListener('scroll', fade, { passive: true, signal: unmounted.signal });
+      if (!scroller) return;
+
+      const onManualGesture = () => {
+        scheduleAutoReturn();
+      };
+      const onPointerDown = () => {
+        pointerInteractingRef.current = true;
+      };
+      const onPointerUp = () => {
+        pointerInteractingRef.current = false;
+      };
+      const onScroll = () => {
+        if (full && target) {
+          target.style.setProperty('--lyrics-top-fade', `${Math.min(scroller.scrollTop, 80)}px`);
+        }
+        // Catch scrollbar drags & keyboard scroll that don't fire wheel/touchmove.
+        if (
+          pointerInteractingRef.current ||
+          (!el.isProgrammaticScroll && performance.now() >= programmaticGuardUntilRef.current && el.isUserScrolling)
+        ) {
+          scheduleAutoReturn();
+        }
+      };
+
+      if (full && target) {
+        target.style.setProperty('--lyrics-top-fade', `${Math.min(scroller.scrollTop, 80)}px`);
+      }
+      scroller.addEventListener('wheel', onManualGesture, { passive: true, signal: unmounted.signal });
+      scroller.addEventListener('touchmove', onManualGesture, { passive: true, signal: unmounted.signal });
+      scroller.addEventListener('pointerdown', onPointerDown, { passive: true, signal: unmounted.signal });
+      window.addEventListener('pointerup', onPointerUp, { passive: true, signal: unmounted.signal });
+      scroller.addEventListener('scroll', onScroll, { passive: true, signal: unmounted.signal });
     });
     return () => {
       unmounted.abort();
+      if (returnTimerRef.current !== null) {
+        window.clearTimeout(returnTimerRef.current);
+        returnTimerRef.current = null;
+      }
       el.removeEventListener('line-click', onLineClick);
       el.remove();
       element.current = null;
+      scrollerRef.current = null;
     };
     // Mounted once; updates to TTML and translation toggle are synced below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (element.current && element.current.ttml !== ttml) {
-      element.current.ttml = ttml;
+    setUserScrolledAway(false);
+    if (returnTimerRef.current !== null) {
+      window.clearTimeout(returnTimerRef.current);
+      returnTimerRef.current = null;
     }
-  }, [ttml]);
+  }, [videoId]);
 
   useEffect(() => {
-    if (element.current) {
-      element.current.showTranslation = showTranslation;
+    const el = element.current;
+    if (!el) return;
+    const ttmlChanged = el.ttml !== ttml;
+    if (ttmlChanged) {
+      el.ttml = ttml;
     }
-  }, [showTranslation, ttml]);
+    el.showTranslation = showTranslation;
+    el.noAutoAlternates = true;
+    // CRITICAL: `@uimaxbai/am-lyrics` skips `this.fetchLyrics()` inside `updated()` whenever
+    // `currentTime` changes in the same animation frame! Explicitly re-parse TTML whenever
+    // `ttml` changes (e.g., when async Google Translate finishes injecting Indonesian subtitles).
+    if (ttmlChanged) {
+      programmaticGuardUntilRef.current = performance.now() + 900;
+      void Promise.resolve(el.fetchLyrics?.()).then(() => {
+        if (element.current === el) {
+          el.showTranslation = showTranslation;
+          const t = el.currentTime;
+          el._onTimeChanged?.(t, t);
+          el._handleActiveLineScroll?.(true);
+        }
+      });
+    }
+  }, [ttml, showTranslation]);
 
   useEffect(() => {
     const audio = getAudio();
@@ -233,14 +369,28 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
   }, [deck, videoId, ttml, mixing]);
 
   return (
-    <div
-      ref={host}
-      className={
-        full
-          ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
-          : 'flex min-h-0 flex-1'
-      }
-    />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={host}
+        className={
+          full
+            ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
+            : 'flex min-h-0 flex-1'
+        }
+      />
+      {userScrolledAway && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center">
+          <button
+            type="button"
+            onClick={returnToActiveLine}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-pill border border-white/15 bg-black/65 px-3.5 py-1.5 type-caption-1 font-semibold text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-transform hover:scale-[1.03] hover:bg-black/80 active:scale-[0.98]"
+          >
+            <ArrowDown size={13} className="text-tint" />
+            <span>Kembali ke lirik aktif</span>
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

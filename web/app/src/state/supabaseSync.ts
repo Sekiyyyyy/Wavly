@@ -22,6 +22,9 @@ export interface CloudLibrarySnapshot {
   liked: Track[];
   history: Track[];
   playlists: LocalPlaylist[];
+  likedAt?: Record<string, number>;
+  unlikedAt?: Record<string, number>;
+  deletedPlaylistIds?: Record<string, number>;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -107,6 +110,8 @@ function parseAuthPayload(data: Record<string, unknown>, fallbackRefresh?: strin
 interface SupabaseAuthStore {
   session: SupabaseUserSession | null;
   busy: boolean;
+  syncing: boolean;
+  lastSyncedAt: number | null;
   syncStatus: string | null;
   error: string | null;
   signInWithGoogle: () => Promise<void>;
@@ -118,6 +123,8 @@ interface SupabaseAuthStore {
 export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
   session: loadSavedSession(),
   busy: false,
+  syncing: false,
+  lastSyncedAt: null,
   syncStatus: null,
   error: null,
 
@@ -143,7 +150,7 @@ export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
 
       const redirectTo = isDesktopLoopback
         ? `${window.location.origin}/auth/callback`
-        : `${window.location.origin}/settings`;
+        : `${window.location.origin}/profile`;
 
       const params = new URLSearchParams({
         provider: 'google',
@@ -154,8 +161,6 @@ export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
       const authorizeUrl = `${SUPABASE_URL}/auth/v1/authorize?${params.toString()}`;
 
       if (isDesktopLoopback && desktopBridge?.openExternal) {
-        // Open official Google account chooser in the user's real Chrome/Edge browser;
-        // callback at 127.0.0.1:48219/auth/callback hands `?code=` back to this window.
         await desktopBridge.openExternal(authorizeUrl);
         return;
       }
@@ -168,7 +173,7 @@ export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
 
   signOut: () => {
     persistSession(null);
-    set({ session: null, syncStatus: null, error: null });
+    set({ session: null, syncing: false, lastSyncedAt: null, syncStatus: null, error: null });
   },
 
   setSyncStatus: (syncStatus) => set({ syncStatus }),
@@ -179,7 +184,7 @@ export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
   },
 }));
 
-async function ensureFreshSession(): Promise<SupabaseUserSession | null> {
+export async function ensureFreshSession(): Promise<SupabaseUserSession | null> {
   const cur = useSupabaseAuth.getState().session;
   if (!cur) return null;
   const nowSec = Math.floor(Date.now() / 1000);
@@ -270,7 +275,6 @@ export async function completeSupabaseOAuthCallback(): Promise<boolean> {
   if (!code && !errDesc) return false;
   oauthHandledOnce = true;
 
-  // Strip OAuth params cleanly from the address bar.
   const cleanUrl = new URL(window.location.href);
   cleanUrl.searchParams.delete('code');
   cleanUrl.searchParams.delete('error');
@@ -282,6 +286,17 @@ export async function completeSupabaseOAuthCallback(): Promise<boolean> {
     return false;
   }
   return completeSupabasePkceCode(code!);
+}
+
+function sanitizeTimestampMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 export async function pullCloudLibrary(): Promise<CloudLibrarySnapshot | null> {
@@ -301,14 +316,17 @@ export async function pullCloudLibrary(): Promise<CloudLibrarySnapshot | null> {
     const rows = (await res.json()) as Array<{ data?: Partial<CloudLibrarySnapshot> }>;
     const remote = rows[0]?.data;
     if (!remote) {
-      useSupabaseAuth.getState().setSyncStatus('Cloud synced');
+      useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
       return null;
     }
-    useSupabaseAuth.getState().setSyncStatus('Cloud synced');
+    useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
     return {
       liked: Array.isArray(remote.liked) ? remote.liked : [],
       history: Array.isArray(remote.history) ? remote.history : [],
       playlists: Array.isArray(remote.playlists) ? remote.playlists : [],
+      likedAt: sanitizeTimestampMap(remote.likedAt),
+      unlikedAt: sanitizeTimestampMap(remote.unlikedAt),
+      deletedPlaylistIds: sanitizeTimestampMap(remote.deletedPlaylistIds),
     };
   } catch {
     return null;
@@ -353,7 +371,7 @@ export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Prom
       }),
     });
     if (res.ok) {
-      useSupabaseAuth.getState().setSyncStatus('Cloud synced');
+      useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
       return true;
     }
     return false;

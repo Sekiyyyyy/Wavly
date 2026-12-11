@@ -3,6 +3,7 @@ import { Outlet } from 'react-router';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CreatePlaylistModal } from '@/components/CreatePlaylistModal';
 import { EditPlaylistModal } from '@/components/EditPlaylistModal';
+import { ShareMusicModal } from '@/components/ShareMusicModal';
 import type { Track } from '@/data/music/types';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
@@ -17,6 +18,7 @@ import {
 } from '@/state/localLibrary';
 import { startOfflineLibraryInit } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
+import { ensureMyProfile } from '@/state/social';
 import { completeSupabasePkceCode } from '@/state/supabaseSync';
 import { useUi } from '@/state/ui';
 import { MobileTopBar } from './MobileTopBar';
@@ -141,17 +143,39 @@ export function AppShell() {
   }, []);
   useEffect(() => startLivePresence(), []);
   useEffect(() => {
-    void hydrateNativeLibrary().then(() => syncWithWavlyCloud());
+    void hydrateNativeLibrary().then(() =>
+      syncWithWavlyCloud({ force: true }).then(() => {
+        void ensureMyProfile();
+      }),
+    );
     const win = window as unknown as {
       __wavlyOAuthCallback?: (code: string) => void;
     };
     win.__wavlyOAuthCallback = (code: string) => {
       void completeSupabasePkceCode(code).then((ok) => {
-        if (ok) void syncWithWavlyCloud();
+        if (ok) {
+          void syncWithWavlyCloud({ force: true });
+          void ensureMyProfile();
+        }
       });
     };
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWithWavlyCloud();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncWithWavlyCloud();
+      }
+    }, 45_000);
     return () => {
       delete win.__wavlyOAuthCallback;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(interval);
     };
   }, []);
   useEffect(() => startLocalHistoryTracking(), []);
@@ -189,6 +213,7 @@ export function AppShell() {
         <SidePanel />
         <CreatePlaylistModal />
         <EditPlaylistModal />
+        <ShareMusicModal />
         <ConfirmDialog />
       </div>
       {fullScreen && (

@@ -11,6 +11,7 @@ import {
 
 const STORAGE_KEY = 'wavly:local-library:v1';
 const MAX_HISTORY = 100;
+const SYNC_THROTTLE_MS = 10_000;
 
 export interface LocalPlaylist {
   id: string;
@@ -20,32 +21,59 @@ export interface LocalPlaylist {
   tracks: Track[];
   createdAt: number;
   updatedAt?: number;
+  shareId?: string | null;
+  isPublic?: boolean;
 }
 
 export interface PlaylistMetaPatch {
   name?: string;
   description?: string;
   coverImage?: string | null;
+  shareId?: string | null;
+  isPublic?: boolean;
 }
 
 interface PersistedLibrary {
   liked: Track[];
   history: Track[];
   playlists: LocalPlaylist[];
+  likedAt?: Record<string, number>;
+  unlikedAt?: Record<string, number>;
+  deletedPlaylistIds?: Record<string, number>;
+}
+
+function sanitizeTsMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = v;
+  }
+  return out;
+}
+
+function mergeTsMaps(a?: Record<string, number>, b?: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...(a ?? {}) };
+  for (const [k, v] of Object.entries(b ?? {})) {
+    if (!out[k] || v > out[k]) out[k] = v;
+  }
+  return out;
 }
 
 function loadPersisted(): PersistedLibrary {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { liked: [], history: [], playlists: [] };
+    if (!raw) return { liked: [], history: [], playlists: [], likedAt: {}, unlikedAt: {}, deletedPlaylistIds: {} };
     const parsed = JSON.parse(raw) as Partial<PersistedLibrary>;
     return {
       liked: Array.isArray(parsed.liked) ? parsed.liked : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+      likedAt: sanitizeTsMap(parsed.likedAt),
+      unlikedAt: sanitizeTsMap(parsed.unlikedAt),
+      deletedPlaylistIds: sanitizeTsMap(parsed.deletedPlaylistIds),
     };
   } catch {
-    return { liked: [], history: [], playlists: [] };
+    return { liked: [], history: [], playlists: [], likedAt: {}, unlikedAt: {}, deletedPlaylistIds: {} };
   }
 }
 
@@ -84,16 +112,33 @@ function savePersisted(data: PersistedLibrary): boolean {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     return true;
   } catch {
-    // Even if localStorage quota is tight, native disk storage still succeeds on Desktop.
     return typeof window !== 'undefined' && Boolean(window.wavlyDesktop?.saveLibrary);
   }
 }
 
+function snapshotFromState(s: PersistedLibrary): PersistedLibrary {
+  return {
+    liked: s.liked,
+    history: s.history,
+    playlists: s.playlists,
+    likedAt: s.likedAt ?? {},
+    unlikedAt: s.unlikedAt ?? {},
+    deletedPlaylistIds: s.deletedPlaylistIds ?? {},
+  };
+}
+
 function mergeLibraries(primary: PersistedLibrary, secondary: PersistedLibrary): PersistedLibrary {
+  const likedAt = mergeTsMaps(primary.likedAt, secondary.likedAt);
+  const unlikedAt = mergeTsMaps(primary.unlikedAt, secondary.unlikedAt);
+  const deletedPlaylistIds = mergeTsMaps(primary.deletedPlaylistIds, secondary.deletedPlaylistIds);
+
   const likedSeen = new Set<string>();
   const liked: Track[] = [];
   for (const t of [...primary.liked, ...secondary.liked]) {
     if (!t?.videoId || likedSeen.has(t.videoId)) continue;
+    const lTs = likedAt[t.videoId] ?? 1;
+    const uTs = unlikedAt[t.videoId] ?? 0;
+    if (uTs > lTs) continue; // Unliked more recently on another device!
     likedSeen.add(t.videoId);
     liked.push(t);
   }
@@ -108,21 +153,44 @@ function mergeLibraries(primary: PersistedLibrary, secondary: PersistedLibrary):
   }
 
   const plById = new Map<string, LocalPlaylist>();
-  for (const pl of secondary.playlists) {
-    if (pl?.id && pl?.name) plById.set(pl.id, pl);
-  }
-  for (const pl of primary.playlists) {
-    if (!pl?.id || !pl?.name) continue;
+  const considerPlaylist = (pl: LocalPlaylist) => {
+    if (!pl?.id || !pl?.name) return;
+    const plTs = pl.updatedAt ?? pl.createdAt ?? 1;
+    const delTs = deletedPlaylistIds[pl.id] ?? 0;
+    if (delTs >= plTs) return; // Deleted more recently on another device!
     const prev = plById.get(pl.id);
-    if (!prev || (pl.updatedAt ?? pl.createdAt ?? 0) >= (prev.updatedAt ?? prev.createdAt ?? 0)) {
+    if (!prev) {
       plById.set(pl.id, pl);
+      return;
     }
-  }
+    const prevTs = prev.updatedAt ?? prev.createdAt ?? 1;
+    if (plTs > prevTs) {
+      plById.set(pl.id, {
+        ...pl,
+        // Preserve share metadata & cover/description if the newer peer stripped them.
+        description: pl.description ?? prev.description,
+        coverImage: pl.coverImage !== undefined ? pl.coverImage : prev.coverImage,
+        shareId: pl.shareId ?? prev.shareId,
+        isPublic: pl.isPublic ?? prev.isPublic,
+      });
+    } else if (plTs === prevTs) {
+      plById.set(pl.id, {
+        ...prev,
+        description: prev.description ?? pl.description,
+        coverImage: prev.coverImage ?? pl.coverImage,
+        shareId: prev.shareId ?? pl.shareId,
+        isPublic: prev.isPublic ?? pl.isPublic,
+      });
+    }
+  };
+  for (const pl of secondary.playlists) considerPlaylist(pl);
+  for (const pl of primary.playlists) considerPlaylist(pl);
+
   const playlists = [...plById.values()].sort(
     (a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0),
   );
 
-  return { liked, history, playlists };
+  return { liked, history, playlists, likedAt, unlikedAt, deletedPlaylistIds };
 }
 
 let hydratedOnce = false;
@@ -136,14 +204,8 @@ export async function hydrateNativeLibrary(): Promise<void> {
   hydratedOnce = true;
   try {
     const res = await window.wavlyDesktop.loadLibrary();
-    const cur = useLocalLibrary.getState();
-    const currentSnapshot: PersistedLibrary = {
-      liked: cur.liked,
-      history: cur.history,
-      playlists: cur.playlists,
-    };
+    const currentSnapshot = snapshotFromState(useLocalLibrary.getState());
     if (!res?.ok || !res.data) {
-      // First boot with native disk store: persist any existing localStorage data immediately.
       if (currentSnapshot.liked.length || currentSnapshot.history.length || currentSnapshot.playlists.length) {
         void window.wavlyDesktop.saveLibrary?.(JSON.stringify(currentSnapshot)).catch(() => {});
       }
@@ -154,6 +216,9 @@ export async function hydrateNativeLibrary(): Promise<void> {
       liked: Array.isArray(parsed.liked) ? parsed.liked : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+      likedAt: sanitizeTsMap(parsed.likedAt),
+      unlikedAt: sanitizeTsMap(parsed.unlikedAt),
+      deletedPlaylistIds: sanitizeTsMap(parsed.deletedPlaylistIds),
     };
     const merged = mergeLibraries(disk, currentSnapshot);
     useLocalLibrary.setState(merged);
@@ -162,7 +227,6 @@ export async function hydrateNativeLibrary(): Promise<void> {
     } catch {
       // Ignore localStorage quota
     }
-    // If localStorage had newer entries not yet on disk, flush merged snapshot back to disk.
     if (
       merged.liked.length !== disk.liked.length ||
       merged.history.length !== disk.history.length ||
@@ -175,31 +239,54 @@ export async function hydrateNativeLibrary(): Promise<void> {
   }
 }
 
-/** Completes any pending Google OAuth callback and syncs library with Supabase Cloud. */
-export async function syncWithWavlyCloud(): Promise<void> {
-  if (typeof window === 'undefined') return;
+let syncInFlight: Promise<boolean> | null = null;
+let lastSyncAttemptAt = 0;
+
+/**
+ * Completes any pending Google OAuth callback and bidirectionally syncs library
+ * (Liked Songs, Recently Played, Custom Playlists, and deletions) with Supabase Cloud.
+ */
+export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
   await completeSupabaseOAuthCallback();
-  if (!useSupabaseAuth.getState().session) return;
-  const remote = await pullCloudLibrary();
-  const cur = useLocalLibrary.getState();
-  const localSnap: PersistedLibrary = {
-    liked: cur.liked,
-    history: cur.history,
-    playlists: cur.playlists,
-  };
-  if (remote) {
-    const merged = mergeLibraries(remote, localSnap);
-    useLocalLibrary.setState(merged);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-    } catch {
-      // Ignore quota
-    }
-    scheduleNativeSave(merged);
-    await pushCloudLibraryNow(merged);
-  } else if (localSnap.liked.length || localSnap.history.length || localSnap.playlists.length) {
-    await pushCloudLibraryNow(localSnap);
+  if (!useSupabaseAuth.getState().session) return false;
+
+  const now = Date.now();
+  if (!options?.force && now - lastSyncAttemptAt < SYNC_THROTTLE_MS) {
+    return true;
   }
+  if (syncInFlight) return syncInFlight;
+
+  lastSyncAttemptAt = now;
+  syncInFlight = (async () => {
+    useSupabaseAuth.setState({ syncing: true, syncStatus: 'Syncing…' });
+    try {
+      const remote = await pullCloudLibrary();
+      const localSnap = snapshotFromState(useLocalLibrary.getState());
+      if (remote) {
+        const merged = mergeLibraries(remote, localSnap);
+        useLocalLibrary.setState(merged);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        } catch {
+          // Ignore quota
+        }
+        scheduleNativeSave(merged);
+        const pushed = await pushCloudLibraryNow(merged);
+        return pushed;
+      } else if (localSnap.liked.length || localSnap.history.length || localSnap.playlists.length) {
+        return await pushCloudLibraryNow(localSnap);
+      } else {
+        useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
+        return true;
+      }
+    } finally {
+      useSupabaseAuth.setState({ syncing: false });
+      syncInFlight = null;
+    }
+  })();
+
+  return syncInFlight;
 }
 
 interface LocalLibraryState extends PersistedLibrary {
@@ -230,18 +317,35 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
   isLiked: (videoId) => !!videoId && get().liked.some((t) => t.videoId === videoId),
 
   toggleLike: (track) => {
+    const now = Date.now();
     const exists = get().liked.some((t) => t.videoId === track.videoId);
     const liked = exists ? get().liked.filter((t) => t.videoId !== track.videoId) : [track, ...get().liked];
-    set({ liked });
-    savePersisted({ liked, history: get().history, playlists: get().playlists });
+    const likedAt = { ...(get().likedAt ?? {}) };
+    const unlikedAt = { ...(get().unlikedAt ?? {}) };
+    if (exists) {
+      unlikedAt[track.videoId] = now;
+    } else {
+      likedAt[track.videoId] = now;
+    }
+    const next: PersistedLibrary = {
+      liked,
+      history: get().history,
+      playlists: get().playlists,
+      likedAt,
+      unlikedAt,
+      deletedPlaylistIds: get().deletedPlaylistIds ?? {},
+    };
+    set(next);
+    savePersisted(next);
     return !exists;
   },
 
   recordPlay: (track) => {
     if (!track.videoId || !track.title) return;
     const history = [track, ...get().history.filter((t) => t.videoId !== track.videoId)].slice(0, MAX_HISTORY);
+    const next = snapshotFromState({ ...get(), history });
     set({ history });
-    savePersisted({ liked: get().liked, history, playlists: get().playlists });
+    savePersisted(next);
   },
 
   createPlaylist: (rawName, initialTrack, meta) => {
@@ -254,13 +358,16 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       name,
       ...(description ? { description } : {}),
       ...(coverImage ? { coverImage } : {}),
+      ...(meta?.shareId ? { shareId: meta.shareId } : {}),
+      ...(meta?.isPublic !== undefined ? { isPublic: meta.isPublic } : {}),
       tracks: initialTrack ? [initialTrack] : [],
       createdAt: now,
       updatedAt: now,
     };
     const playlists = [playlist, ...get().playlists];
+    const next = snapshotFromState({ ...get(), playlists });
     set({ playlists });
-    savePersisted({ liked: get().liked, history: get().history, playlists });
+    savePersisted(next);
     return playlist;
   },
 
@@ -280,13 +387,16 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       name,
       ...(description ? { description } : {}),
       ...(coverImage ? { coverImage } : {}),
+      ...(meta?.shareId ? { shareId: meta.shareId } : {}),
+      ...(meta?.isPublic !== undefined ? { isPublic: meta.isPublic } : {}),
       tracks,
       createdAt: now,
       updatedAt: now,
     };
     const playlists = [playlist, ...get().playlists];
+    const next = snapshotFromState({ ...get(), playlists });
     set({ playlists });
-    savePersisted({ liked: get().liked, history: get().history, playlists });
+    savePersisted(next);
     return playlist;
   },
 
@@ -298,17 +408,26 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       const nextName = patch.name !== undefined ? patch.name.trim() || pl.name : pl.name;
       const nextDesc = patch.description !== undefined ? patch.description.trim() || undefined : pl.description;
       const nextCover =
-        patch.coverImage !== undefined ? (patch.coverImage && patch.coverImage.trim() ? patch.coverImage.trim() : null) : pl.coverImage;
+        patch.coverImage !== undefined
+          ? patch.coverImage && patch.coverImage.trim()
+            ? patch.coverImage.trim()
+            : null
+          : pl.coverImage;
+      const nextShareId = patch.shareId !== undefined ? patch.shareId : pl.shareId;
+      const nextIsPublic = patch.isPublic !== undefined ? patch.isPublic : pl.isPublic;
       return {
         ...pl,
         name: nextName,
         description: nextDesc,
         coverImage: nextCover,
+        shareId: nextShareId,
+        isPublic: nextIsPublic,
         updatedAt: Date.now(),
       };
     });
     if (!found) return false;
-    const saved = savePersisted({ liked: get().liked, history: get().history, playlists });
+    const next = snapshotFromState({ ...get(), playlists });
+    const saved = savePersisted(next);
     set({ playlists });
     return saved;
   },
@@ -319,8 +438,9 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       if (pl.tracks.some((t) => t.videoId === track.videoId)) return pl;
       return { ...pl, tracks: [...pl.tracks, track], updatedAt: Date.now() };
     });
+    const next = snapshotFromState({ ...get(), playlists });
     set({ playlists });
-    savePersisted({ liked: get().liked, history: get().history, playlists });
+    savePersisted(next);
   },
 
   removeTrackFromPlaylist: (playlistId, videoId) => {
@@ -329,14 +449,17 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
         ? { ...pl, tracks: pl.tracks.filter((t) => t.videoId !== videoId), updatedAt: Date.now() }
         : pl,
     );
+    const next = snapshotFromState({ ...get(), playlists });
     set({ playlists });
-    savePersisted({ liked: get().liked, history: get().history, playlists });
+    savePersisted(next);
   },
 
   deletePlaylist: (playlistId) => {
     const playlists = get().playlists.filter((pl) => pl.id !== playlistId);
-    set({ playlists });
-    savePersisted({ liked: get().liked, history: get().history, playlists });
+    const deletedPlaylistIds = { ...(get().deletedPlaylistIds ?? {}), [playlistId]: Date.now() };
+    const next = snapshotFromState({ ...get(), playlists, deletedPlaylistIds });
+    set({ playlists, deletedPlaylistIds });
+    savePersisted(next);
   },
 
   exportBackupJson: () => {
@@ -363,9 +486,12 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       const incomingPlaylists = Array.isArray(parsed.playlists) ? parsed.playlists : [];
 
       const cur = get();
+      const now = Date.now();
       const likedIds = new Set(cur.liked.map((t) => t.videoId));
       const newLiked = incomingLiked.filter((t) => t?.videoId && !likedIds.has(t.videoId));
       const liked = [...newLiked, ...cur.liked];
+      const likedAt = { ...(cur.likedAt ?? {}) };
+      for (const t of newLiked) likedAt[t.videoId] = now;
 
       const histSeen = new Set<string>();
       const history = [...cur.history, ...incomingHistory]
@@ -380,8 +506,9 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
       const newPlaylists = incomingPlaylists.filter((p) => p?.id && p?.name && !existingPlIds.has(p.id));
       const playlists = [...newPlaylists, ...cur.playlists];
 
-      set({ liked, history, playlists });
-      savePersisted({ liked, history, playlists });
+      const next = snapshotFromState({ ...cur, liked, history, playlists, likedAt });
+      set(next);
+      savePersisted(next);
       return { ok: true, addedPlaylists: newPlaylists.length, addedLiked: newLiked.length };
     } catch {
       return { ok: false, addedPlaylists: 0, addedLiked: 0, error: 'Invalid Wavly backup JSON file.' };
@@ -389,13 +516,22 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
   },
 
   clearHistory: () => {
+    const next = snapshotFromState({ ...get(), history: [] });
     set({ history: [] });
-    savePersisted({ liked: get().liked, history: [], playlists: get().playlists });
+    savePersisted(next);
   },
 
   clearAll: () => {
-    set({ liked: [], history: [], playlists: [] });
-    savePersisted({ liked: [], history: [], playlists: [] });
+    const empty: PersistedLibrary = {
+      liked: [],
+      history: [],
+      playlists: [],
+      likedAt: {},
+      unlikedAt: {},
+      deletedPlaylistIds: {},
+    };
+    set(empty);
+    savePersisted(empty);
   },
 }));
 

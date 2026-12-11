@@ -30,6 +30,7 @@ const ALLOWED_EXACT_HOSTS: &[&str] = &[
     "youtube.com",
     "jnn-pa.googleapis.com",
     "translate.googleapis.com",
+    "clients5.google.com",
     "open.spotify.com",
     "api-partner.spotify.com",
     "music.apple.com",
@@ -41,6 +42,9 @@ const ALLOWED_EXACT_HOSTS: &[&str] = &[
     "www.last.fm",
     "ws.audioscrobbler.com",
     "lrclib.net",
+    "lh3.googleusercontent.com",
+    "yt3.ggpht.com",
+    "i.ytimg.com",
     "wavly-web.vercel.app",
 ];
 
@@ -459,7 +463,7 @@ async fn handle_rpc(
             let res = state
                 .http
                 .get("https://wavly-web.vercel.app/api/download?info=1")
-                .header("user-agent", "Wavly-Desktop-Rust/1.15.3")
+                .header("user-agent", "Wavly-Desktop-Rust/1.16.0")
                 .header("accept", "application/json")
                 .send()
                 .await;

@@ -1,7 +1,9 @@
-import { ChevronLeft, ChevronRight, Home, PanelRight, Radio } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Home, PanelRight, Radio, User } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PrefetchNavLink } from '@/components/PrefetchLink';
 import { SearchField } from '@/components/music/SearchField';
+import { useSocialStore } from '@/state/social';
+import { useSupabaseAuth } from '@/state/supabaseSync';
 import { useUi } from '@/state/ui';
 
 const navBtn =
@@ -18,6 +20,10 @@ export function TopBar() {
   const [params] = useSearchParams();
   const rightDockOpen = useUi((s) => s.rightDockOpen);
   const toggleRightDock = useUi((s) => s.toggleRightDock);
+  const session = useSupabaseAuth((s) => s.session);
+  const myProfile = useSocialStore((s) => s.myProfile);
+  const displayName = myProfile?.displayName || session?.name || '';
+  const avatarUrl = myProfile?.avatarUrl ?? session?.avatarUrl ?? null;
 
   const initialQuery = location.pathname === '/search' ? (params.get('q') ?? '') : '';
 
@@ -82,6 +88,33 @@ export function TopBar() {
         >
           <PanelRight size={16} strokeWidth={2} />
         </button>
+        <PrefetchNavLink
+          to="/profile"
+          className="inline-flex h-8 flex-none items-center gap-2 rounded-pill border border-divider bg-quinary pr-3 pl-1 type-callout-medium text-secondary transition-colors hover:bg-quaternary hover:text-primary aria-[current=page]:border-key/40 aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary"
+          title={session ? `${displayName} · Wavly Profile` : 'Sign in to Wavly Profile'}
+        >
+          {session ? (
+            avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={displayName}
+                className="size-6 rounded-full object-cover"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="grid size-6 place-items-center rounded-full wavly-gradient-bg text-[11px] font-bold text-white">
+                {(displayName[0] || 'W').toUpperCase()}
+              </span>
+            )
+          ) : (
+            <span className="grid size-6 place-items-center rounded-full bg-white/10 text-secondary">
+              <User size={13} />
+            </span>
+          )}
+          <span className="max-w-[110px] truncate max-md:hidden">
+            {session ? myProfile?.username ? `@${myProfile.username}` : displayName : 'Sign In'}
+          </span>
+        </PrefetchNavLink>
       </div>
     </header>
   );

@@ -18,6 +18,7 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'youtube.com',
   'jnn-pa.googleapis.com',
   'translate.googleapis.com',
+  'clients5.google.com',
   'open.spotify.com',
   'api-partner.spotify.com',
   'music.apple.com',
@@ -28,6 +29,9 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'api.listenbrainz.org',
   'www.last.fm',
   'ws.audioscrobbler.com',
+  'lh3.googleusercontent.com',
+  'yt3.ggpht.com',
+  'i.ytimg.com',
 ]);
 
 const MAX_HEADER_SIZE = 256 * 1024;

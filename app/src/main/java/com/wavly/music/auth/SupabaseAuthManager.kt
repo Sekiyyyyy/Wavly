@@ -37,6 +37,9 @@ data class CloudLibraryData(
     val liked: List<Song>,
     val history: List<Song>,
     val playlists: List<LocalPlaylist>,
+    val likedAt: Map<String, Long> = emptyMap(),
+    val unlikedAt: Map<String, Long> = emptyMap(),
+    val deletedPlaylistIds: Map<String, Long> = emptyMap(),
 )
 
 /**
@@ -72,6 +75,21 @@ object SupabaseAuthManager {
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+
+    private val _lastSyncedAt = MutableStateFlow<Long?>(null)
+    val lastSyncedAt: StateFlow<Long?> = _lastSyncedAt.asStateFlow()
+
+    private val _syncStatus = MutableStateFlow<String?>(null)
+    val syncStatus: StateFlow<String?> = _syncStatus.asStateFlow()
+
+    fun setSyncProgress(syncing: Boolean, status: String? = null, syncedNow: Boolean = false) {
+        _syncing.value = syncing
+        if (status != null) _syncStatus.value = status
+        if (syncedNow) _lastSyncedAt.value = System.currentTimeMillis()
+    }
 
     fun init(context: Context) {
         if (!this::prefs.isInitialized) {
@@ -235,6 +253,9 @@ object SupabaseAuthManager {
                     liked = decodeTracks(data.optJSONArray("liked")),
                     history = decodeTracks(data.optJSONArray("history")),
                     playlists = decodePlaylists(data.optJSONArray("playlists")),
+                    likedAt = decodeTsMap(data.optJSONObject("likedAt")),
+                    unlikedAt = decodeTsMap(data.optJSONObject("unlikedAt")),
+                    deletedPlaylistIds = decodeTsMap(data.optJSONObject("deletedPlaylistIds")),
                 )
             }
         }.getOrNull()
@@ -244,6 +265,9 @@ object SupabaseAuthManager {
         liked: List<Song>,
         history: List<Song>,
         playlists: List<LocalPlaylist>,
+        likedAt: Map<String, Long> = emptyMap(),
+        unlikedAt: Map<String, Long> = emptyMap(),
+        deletedPlaylistIds: Map<String, Long> = emptyMap(),
     ): Boolean = withContext(Dispatchers.IO) {
         val sess = ensureFreshSession() ?: return@withContext false
         runCatching {
@@ -251,6 +275,9 @@ object SupabaseAuthManager {
                 put("liked", encodeTracks(liked))
                 put("history", encodeTracks(history.take(100)))
                 put("playlists", encodePlaylists(playlists))
+                put("likedAt", encodeTsMap(likedAt))
+                put("unlikedAt", encodeTsMap(unlikedAt))
+                put("deletedPlaylistIds", encodeTsMap(deletedPlaylistIds))
             }
             val bodyObj = JSONObject().apply {
                 put("user_id", sess.userId)
@@ -264,7 +291,12 @@ object SupabaseAuthManager {
                 .header("Prefer", "resolution=merge-duplicates")
                 .post(bodyObj.toRequestBody("application/json".toMediaType()))
                 .build()
-            http.newCall(req).execute().use { it.isSuccessful }
+            val ok = http.newCall(req).execute().use { it.isSuccessful }
+            if (ok) {
+                _lastSyncedAt.value = System.currentTimeMillis()
+                _syncStatus.value = "Cloud synced"
+            }
+            ok
         }.getOrDefault(false)
     }
 
@@ -438,16 +470,37 @@ object SupabaseAuthManager {
         }
     }
 
+    private fun encodeTsMap(map: Map<String, Long>): JSONObject = JSONObject().apply {
+        for ((k, v) in map) {
+            if (k.isNotBlank() && v > 0L) put(k, v)
+        }
+    }
+
+    private fun decodeTsMap(obj: JSONObject?): Map<String, Long> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<String, Long>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.optLong(k, 0L)
+            if (k.isNotBlank() && v > 0L) out[k] = v
+        }
+        return out
+    }
+
     private fun encodePlaylists(playlists: List<LocalPlaylist>): JSONArray = JSONArray().apply {
-        val now = System.currentTimeMillis()
         for (pl in playlists) {
             put(
                 JSONObject().apply {
                     put("id", pl.id)
                     put("name", pl.title)
+                    if (!pl.description.isNullOrBlank()) put("description", pl.description)
+                    if (!pl.coverImage.isNullOrBlank()) put("coverImage", pl.coverImage)
                     put("tracks", encodeTracks(pl.songs))
-                    put("createdAt", now)
-                    put("updatedAt", now)
+                    put("createdAt", pl.createdAt)
+                    put("updatedAt", pl.updatedAt)
+                    if (!pl.shareId.isNullOrBlank()) put("shareId", pl.shareId)
+                    put("isPublic", pl.isPublic)
                 },
             )
         }
@@ -455,17 +508,26 @@ object SupabaseAuthManager {
 
     private fun decodePlaylists(arr: JSONArray?): List<LocalPlaylist> {
         if (arr == null) return emptyList()
+        val fallbackNow = System.currentTimeMillis()
         return buildList(arr.length()) {
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id")
                 val name = obj.optString("name").ifBlank { obj.optString("title") }
                 if (id.isBlank() || name.isBlank()) continue
+                val createdAt = obj.optLong("createdAt", fallbackNow).takeIf { it > 0L } ?: fallbackNow
+                val updatedAt = obj.optLong("updatedAt", createdAt).takeIf { it > 0L } ?: createdAt
                 add(
                     LocalPlaylist(
                         id = id,
                         title = name,
                         songs = decodeTracks(obj.optJSONArray("tracks") ?: obj.optJSONArray("songs")),
+                        description = obj.optString("description", "").takeIf { it.isNotBlank() && it != "null" },
+                        coverImage = obj.optString("coverImage", "").takeIf { it.isNotBlank() && it != "null" },
+                        createdAt = createdAt,
+                        updatedAt = updatedAt,
+                        shareId = obj.optString("shareId", "").takeIf { it.isNotBlank() && it != "null" },
+                        isPublic = obj.optBoolean("isPublic", false),
                     ),
                 )
             }

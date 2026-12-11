@@ -10,6 +10,7 @@ import {
   Radio,
   Settings,
   Upload,
+  User,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
@@ -159,6 +160,18 @@ export function Sidebar() {
                 <Radio size={18} strokeWidth={2} />
               </span>
               {!collapsed && <span className={navLabel}>Listen Together</span>}
+            </PrefetchNavLink>
+            <PrefetchNavLink
+              to="/profile"
+              className={navItemClass}
+              title={collapsed ? 'Profile' : undefined}
+              aria-label={collapsed ? 'Profile' : undefined}
+              onClick={close}
+            >
+              <span className={icon}>
+                <User size={18} strokeWidth={2} />
+              </span>
+              {!collapsed && <span className={navLabel}>Profile</span>}
             </PrefetchNavLink>
           </div>
 

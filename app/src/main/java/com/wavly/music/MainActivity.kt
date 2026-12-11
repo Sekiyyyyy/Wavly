@@ -438,6 +438,7 @@ class MainActivity : AppCompatActivity() {
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
         com.wavly.music.auth.SupabaseAuthManager.consumeDeepLink(intent)
+        com.wavly.music.social.WavlySocialRepository.consumeDeepLink(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -546,6 +547,7 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
         com.wavly.music.auth.SupabaseAuthManager.consumeDeepLink(intent)
+        com.wavly.music.social.WavlySocialRepository.consumeDeepLink(intent)
     }
 }
 
@@ -664,6 +666,24 @@ private fun WavlyApp(
     /** Fallback email dialog only when the device has no browser / Custom Tabs handler. */
     var showLocalGoogleEmailDialog by remember { mutableStateOf(false) }
     var localGoogleEmailInput by remember { mutableStateOf("") }
+    var shareCardSong by remember { mutableStateOf<Song?>(null) }
+    var showWavlyProfileSheet by remember { mutableStateOf(false) }
+    var profileSheetHandle by remember { mutableStateOf<String?>(null) }
+    var sharedPlaylistSheetId by remember { mutableStateOf<String?>(null) }
+    val socialScope = rememberCoroutineScope()
+    val pendingSharedPlaylistId by com.wavly.music.social.WavlySocialRepository.pendingSharedPlaylistId.collectAsStateWithLifecycle()
+    val pendingProfileHandle by com.wavly.music.social.WavlySocialRepository.pendingProfileHandle.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingSharedPlaylistId) {
+        val sid = pendingSharedPlaylistId ?: return@LaunchedEffect
+        com.wavly.music.social.WavlySocialRepository.clearPendingSharedPlaylist()
+        sharedPlaylistSheetId = sid
+    }
+    LaunchedEffect(pendingProfileHandle) {
+        val handle = pendingProfileHandle ?: return@LaunchedEffect
+        com.wavly.music.social.WavlySocialRepository.clearPendingProfileHandle()
+        profileSheetHandle = handle
+        showWavlyProfileSheet = true
+    }
     val pendingOAuthCode by com.wavly.music.auth.SupabaseAuthManager.pendingAuthCode.collectAsStateWithLifecycle()
     val pendingOAuthError by com.wavly.music.auth.SupabaseAuthManager.authError.collectAsStateWithLifecycle()
     LaunchedEffect(pendingOAuthCode) {
@@ -677,6 +697,17 @@ private fun WavlyApp(
         val err = pendingOAuthError ?: return@LaunchedEffect
         com.wavly.music.auth.SupabaseAuthManager.clearAuthError()
         Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+    }
+    // Auto-pull Laptop ↔ HP cloud library whenever Wavly returns to the foreground.
+    val lifecycleOwnerForSync = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwnerForSync) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.syncWavlyCloudNow(force = false)
+            }
+        }
+        lifecycleOwnerForSync.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwnerForSync.lifecycle.removeObserver(observer) }
     }
     val launchGoogleSignIn: () -> Unit = {
         // Launch official Google OAuth 2.0 account chooser ("Pilih akun — Lanjutkan ke Wavly")
@@ -4563,11 +4594,7 @@ private fun WavlyApp(
                 )
             } ?: heldSong
             val share: () -> Unit = {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.videoId}")
-                }
-                context.startActivity(Intent.createChooser(sendIntent, song.title))
+                shareCardSong = song
                 songActions = null
             }
             // Navigating has to take the player down with the sheet, or the
@@ -5523,20 +5550,45 @@ private fun WavlyApp(
                 // channel link, not a release, and nobody asked for it)
                 // and off anything with no real browse id behind it.
                 onShare = target.browseId
-                    ?.takeIf { remote && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) }
+                    ?.takeIf {
+                        (remote && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST)) ||
+                            it.startsWith("local:playlist:")
+                    }
                     ?.let { id ->
                         {
-                            val url = if (target.type == BrowseType.PLAYLIST) {
-                                "https://music.youtube.com/playlist?list=${id.removePrefix("VL")}"
+                            if (id.startsWith("local:playlist:")) {
+                                val localPl = com.wavly.music.data.spotify.LocalPlaylistStore.getPlaylist(id)
+                                browseActions = null
+                                if (localPl != null) {
+                                    Toast.makeText(context, "Membuat link share playlist…", Toast.LENGTH_SHORT).show()
+                                    socialScope.launch {
+                                        com.wavly.music.social.WavlySocialRepository.publishSharedPlaylist(localPl).fold(
+                                            onSuccess = { shareUrl ->
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, "${localPl.title} — Playlist di Wavly\n$shareUrl")
+                                                }
+                                                context.startActivity(Intent.createChooser(sendIntent, localPl.title))
+                                            },
+                                            onFailure = { err ->
+                                                Toast.makeText(context, err.message ?: "Gagal share playlist", Toast.LENGTH_LONG).show()
+                                            },
+                                        )
+                                    }
+                                }
                             } else {
-                                "https://music.youtube.com/browse/$id"
+                                val url = if (target.type == BrowseType.PLAYLIST) {
+                                    "https://music.youtube.com/playlist?list=${id.removePrefix("VL")}"
+                                } else {
+                                    "https://music.youtube.com/browse/$id"
+                                }
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, url)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, target.title))
+                                browseActions = null
                             }
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, url)
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, target.title))
-                            browseActions = null
                         }
                     },
                 isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
@@ -5872,11 +5924,62 @@ private fun WavlyApp(
                     viewModel.removeAccount(selected.accountId)
                     showAccountSelector = false
                 },
+                onOpenProfile = {
+                    showAccountSelector = false
+                    profileSheetHandle = null
+                    showWavlyProfileSheet = true
+                },
+                onSyncCloud = {
+                    showAccountSelector = false
+                    viewModel.syncWavlyCloudNow(force = true) { ok ->
+                        Toast.makeText(
+                            context,
+                            if (ok) "Library tersinkron dengan Wavly Cloud!" else "Login akun Google untuk sinkronisasi cloud.",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
                 onOpenSettings = {
                     showAccountSelector = false
                     navigator.push(AppRoute.Settings)
                 },
                 onDismiss = { showAccountSelector = false },
+            )
+        }
+
+        if (showWavlyProfileSheet) {
+            com.wavly.music.ui.components.WavlyProfileSheet(
+                initialUsername = profileSheetHandle,
+                onSignInWithGoogle = launchGoogleSignIn,
+                onSyncNow = { viewModel.syncWavlyCloudNow(force = true) },
+                onPlaySongs = { songs, startIdx ->
+                    if (songs.isNotEmpty()) {
+                        socialScope.launch { controller?.playSongs(songs, startIdx) }
+                    }
+                },
+                onDismiss = {
+                    showWavlyProfileSheet = false
+                    profileSheetHandle = null
+                },
+            )
+        }
+
+        shareCardSong?.let { targetSong ->
+            com.wavly.music.ui.components.AestheticShareCardSheet(
+                song = targetSong,
+                onDismiss = { shareCardSong = null },
+            )
+        }
+
+        sharedPlaylistSheetId?.let { shareId ->
+            com.wavly.music.ui.components.SharedPlaylistImportSheet(
+                shareId = shareId,
+                onPlaySongs = { songs, startIdx ->
+                    if (songs.isNotEmpty()) {
+                        socialScope.launch { controller?.playSongs(songs, startIdx) }
+                    }
+                },
+                onDismiss = { sharedPlaylistSheetId = null },
             )
         }
 

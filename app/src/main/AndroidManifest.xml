@@ -186,6 +186,22 @@
                     android:host="auth-callback" />
             </intent-filter>
 
+            <!-- Wavly Shared Playlists & User Profiles (wavly://playlist/*, wavly://u/*, https://wavly-web.vercel.app/p/*, /u/*) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wavly" android:host="playlist" />
+                <data android:scheme="wavly" android:host="u" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="wavly-web.vercel.app" android:pathPrefix="/p/" />
+                <data android:scheme="https" android:host="wavly-web.vercel.app" android:pathPrefix="/u/" />
+            </intent-filter>
+
             <!--
               YouTube Music links: a song, an album, a playlist or an artist,
               tapped anywhere on the device.

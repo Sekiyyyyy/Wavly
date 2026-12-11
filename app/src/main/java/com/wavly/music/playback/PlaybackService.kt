@@ -4363,7 +4363,12 @@ class PlaybackService : MediaLibraryService() {
     )
 
     private fun registerCurrentPlay() {
-        player?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+        val current = player?.currentMediaItem ?: return
+        current.mediaId.let(PlaybackTracker::onPlaying)
+        // Record every played song into WavlyAccountLibrary so Recently Played syncs across HP ↔ Laptop.
+        current.toSong()?.let { song ->
+            com.wavly.music.data.WavlyAccountLibrary.recordPlay(song)
+        }
     }
 
     /**

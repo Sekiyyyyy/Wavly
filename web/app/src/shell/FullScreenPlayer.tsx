@@ -1,4 +1,4 @@
-import { Maximize, Minimize, X } from 'lucide-react';
+import { Maximize, Minimize, Share2, X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 import {
@@ -368,6 +368,35 @@ export function FullScreenPlayer() {
               className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
               size={17}
             />
+            <button
+              type="button"
+              onClick={() => {
+                const shareTarget =
+                  track ??
+                  (nowPlaying
+                    ? {
+                        videoId: nowPlaying.videoId,
+                        title: nowPlaying.title,
+                        artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
+                        album: null,
+                        durationSec: nowPlaying.durationSec || null,
+                        explicit: false,
+                        thumbnail: nowPlaying.artworkUrl,
+                        index: null,
+                        plays: null,
+                      }
+                    : null);
+                if (shareTarget) {
+                  setFullScreen(false);
+                  useUi.getState().openShareMusicModal(shareTarget);
+                }
+              }}
+              className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
+              aria-label="Share aesthetic music card"
+              title="Share aesthetic music card"
+            >
+              <Share2 size={15} />
+            </button>
             {track && (
               <TrackMenu
                 track={track}

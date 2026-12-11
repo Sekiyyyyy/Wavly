@@ -985,11 +985,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
 
-    /** Rebuilds the Library tab & Playlists picker from on-device Wavly storage for native Google accounts. */
+    /** Rebuilds the Library tab, Playlists picker, and History from on-device/cloud Wavly storage for native Google accounts. */
     private fun refreshLocalLibrarySnapshot() {
-        if (!_signedIn.value || authStore.hasYoutubeSession) return
+        val hasSupabase = com.wavly.music.auth.SupabaseAuthManager.session.value != null
+        if ((!_signedIn.value && !hasSupabase) || authStore.hasYoutubeSession) return
         val localLists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value
         val liked = WavlyAccountLibrary.likedSongs.value
+        val history = WavlyAccountLibrary.history.value
         val userPlaylists = localLists.map { pl ->
             UserPlaylist(
                 playlistId = pl.id,
@@ -997,7 +999,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 subtitle = getApplication<Application>().resources.getQuantityString(
                     R.plurals.song_count_plural, pl.songs.size, pl.songs.size,
                 ),
-                thumbnailUrl = pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                thumbnailUrl = pl.coverImage ?: pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
             )
         }
         _playlists.value = userPlaylists
@@ -1030,7 +1032,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         subtitle = getApplication<Application>().resources.getQuantityString(
                             R.plurals.song_count_plural, pl.songs.size, pl.songs.size,
                         ),
-                        thumbnailUrl = pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                        thumbnailUrl = pl.coverImage ?: pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
                         videoId = null,
                         browseId = pl.browseId,
                     ),
@@ -1044,6 +1046,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 shelves = listOf(HomeShelf(title = "Playlists", items = playlistShelfItems)),
             ),
         )
+        if (history.isNotEmpty()) {
+            _history.value = UiState.Success(history)
+        }
     }
 
     /** Re-fetched rather than cached for the session: playlists are edited here. */
@@ -1796,14 +1801,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 WavlyAccountLibrary.history,
                 com.wavly.music.data.spotify.LocalPlaylistStore.playlists,
             ) { _, _, _ -> Unit }.drop(1).collect {
-                if (_signedIn.value && !authStore.hasYoutubeSession) {
+                if (!authStore.hasYoutubeSession && (_signedIn.value || com.wavly.music.auth.SupabaseAuthManager.session.value != null)) {
                     refreshLocalLibrarySnapshot()
+                }
+                if (com.wavly.music.auth.SupabaseAuthManager.session.value != null) {
                     scheduleSupabaseCloudPush()
                 }
             }
         }
         if (com.wavly.music.auth.SupabaseAuthManager.session.value != null) {
-            viewModelScope.launch { syncWithSupabaseCloud() }
+            viewModelScope.launch { syncWithSupabaseCloud(force = true) }
         }
         // Resume or roll back an account switch that died mid-flight.
         recoverPendingAccountTransition()
@@ -2120,17 +2127,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (_signedIn.value) {
-                launch {
-                    YtMusicRepository.homeRecentlyPlayed()
-                        .onSuccess { shelf ->
-                            if (isCurrentHomeLoad(identity, generation)) {
-                                _homeRecentlyPlayedLoading.value = false
-                                shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
+                if (!authStore.hasYoutubeSession) {
+                    val localRecent = WavlyAccountLibrary.history.value
+                    _homeRecentlyPlayedLoading.value = false
+                    if (localRecent.isNotEmpty()) {
+                        publishHomeShelves(
+                            listOf(
+                                HomeShelf(
+                                    title = "Recently Played",
+                                    items = localRecent.take(20).map { s ->
+                                        ShelfItem(
+                                            title = s.title,
+                                            subtitle = s.artist,
+                                            thumbnailUrl = s.thumbnailUrl,
+                                            videoId = s.videoId,
+                                            browseId = null,
+                                        )
+                                    },
+                                ),
+                            ),
+                            prepend = true,
+                        )
+                    }
+                } else {
+                    launch {
+                        YtMusicRepository.homeRecentlyPlayed()
+                            .onSuccess { shelf ->
+                                if (isCurrentHomeLoad(identity, generation)) {
+                                    _homeRecentlyPlayedLoading.value = false
+                                    shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
+                                }
                             }
-                        }
-                        .onFailure {
-                            if (isCurrentHomeLoad(identity, generation)) _homeRecentlyPlayedLoading.value = false
-                        }
+                            .onFailure {
+                                if (isCurrentHomeLoad(identity, generation)) _homeRecentlyPlayedLoading.value = false
+                            }
+                    }
                 }
             }
             YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
@@ -3882,32 +3913,90 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var cloudPushJob: Job? = null
+    private var cloudSyncJob: Job? = null
+
+    @Volatile
+    private var lastCloudSyncAttemptMs: Long = 0L
 
     private fun scheduleSupabaseCloudPush() {
         if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return
         cloudPushJob?.cancel()
         cloudPushJob = viewModelScope.launch {
-            delay(1500L)
+            delay(1200L)
             com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
                 liked = WavlyAccountLibrary.likedSongs.value,
                 history = WavlyAccountLibrary.history.value,
                 playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+                likedAt = WavlyAccountLibrary.likedAtSnapshot(),
+                unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
+                deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
             )
         }
     }
 
-    private suspend fun syncWithSupabaseCloud() {
-        val remote = com.wavly.music.auth.SupabaseAuthManager.pullLibrary()
-        if (remote != null) {
-            WavlyAccountLibrary.mergeFromCloud(remote.liked, remote.history)
-            com.wavly.music.data.spotify.LocalPlaylistStore.mergeFromCloud(remote.playlists)
-            refreshLocalLibrarySnapshot()
+    /** Public trigger for foreground resume & manual "Sync Now" button. */
+    fun syncWavlyCloudNow(force: Boolean = true, onDone: ((Boolean) -> Unit)? = null) {
+        if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) {
+            onDone?.invoke(false)
+            return
         }
-        com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
-            liked = WavlyAccountLibrary.likedSongs.value,
-            history = WavlyAccountLibrary.history.value,
-            playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
-        )
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCloudSyncAttemptMs < 12_000L) {
+            onDone?.invoke(true)
+            return
+        }
+        if (cloudSyncJob?.isActive == true) return
+        cloudSyncJob = viewModelScope.launch {
+            val ok = syncWithSupabaseCloud(force = force)
+            onDone?.invoke(ok)
+        }
+    }
+
+    private suspend fun syncWithSupabaseCloud(force: Boolean = false): Boolean {
+        if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return false
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCloudSyncAttemptMs < 10_000L) return true
+        lastCloudSyncAttemptMs = now
+
+        com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(syncing = true, status = "Syncing…")
+        return try {
+            val remote = com.wavly.music.auth.SupabaseAuthManager.pullLibrary()
+            if (remote != null) {
+                WavlyAccountLibrary.mergeFromCloud(
+                    remoteLiked = remote.liked,
+                    remoteHistory = remote.history,
+                    remoteLikedAt = remote.likedAt,
+                    remoteUnlikedAt = remote.unlikedAt,
+                )
+                com.wavly.music.data.spotify.LocalPlaylistStore.mergeFromCloud(
+                    remotePlaylists = remote.playlists,
+                    remoteDeletedIds = remote.deletedPlaylistIds,
+                )
+                WavlyAccountLibrary.seedLikeState()
+                refreshLocalLibrarySnapshot()
+                // Refresh Home's Recently Played shelf when synced history arrived from laptop/web.
+                if (!authStore.hasYoutubeSession && WavlyAccountLibrary.history.value.isNotEmpty()) {
+                    homeStale = true
+                }
+            }
+            val pushed = com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+                liked = WavlyAccountLibrary.likedSongs.value,
+                history = WavlyAccountLibrary.history.value,
+                playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+                likedAt = WavlyAccountLibrary.likedAtSnapshot(),
+                unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
+                deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
+            )
+            com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(
+                syncing = false,
+                status = if (pushed) "Cloud synced" else "Sync pending",
+                syncedNow = pushed,
+            )
+            pushed
+        } catch (_: Throwable) {
+            com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(syncing = false, status = "Sync failed")
+            false
+        }
     }
 
     /**
@@ -3923,7 +4012,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         displayName = sess.name,
                         avatarUrl = sess.avatarUrl,
                     )
-                    syncWithSupabaseCloud()
+                    syncWithSupabaseCloud(force = true)
                 },
                 onFailure = { err ->
                     onError(err.message ?: "Google sign-in failed")
