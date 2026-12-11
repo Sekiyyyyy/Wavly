@@ -78,6 +78,13 @@ object PeerListening {
         }.orEmpty()
     }
 
+    /** Raw JSON bytes held for one peer's [month], used to preserve peer buckets during cloud pushes. */
+    fun readMonthBytes(deviceId: String, month: String): ByteArray? = synchronized(lock) {
+        if (!ready) return null
+        val file = File(File(root, deviceId), "$month.json")
+        if (!file.exists()) null else runCatching { file.readBytes() }.getOrNull()
+    }
+
     /**
      * Replaces [deviceId]'s copy of [month] with [bytes] (a month as
      * [BucketMath.canonicalBytes] wrote it) and records [md5] against it.
@@ -85,6 +92,7 @@ object PeerListening {
      */
     fun putMonth(deviceId: String, name: String, updatedAt: Long, month: String, bytes: ByteArray, md5: String) {
         synchronized(lock) {
+            if (!ready) return
             val dir = dir(deviceId)
             val file = File(dir, "$month.json")
             val temporary = File(dir, "$month.json.tmp")

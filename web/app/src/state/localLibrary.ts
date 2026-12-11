@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import type { Track } from '@/data/music/types';
+import {
+  getCloudListeningPeersSnapshot,
+  hasLocalListeningData,
+  mergeRemoteListeningPeers,
+} from '@/state/listeningStats';
 import { usePlayer } from '@/state/player';
 import {
   completeSupabaseOAuthCallback,
@@ -264,6 +269,7 @@ export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise
       const remote = await pullCloudLibrary();
       const localSnap = snapshotFromState(useLocalLibrary.getState());
       if (remote) {
+        mergeRemoteListeningPeers(remote.listeningPeers);
         const merged = mergeLibraries(remote, localSnap);
         useLocalLibrary.setState(merged);
         try {
@@ -272,10 +278,21 @@ export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise
           // Ignore quota
         }
         scheduleNativeSave(merged);
-        const pushed = await pushCloudLibraryNow(merged);
+        const pushed = await pushCloudLibraryNow({
+          ...merged,
+          listeningPeers: getCloudListeningPeersSnapshot(),
+        });
         return pushed;
-      } else if (localSnap.liked.length || localSnap.history.length || localSnap.playlists.length) {
-        return await pushCloudLibraryNow(localSnap);
+      } else if (
+        localSnap.liked.length ||
+        localSnap.history.length ||
+        localSnap.playlists.length ||
+        hasLocalListeningData()
+      ) {
+        return await pushCloudLibraryNow({
+          ...localSnap,
+          listeningPeers: getCloudListeningPeersSnapshot(),
+        });
       } else {
         useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
         return true;
@@ -287,6 +304,16 @@ export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise
   })();
 
   return syncInFlight;
+}
+
+/** Queues a debounced Supabase sync carrying the latest Desktop/Web playtime buckets. */
+export function pushListeningStatsToCloud() {
+  if (!useSupabaseAuth.getState().session) return;
+  const localSnap = snapshotFromState(useLocalLibrary.getState());
+  scheduleCloudLibraryPush({
+    ...localSnap,
+    listeningPeers: getCloudListeningPeersSnapshot(),
+  });
 }
 
 interface LocalLibraryState extends PersistedLibrary {

@@ -3992,6 +3992,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     remotePlaylists = remote.playlists,
                     remoteDeletedIds = remote.deletedPlaylistIds,
                 )
+                com.wavly.music.auth.SupabaseAuthManager.applyRemoteListeningPeers(remote.listeningPeers)
                 WavlyAccountLibrary.seedLikeState()
                 refreshLocalLibrarySnapshot()
                 // Refresh Home's Recently Played shelf when synced history arrived from laptop/web.

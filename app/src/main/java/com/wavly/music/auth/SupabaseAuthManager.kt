@@ -4,10 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import com.wavly.music.data.model.Song
 import com.wavly.music.data.spotify.LocalPlaylist
+import com.wavly.music.data.stats.BucketMath
+import com.wavly.music.data.stats.ListeningStats
+import com.wavly.music.data.stats.PeerListening
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +44,7 @@ data class CloudLibraryData(
     val likedAt: Map<String, Long> = emptyMap(),
     val unlikedAt: Map<String, Long> = emptyMap(),
     val deletedPlaylistIds: Map<String, Long> = emptyMap(),
+    val listeningPeers: JSONObject? = null,
 )
 
 /**
@@ -57,6 +62,7 @@ object SupabaseAuthManager {
     private const val PREF_PLAIN = "wavly_supabase_auth_plain"
     private const val KEY_SESSION = "session_json"
     private const val KEY_PKCE_VERIFIER = "pkce_verifier"
+    private const val KEY_DEVICE_ID = "listening_device_id"
 
     private lateinit var prefs: SharedPreferences
 
@@ -256,9 +262,111 @@ object SupabaseAuthManager {
                     likedAt = decodeTsMap(data.optJSONObject("likedAt")),
                     unlikedAt = decodeTsMap(data.optJSONObject("unlikedAt")),
                     deletedPlaylistIds = decodeTsMap(data.optJSONObject("deletedPlaylistIds")),
+                    listeningPeers = data.optJSONObject("listeningPeers"),
                 )
             }
         }.getOrNull()
+    }
+
+    /** Stable per-install device ID used to isolate this phone's Replay buckets in `listeningPeers`. */
+    fun listeningDeviceId(): String {
+        if (!this::prefs.isInitialized) return "android_default"
+        val saved = prefs.getString(KEY_DEVICE_ID, null)
+        if (!saved.isNullOrBlank() && saved.matches(Regex("^[a-zA-Z0-9_-]{3,64}$"))) return saved
+        val bytes = ByteArray(6)
+        SecureRandom().nextBytes(bytes)
+        val hex = bytes.joinToString("") { "%02x".format(it) }
+        val fresh = "android_$hex"
+        prefs.edit().putString(KEY_DEVICE_ID, fresh).apply()
+        return fresh
+    }
+
+    /**
+     * Merges Desktop, Web, and other devices' listening buckets from Supabase into [PeerListening]
+     * so Android's Replay / Playtime reflects listening across every device without double-counting.
+     */
+    suspend fun applyRemoteListeningPeers(peersObj: JSONObject?): Boolean = withContext(Dispatchers.IO) {
+        if (peersObj == null || peersObj.length() == 0) return@withContext false
+        val myId = listeningDeviceId()
+        val existing = PeerListening.peers().associateBy { it.deviceId }
+        var changed = false
+        val keys = peersObj.keys()
+        while (keys.hasNext()) {
+            val peerId = keys.next()
+            if (peerId == myId || !peerId.matches(Regex("^[a-zA-Z0-9_-]{3,64}$"))) continue
+            val peerJson = peersObj.optJSONObject(peerId) ?: continue
+            val name = peerJson.optString("name").ifBlank { peerId }
+            val updatedAt = peerJson.optLong("updatedAt", System.currentTimeMillis())
+            val monthsObj = peerJson.optJSONObject("months") ?: continue
+            val mKeys = monthsObj.keys()
+            while (mKeys.hasNext()) {
+                val monthKey = mKeys.next()
+                if (!monthKey.matches(Regex("^\\d{4}-\\d{2}$"))) continue
+                val bucketObj = monthsObj.optJSONObject(monthKey) ?: continue
+                runCatching {
+                    val decoded = BucketMath.decode(bucketObj.toString().toByteArray(Charsets.UTF_8))
+                    if (BucketMath.isEmpty(decoded)) return@runCatching
+                    val canonical = BucketMath.canonicalBytes(decoded)
+                    val hash = BucketMath.hash(canonical)
+                    if (existing[peerId]?.months?.get(monthKey) != hash) {
+                        PeerListening.putMonth(peerId, name, updatedAt, monthKey, canonical, hash)
+                        changed = true
+                    }
+                }
+            }
+        }
+        if (changed) {
+            ListeningStats.peersChanged()
+        }
+        changed
+    }
+
+    private suspend fun buildListeningPeersPayload(): JSONObject {
+        val out = JSONObject()
+        val myId = listeningDeviceId()
+        // 1. Preserve every remote peer currently held in PeerListening so Desktop/Web playtime is never wiped.
+        for (peer in PeerListening.peers()) {
+            if (peer.deviceId == myId || !peer.deviceId.matches(Regex("^[a-zA-Z0-9_-]{3,64}$"))) continue
+            val monthsJson = JSONObject()
+            for (monthKey in peer.months.keys) {
+                val raw = PeerListening.readMonthBytes(peer.deviceId, monthKey) ?: continue
+                runCatching { monthsJson.put(monthKey, JSONObject(String(raw, Charsets.UTF_8))) }
+            }
+            if (monthsJson.length() > 0) {
+                out.put(
+                    peer.deviceId,
+                    JSONObject().apply {
+                        put("deviceId", peer.deviceId)
+                        put("name", peer.name.ifBlank { peer.deviceId })
+                        put("updatedAt", peer.updatedAt)
+                        put("months", monthsJson)
+                    },
+                )
+            }
+        }
+        // 2. Attach this Android phone's own local listening buckets (never peer copies).
+        val ownBuckets = runCatching { ListeningStats.exportAll() }.getOrDefault(emptyList())
+        val ownMonths = JSONObject()
+        for (bucket in ownBuckets.takeLast(24)) {
+            if (BucketMath.isEmpty(bucket)) continue
+            runCatching {
+                val raw = String(BucketMath.canonicalBytes(bucket), Charsets.UTF_8)
+                ownMonths.put(bucket.month, JSONObject(raw))
+            }
+        }
+        if (ownMonths.length() > 0) {
+            val deviceLabel = Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "Wavly Android"
+            out.put(
+                myId,
+                JSONObject().apply {
+                    put("deviceId", myId)
+                    put("name", deviceLabel)
+                    put("updatedAt", System.currentTimeMillis())
+                    put("months", ownMonths)
+                },
+            )
+        }
+        return out
     }
 
     suspend fun pushLibrary(
@@ -271,6 +379,7 @@ object SupabaseAuthManager {
     ): Boolean = withContext(Dispatchers.IO) {
         val sess = ensureFreshSession() ?: return@withContext false
         runCatching {
+            val peersJson = buildListeningPeersPayload()
             val dataObj = JSONObject().apply {
                 put("liked", encodeTracks(liked))
                 put("history", encodeTracks(history.take(100)))
@@ -278,6 +387,9 @@ object SupabaseAuthManager {
                 put("likedAt", encodeTsMap(likedAt))
                 put("unlikedAt", encodeTsMap(unlikedAt))
                 put("deletedPlaylistIds", encodeTsMap(deletedPlaylistIds))
+                if (peersJson.length() > 0) {
+                    put("listeningPeers", peersJson)
+                }
             }
             val bodyObj = JSONObject().apply {
                 put("user_id", sess.userId)

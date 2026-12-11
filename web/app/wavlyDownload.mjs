@@ -310,8 +310,8 @@ export async function handleWavlyDownload(req, res, next) {
       version: primaryVersion,
       versions: {
         windows: windowsSetup.version || primaryVersion,
-        android: androidApk.version || '1.16.1',
-        ios: iosIpa.version || '1.16.1',
+        android: androidApk.version || '1.16.2',
+        ios: iosIpa.version || '1.16.2',
       },
       publishedAt: primaryPublishedAt,
       files: {

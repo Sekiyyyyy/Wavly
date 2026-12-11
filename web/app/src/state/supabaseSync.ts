@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import type { LocalPlaylist } from '@/state/localLibrary';
+import {
+  getCloudListeningPeersSnapshot,
+  sanitizeListeningPeers,
+  type CloudListeningPeer,
+} from '@/state/listeningStats';
 import type { Track } from '@/data/music/types';
 
 export const SUPABASE_URL = 'https://rfzbapbrsirnvddklzuk.supabase.co';
@@ -25,6 +30,7 @@ export interface CloudLibrarySnapshot {
   likedAt?: Record<string, number>;
   unlikedAt?: Record<string, number>;
   deletedPlaylistIds?: Record<string, number>;
+  listeningPeers?: Record<string, CloudListeningPeer>;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -327,6 +333,7 @@ export async function pullCloudLibrary(): Promise<CloudLibrarySnapshot | null> {
       likedAt: sanitizeTimestampMap(remote.likedAt),
       unlikedAt: sanitizeTimestampMap(remote.unlikedAt),
       deletedPlaylistIds: sanitizeTimestampMap(remote.deletedPlaylistIds),
+      listeningPeers: sanitizeListeningPeers(remote.listeningPeers),
     };
   } catch {
     return null;
@@ -356,6 +363,10 @@ export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Prom
   const session = await ensureFreshSession();
   if (!session) return false;
   try {
+    const payloadData: CloudLibrarySnapshot = {
+      ...snapshot,
+      listeningPeers: snapshot.listeningPeers ?? getCloudListeningPeersSnapshot(),
+    };
     const res = await fetch(`${SUPABASE_URL}/rest/v1/user_libraries?on_conflict=user_id`, {
       method: 'POST',
       headers: {
@@ -366,7 +377,7 @@ export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Prom
       },
       body: JSON.stringify({
         user_id: session.userId,
-        data: snapshot,
+        data: payloadData,
         updated_at: new Date().toISOString(),
       }),
     });

@@ -12,10 +12,12 @@ import { startAppUpdatePolling } from '@/state/appUpdate';
 import { startConnectedScrobbling } from '@/state/connectedAccounts';
 import {
   hydrateNativeLibrary,
+  pushListeningStatsToCloud,
   startLocalHistoryTracking,
   syncWithWavlyCloud,
   useLocalLibrary,
 } from '@/state/localLibrary';
+import { startDesktopListeningTracker } from '@/state/listeningStats';
 import { startOfflineLibraryInit } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 import { ensureMyProfile } from '@/state/social';
@@ -179,6 +181,7 @@ export function AppShell() {
     };
   }, []);
   useEffect(() => startLocalHistoryTracking(), []);
+  useEffect(() => startDesktopListeningTracker(pushListeningStatsToCloud), []);
   useEffect(() => startOfflineLibraryInit(), []);
   useEffect(() => startAppUpdatePolling(), []);
   useEffect(() => startConnectedScrobbling(), []);

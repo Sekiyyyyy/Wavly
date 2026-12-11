@@ -15,8 +15,8 @@ export const config = {
   iosIpaUrl: (import.meta.env.VITE_IOS_IPA_URL ?? '').trim(),
   appVersion: {
     windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.16.2',
-    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.16.1',
-    ios: (import.meta.env.VITE_IOS_VERSION ?? '').trim() || '1.16.1',
+    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.16.2',
+    ios: (import.meta.env.VITE_IOS_VERSION ?? '').trim() || '1.16.2',
   },
   /** Public Wavly Download Portal URL used by in-app update notifications. */
   downloadPortalUrl: 'https://wavly-web.vercel.app/download',
