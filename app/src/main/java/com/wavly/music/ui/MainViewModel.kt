@@ -3914,6 +3914,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var cloudPushJob: Job? = null
     private var cloudSyncJob: Job? = null
+    private var cloudPollJob: Job? = null
 
     @Volatile
     private var lastCloudSyncAttemptMs: Long = 0L
@@ -3922,7 +3923,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return
         cloudPushJob?.cancel()
         cloudPushJob = viewModelScope.launch {
-            delay(1200L)
+            delay(500L)
             com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
                 liked = WavlyAccountLibrary.likedSongs.value,
                 history = WavlyAccountLibrary.history.value,
@@ -3934,14 +3935,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Public trigger for foreground resume & manual "Sync Now" button. */
-    fun syncWavlyCloudNow(force: Boolean = true, onDone: ((Boolean) -> Unit)? = null) {
+    /** Starts lightweight foreground auto-sync (ON_RESUME) and stops cleanly in background (ON_PAUSE). */
+    fun setForegroundAutoSync(active: Boolean) {
+        if (!active) {
+            cloudPollJob?.cancel()
+            cloudPollJob = null
+            return
+        }
+        syncWavlyCloudNow(force = false)
+        if (cloudPollJob?.isActive == true) return
+        cloudPollJob = viewModelScope.launch {
+            while (true) {
+                delay(18_000L)
+                if (com.wavly.music.auth.SupabaseAuthManager.session.value != null) {
+                    syncWithSupabaseCloud(force = false)
+                }
+            }
+        }
+    }
+
+    /** Silent automatic sync trigger (no manual button needed). */
+    fun syncWavlyCloudNow(force: Boolean = false, onDone: ((Boolean) -> Unit)? = null) {
         if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) {
             onDone?.invoke(false)
             return
         }
         val now = System.currentTimeMillis()
-        if (!force && now - lastCloudSyncAttemptMs < 12_000L) {
+        if (!force && now - lastCloudSyncAttemptMs < 4_000L) {
             onDone?.invoke(true)
             return
         }
@@ -3955,7 +3975,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun syncWithSupabaseCloud(force: Boolean = false): Boolean {
         if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return false
         val now = System.currentTimeMillis()
-        if (!force && now - lastCloudSyncAttemptMs < 10_000L) return true
+        if (!force && now - lastCloudSyncAttemptMs < 4_000L) return true
         lastCloudSyncAttemptMs = now
 
         com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(syncing = true, status = "Syncing…")

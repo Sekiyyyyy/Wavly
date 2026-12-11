@@ -27,7 +27,7 @@ import { useParty } from '@/party/useParty';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useAppUpdate } from '@/state/appUpdate';
 import { useConnectedAccounts } from '@/state/connectedAccounts';
-import { syncWithWavlyCloud, useLocalLibrary } from '@/state/localLibrary';
+import { useLocalLibrary } from '@/state/localLibrary';
 import { useSupabaseAuth } from '@/state/supabaseSync';
 import { formatBytes, useOfflineLibrary } from '@/state/offlineLibrary';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
@@ -285,13 +285,12 @@ export default function SettingsPage() {
             <div className="flex flex-none items-center gap-1.5">
               {cloudSession ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => void syncWithWavlyCloud()}
-                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                  <PrefetchLink
+                    to="/profile"
+                    className="inline-flex h-8 cursor-pointer items-center rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
                   >
-                    Sync
-                  </button>
+                    Profile
+                  </PrefetchLink>
                   <button
                     type="button"
                     onClick={signOutWavlyGoogle}

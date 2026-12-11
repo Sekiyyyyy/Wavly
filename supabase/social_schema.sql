@@ -1,10 +1,46 @@
 -- ============================================================================
--- Wavly Social & Share Schema (v1.16.0)
+-- Wavly Social, Share & Cloud Sync Permissions Schema (v1.16.1)
 -- Paste & Run ONCE in Supabase Dashboard → SQL Editor → New Query
--- Creates: user_profiles, user_follows, shared_playlists + indexes + RLS
+-- Fixes HTTP 401 / 403 (Postgres 42501 permission denied) across ALL 4 tables!
 -- ============================================================================
 
--- 1. Custom User Profiles
+-- 0. Ensure anon & authenticated roles can access schema public
+grant usage on schema public to anon, authenticated;
+
+-- 1. Cloud Sync Table (ensure table + RLS + GRANTs exist for authenticated users)
+create table if not exists public.user_libraries (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_libraries enable row level security;
+
+drop policy if exists "Users can read own library" on public.user_libraries;
+create policy "Users can read own library"
+  on public.user_libraries for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert own library" on public.user_libraries;
+create policy "Users can insert own library"
+  on public.user_libraries for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update own library" on public.user_libraries;
+create policy "Users can update own library"
+  on public.user_libraries for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete own library" on public.user_libraries;
+create policy "Users can delete own library"
+  on public.user_libraries for delete
+  using (auth.uid() = user_id);
+
+grant select, insert, update, delete on table public.user_libraries to authenticated;
+
+
+-- 2. Custom User Profiles
 create table if not exists public.user_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   username text not null,
@@ -43,8 +79,11 @@ create policy "Users can delete own profile"
   on public.user_profiles for delete
   using (auth.uid() = user_id);
 
+grant select on table public.user_profiles to anon, authenticated;
+grant insert, update, delete on table public.user_profiles to authenticated;
 
--- 2. User Follow Graph
+
+-- 3. User Follow Graph
 create table if not exists public.user_follows (
   follower_id uuid not null references auth.users(id) on delete cascade,
   following_id uuid not null references auth.users(id) on delete cascade,
@@ -73,8 +112,11 @@ create policy "Users can unfollow others"
   on public.user_follows for delete
   using (auth.uid() = follower_id);
 
+grant select on table public.user_follows to anon, authenticated;
+grant insert, delete on table public.user_follows to authenticated;
 
--- 3. Spotify-Style Shared Playlists
+
+-- 4. Spotify-Style Shared Playlists
 create table if not exists public.shared_playlists (
   id text primary key,
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -112,3 +154,6 @@ drop policy if exists "Owners can delete shared playlists" on public.shared_play
 create policy "Owners can delete shared playlists"
   on public.shared_playlists for delete
   using (auth.uid() = owner_id);
+
+grant select on table public.shared_playlists to anon, authenticated;
+grant insert, update, delete on table public.shared_playlists to authenticated;

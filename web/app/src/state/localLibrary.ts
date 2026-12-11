@@ -11,7 +11,7 @@ import {
 
 const STORAGE_KEY = 'wavly:local-library:v1';
 const MAX_HISTORY = 100;
-const SYNC_THROTTLE_MS = 10_000;
+const SYNC_THROTTLE_MS = 4_000;
 
 export interface LocalPlaylist {
   id: string;

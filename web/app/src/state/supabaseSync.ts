@@ -342,7 +342,7 @@ export function scheduleCloudLibraryPush(snapshot: CloudLibrarySnapshot) {
   if (cloudPushTimer !== null) clearTimeout(cloudPushTimer);
   cloudPushTimer = setTimeout(() => {
     void pushCloudLibraryNow();
-  }, 1200);
+  }, 450);
 }
 
 export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Promise<boolean> {
@@ -356,7 +356,7 @@ export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Prom
   const session = await ensureFreshSession();
   if (!session) return false;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_libraries`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_libraries?on_conflict=user_id`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -371,8 +371,15 @@ export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Prom
       }),
     });
     if (res.ok) {
-      useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
+      useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now(), error: null });
       return true;
+    }
+    const errText = await res.text().catch(() => '');
+    if (res.status === 401 || res.status === 403 || errText.includes('42501')) {
+      useSupabaseAuth.setState({
+        syncStatus: null,
+        error: 'Izin tabel Supabase belum diberikan (jalankan GRANT di social_schema.sql).',
+      });
     }
     return false;
   } catch {

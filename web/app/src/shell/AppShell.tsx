@@ -170,7 +170,7 @@ export function AppShell() {
       if (document.visibilityState === 'visible') {
         void syncWithWavlyCloud();
       }
-    }, 45_000);
+    }, 15_000);
     return () => {
       delete win.__wavlyOAuthCallback;
       window.removeEventListener('focus', onFocusOrVisible);

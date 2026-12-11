@@ -281,7 +281,7 @@ export default function LibraryPage() {
             onClick={() => setShareModal(null)}
           >
             <div
-              className="w-full max-w-[460px] rounded-[22px] border border-white/12 bg-[#121219]/95 p-5 shadow-2xl backdrop-blur-2xl"
+              className="w-full max-w-[460px] rounded-[20px] border border-divider bg-tertiary p-5 shadow-[0_24px_64px_rgba(0,0,0,0.65)]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
@@ -306,7 +306,7 @@ export default function LibraryPage() {
                     setCopiedShareLink(true);
                     window.setTimeout(() => setCopiedShareLink(false), 2000);
                   }}
-                  className="inline-flex h-7 flex-none items-center gap-1 rounded-pill wavly-gradient-bg px-3 type-caption-1 font-semibold text-white"
+                  className="inline-flex h-7 flex-none cursor-pointer items-center gap-1 rounded-pill bg-key px-3 type-caption-1 font-semibold text-white hover:brightness-110"
                 >
                   {copiedShareLink ? <Check size={12} /> : <Copy size={12} />}
                   <span>{copiedShareLink ? 'Disalin' : 'Copy'}</span>

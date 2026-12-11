@@ -5810,10 +5810,6 @@ private fun WavlyApp(
                     showAccountSelector = false
                     socialHost.openOwnProfile()
                 },
-                onSyncCloud = {
-                    showAccountSelector = false
-                    socialHost.syncNow(context, viewModel)
-                },
                 onOpenSettings = {
                     showAccountSelector = false
                     navigator.push(AppRoute.Settings)

@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Image as ImageIcon, Link2, Loader2, Music2, Sparkles, X } from 'lucide-react';
+import { Check, Download, Image as ImageIcon, Link2, Loader2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sizedArtwork } from '@/lib/artwork';
 import type { Track } from '@/data/music/types';
@@ -7,19 +7,19 @@ import { usePlayer } from '@/state/player';
 import { PUBLIC_WEB_ORIGIN } from '@/state/social';
 import { useUi } from '@/state/ui';
 
-type CardTheme = 'obsidian-glass' | 'liquid-aura' | 'vinyl-minimal';
+type CardStyle = 'glass' | 'poster' | 'paper' | 'obsidian';
 type CardFormat = 'story' | 'square';
 
-interface Palette {
-  primary: [number, number, number];
-  secondary: [number, number, number];
-  deep: [number, number, number];
+interface CoverTone {
+  dark: [number, number, number];
+  mid: [number, number, number];
+  bottom: [number, number, number];
 }
 
-const DEFAULT_PALETTE: Palette = {
-  primary: [250, 45, 72],
-  secondary: [99, 102, 241],
-  deep: [12, 12, 20],
+const DEFAULT_TONE: CoverTone = {
+  dark: [18, 18, 22],
+  mid: [42, 42, 50],
+  bottom: [14, 14, 18],
 };
 
 function rgb(c: [number, number, number], a = 1): string {
@@ -30,75 +30,97 @@ function clampByte(n: number): number {
   return Math.max(0, Math.min(255, Math.round(n)));
 }
 
-function boostSaturation(r: number, g: number, b: number, boost = 1.35): [number, number, number] {
-  const avg = (r + g + b) / 3;
-  return [
-    clampByte(avg + (r - avg) * boost),
-    clampByte(avg + (g - avg) * boost),
-    clampByte(avg + (b - avg) * boost),
-  ];
+let cachedGrainCanvas: HTMLCanvasElement | null = null;
+function getGrainCanvas(): HTMLCanvasElement {
+  if (cachedGrainCanvas) return cachedGrainCanvas;
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const imgData = ctx.createImageData(160, 160);
+    const d = imgData.data;
+    let seed = 1337;
+    for (let i = 0; i < d.length; i += 4) {
+      seed = (seed * 16807) % 2147483647;
+      const v = (seed & 255);
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 16;
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+  cachedGrainCanvas = c;
+  return c;
 }
 
-function extractPalette(img: HTMLImageElement): Palette {
+function applyFilmGrain(ctx: CanvasRenderingContext2D, w: number, h: number, alpha = 0.08) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const pattern = ctx.createPattern(getGrainCanvas(), 'repeat');
+  if (pattern) {
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.restore();
+}
+
+function sampleCoverTone(img: HTMLImageElement): CoverTone {
   try {
-    const sample = document.createElement('canvas');
-    sample.width = 24;
-    sample.height = 24;
-    const ctx = sample.getContext('2d');
-    if (!ctx) return DEFAULT_PALETTE;
+    const s = document.createElement('canvas');
+    s.width = 24;
+    s.height = 24;
+    const ctx = s.getContext('2d');
+    if (!ctx) return DEFAULT_TONE;
     ctx.drawImage(img, 0, 0, 24, 24);
     const { data } = ctx.getImageData(0, 0, 24, 24);
+    let rAll = 0;
+    let gAll = 0;
+    let bAll = 0;
+    let nAll = 0;
+    let rBot = 0;
+    let gBot = 0;
+    let bBot = 0;
+    let nBot = 0;
 
-    let bestSat = -1;
-    let primary: [number, number, number] = [250, 45, 72];
-    let secondSat = -1;
-    let secondary: [number, number, number] = [110, 90, 230];
-    let sumR = 0;
-    let sumG = 0;
-    let sumB = 0;
-    let count = 0;
-
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i]!;
-      const g = data[i + 1]!;
-      const b = data[i + 2]!;
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      const lum = (max + min) / 2;
-      sumR += r;
-      sumG += g;
-      sumB += b;
-      count++;
-      if (lum < 32 || lum > 230) continue;
-      const sat = max === min ? 0 : (max - min) / (255 - Math.abs(2 * lum - 255));
-      if (sat > bestSat) {
-        bestSat = sat;
-        primary = [r, g, b];
-      } else if (
-        sat > secondSat &&
-        Math.abs(r - primary[0]) + Math.abs(g - primary[1]) + Math.abs(b - primary[2]) > 90
-      ) {
-        secondSat = sat;
-        secondary = [r, g, b];
+    for (let y = 0; y < 24; y++) {
+      for (let x = 0; x < 24; x++) {
+        const idx = (y * 24 + x) * 4;
+        const r = data[idx]!;
+        const g = data[idx + 1]!;
+        const b = data[idx + 2]!;
+        rAll += r;
+        gAll += g;
+        bAll += b;
+        nAll++;
+        if (y >= 18) {
+          rBot += r;
+          gBot += g;
+          bBot += b;
+          nBot++;
+        }
       }
     }
-
-    const avgR = count ? sumR / count : 20;
-    const avgG = count ? sumG / count : 20;
-    const avgB = count ? sumB / count : 30;
+    const ar = rAll / Math.max(1, nAll);
+    const ag = gAll / Math.max(1, nAll);
+    const ab = bAll / Math.max(1, nAll);
+    const br = rBot / Math.max(1, nBot);
+    const bg = gBot / Math.max(1, nBot);
+    const bb = bBot / Math.max(1, nBot);
     return {
-      primary: boostSaturation(primary[0], primary[1], primary[2], 1.3),
-      secondary: boostSaturation(secondary[0], secondary[1], secondary[2], 1.25),
-      deep: [clampByte(avgR * 0.16), clampByte(avgG * 0.16), clampByte(avgB * 0.2)],
+      dark: [clampByte(ar * 0.24), clampByte(ag * 0.24), clampByte(ab * 0.26)],
+      mid: [clampByte(ar * 0.62), clampByte(ag * 0.62), clampByte(ab * 0.66)],
+      bottom: [clampByte(br * 0.2), clampByte(bg * 0.2), clampByte(bb * 0.22)],
     };
   } catch {
-    return DEFAULT_PALETTE;
+    return DEFAULT_TONE;
   }
 }
 
 async function loadCorsSafeImage(rawUrl: string | null): Promise<HTMLImageElement | null> {
   if (!rawUrl) return null;
-  const hiRes = sizedArtwork(rawUrl, 640);
+  const hiRes = sizedArtwork(rawUrl, 800);
   const tryLoad = (src: string) =>
     new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();
@@ -108,7 +130,6 @@ async function loadCorsSafeImage(rawUrl: string | null): Promise<HTMLImageElemen
       img.onerror = () => reject(new Error('Image load failed'));
       img.src = src;
     });
-
   try {
     return await tryLoad(hiRes);
   } catch {
@@ -136,14 +157,7 @@ function extractPlainLinesFromTtml(ttml: string | null | undefined): string[] {
   }
 }
 
-function roundRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
@@ -169,7 +183,6 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
     }
   }
   if (cur && lines.length < maxLines) lines.push(cur);
-  // Ellipsize last line if overflowed
   const last = lines[lines.length - 1];
   if (last && ctx.measureText(last).width > maxWidth) {
     let trimmed = last;
@@ -181,45 +194,79 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
   return lines;
 }
 
-function drawWavlyBrandFooter(
+function drawCoverCropped(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+) {
+  const srcRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const dstRatio = dw / Math.max(1, dh);
+  let sx = 0;
+  let sy = 0;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
+  if (srcRatio > dstRatio) {
+    sw = img.naturalHeight * dstRatio;
+    sx = (img.naturalWidth - sw) / 2;
+  } else {
+    sh = img.naturalWidth / dstRatio;
+    sy = (img.naturalHeight - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function drawBlurredBackdrop(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, tone: CoverTone, w: number, h: number) {
+  ctx.fillStyle = rgb(tone.dark, 1);
+  ctx.fillRect(0, 0, w, h);
+  if (img) {
+    ctx.save();
+    ctx.filter = 'blur(88px) saturate(1.45) brightness(0.76)';
+    drawCoverCropped(ctx, img, -140, -140, w + 280, h + 280);
+    ctx.restore();
+    // Soft dark tonal wash for consistent contrast
+    const veil = ctx.createLinearGradient(0, 0, 0, h);
+    veil.addColorStop(0, 'rgba(0,0,0,0.16)');
+    veil.addColorStop(0.5, 'rgba(0,0,0,0.28)');
+    veil.addColorStop(1, 'rgba(0,0,0,0.52)');
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+function drawMinimalWordmark(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   width: number,
-  accent: [number, number, number],
-  lightText = true,
+  light: boolean,
+  rightText?: string,
 ) {
-  // Sonic waveform emblem
-  const bars = [10, 20, 14, 26, 16, 11];
-  const barW = 5;
-  const barGap = 5;
-  const baseY = y + 14;
   ctx.save();
-  bars.forEach((h, i) => {
-    ctx.fillStyle = i % 2 === 0 ? rgb(accent, 0.95) : lightText ? 'rgba(255,255,255,0.82)' : 'rgba(20,20,28,0.82)';
-    roundRectPath(ctx, x + i * (barW + barGap), baseY - h / 2, barW, h, 3);
-    ctx.fill();
-  });
-
-  ctx.font = '800 28px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif';
-  ctx.fillStyle = lightText ? 'rgba(255,255,255,0.94)' : 'rgba(18,18,24,0.92)';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Wavly', x + bars.length * (barW + barGap) + 12, baseY + 1);
+  ctx.font = '700 22px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif';
+  ctx.fillStyle = light ? 'rgba(255,255,255,0.72)' : 'rgba(20,20,24,0.68)';
+  ctx.fillText('WAVLY', x, y);
 
-  ctx.font = '500 21px "DM Sans", system-ui, sans-serif';
-  ctx.fillStyle = lightText ? 'rgba(255,255,255,0.52)' : 'rgba(18,18,24,0.52)';
-  ctx.textAlign = 'right';
-  ctx.fillText('wavly-web.vercel.app', x + width, baseY + 1);
-  ctx.textAlign = 'left';
+  if (rightText) {
+    ctx.font = '500 20px "DM Sans", system-ui, sans-serif';
+    ctx.fillStyle = light ? 'rgba(255,255,255,0.44)' : 'rgba(20,20,24,0.42)';
+    ctx.textAlign = 'right';
+    const trimmed = rightText.length > 34 ? `${rightText.slice(0, 33)}…` : rightText;
+    ctx.fillText(trimmed, x + width, y);
+    ctx.textAlign = 'left';
+  }
   ctx.restore();
 }
 
-function renderAestheticCard(
+function renderEditorialCard(
   canvas: HTMLCanvasElement,
   track: Track,
   img: HTMLImageElement | null,
-  palette: Palette,
-  theme: CardTheme,
+  tone: CoverTone,
+  style: CardStyle,
   format: CardFormat,
   selectedLyrics: string[],
 ) {
@@ -231,265 +278,263 @@ function renderAestheticCard(
   if (!ctx) return;
 
   const artistStr = track.artists.map((a) => a.name).join(', ') || 'Unknown Artist';
+  const albumStr = track.album?.name ?? '';
   const hasLyrics = selectedLyrics.length > 0;
+  const isLight = style === 'paper';
 
-  // 1. Background
-  ctx.fillStyle = theme === 'vinyl-minimal' ? '#0c0c10' : '#08080c';
-  ctx.fillRect(0, 0, W, H);
-
-  if (theme === 'obsidian-glass') {
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, rgb(palette.deep, 1));
-    bgGrad.addColorStop(0.5, '#0b0b12');
-    bgGrad.addColorStop(1, '#07070b');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Dual atmospheric sonic aura glows
-    const g1 = ctx.createRadialGradient(W * 0.22, H * 0.2, 40, W * 0.22, H * 0.2, W * 0.85);
-    g1.addColorStop(0, rgb(palette.primary, 0.56));
-    g1.addColorStop(0.55, rgb(palette.primary, 0.16));
-    g1.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, W, H);
-
-    const g2 = ctx.createRadialGradient(W * 0.85, H * 0.78, 30, W * 0.85, H * 0.78, W * 0.8);
-    g2.addColorStop(0, rgb(palette.secondary, 0.48));
-    g2.addColorStop(0.6, rgb(palette.secondary, 0.12));
-    g2.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, W, H);
-  } else if (theme === 'liquid-aura') {
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, rgb(palette.primary, 0.85));
-    bgGrad.addColorStop(0.52, rgb(palette.secondary, 0.72));
-    bgGrad.addColorStop(1, rgb(palette.deep, 1));
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle dark vignette for crisp text legibility
-    const vig = ctx.createRadialGradient(W / 2, H * 0.42, W * 0.15, W / 2, H * 0.5, H * 0.8);
-    vig.addColorStop(0, 'rgba(8,8,14,0.12)');
-    vig.addColorStop(1, 'rgba(5,5,10,0.68)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, W, H);
-  } else {
-    // Vinyl Minimal — editorial matte charcoal with warm accent spotlight
-    const g1 = ctx.createRadialGradient(W * 0.5, H * 0.26, 20, W * 0.5, H * 0.26, W * 0.85);
-    g1.addColorStop(0, rgb(palette.primary, 0.26));
-    g1.addColorStop(0.6, 'rgba(18,18,24,0.05)');
-    g1.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  // 2. Main Glass Card / Poster Frame
-  const padX = format === 'story' ? 84 : 74;
-  const cardW = W - padX * 2;
-  const cardY = format === 'story' ? (hasLyrics ? 200 : 280) : 74;
-  const cardH = format === 'story' ? (hasLyrics ? 1500 : 1340) : H - 148;
-
-  ctx.save();
-  if (theme === 'obsidian-glass') {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-    ctx.shadowBlur = 72;
-    ctx.shadowOffsetY = 26;
-    roundRectPath(ctx, padX, cardY, cardW, cardH, 48);
-    const cardGrad = ctx.createLinearGradient(padX, cardY, padX + cardW, cardY + cardH);
-    cardGrad.addColorStop(0, 'rgba(26, 26, 36, 0.78)');
-    cardGrad.addColorStop(1, 'rgba(14, 14, 21, 0.88)');
-    ctx.fillStyle = cardGrad;
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.stroke();
-  } else if (theme === 'liquid-aura') {
-    roundRectPath(ctx, padX, cardY, cardW, cardH, 48);
-    ctx.fillStyle = 'rgba(10, 10, 16, 0.34)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.stroke();
-  } else {
-    roundRectPath(ctx, padX, cardY, cardW, cardH, 36);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const innerPad = 64;
-  const contentX = padX + innerPad;
-  const contentW = cardW - innerPad * 2;
-
+  // ---- LYRIC QUOTE MODE (Apple Music / Editorial Typography) ----
   if (hasLyrics) {
-    // LYRIC SHARE CARD LAYOUT (Apple Music / Spotify Lyric Story style!)
-    const artSize = format === 'story' ? 148 : 122;
-    const headerY = cardY + innerPad;
-
-    // Cover thumbnail
-    ctx.save();
-    roundRectPath(ctx, contentX, headerY, artSize, artSize, 22);
-    ctx.clip();
-    if (img) {
-      ctx.drawImage(img, contentX, headerY, artSize, artSize);
+    if (style === 'paper') {
+      ctx.fillStyle = '#F2EFE9';
+      ctx.fillRect(0, 0, W, H);
+    } else if (style === 'obsidian') {
+      ctx.fillStyle = '#0D0D10';
+      ctx.fillRect(0, 0, W, H);
     } else {
-      ctx.fillStyle = rgb(palette.primary, 0.4);
-      ctx.fillRect(contentX, headerY, artSize, artSize);
+      drawBlurredBackdrop(ctx, img, tone, W, H);
+    }
+
+    const padX = format === 'story' ? 92 : 84;
+    const padY = format === 'story' ? 180 : 88;
+    const contentW = W - padX * 2;
+    const artSize = format === 'story' ? 124 : 108;
+
+    // Header: crisp mini cover + title & artist
+    ctx.save();
+    roundRect(ctx, padX, padY, artSize, artSize, 18);
+    ctx.clip();
+    if (img) drawCoverCropped(ctx, img, padX, padY, artSize, artSize);
+    else {
+      ctx.fillStyle = rgb(tone.mid, 1);
+      ctx.fillRect(padX, padY, artSize, artSize);
     }
     ctx.restore();
 
-    // Title & Artist beside cover
-    const textX = contentX + artSize + 30;
-    const textMaxW = contentW - artSize - 30;
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `700 ${format === 'story' ? 40 : 34}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+    const hx = padX + artSize + 28;
+    const hw = contentW - artSize - 28;
     ctx.textBaseline = 'top';
-    const titleLines = wrapText(ctx, track.title, textMaxW, 2);
-    titleLines.forEach((line, i) => {
-      ctx.fillText(line, textX, headerY + 12 + i * (format === 'story' ? 48 : 42));
-    });
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.font = `500 ${format === 'story' ? 30 : 26}px "DM Sans", system-ui, sans-serif`;
-    const artistLines = wrapText(ctx, artistStr, textMaxW, 1);
-    ctx.fillText(artistLines[0] ?? artistStr, textX, headerY + 18 + titleLines.length * (format === 'story' ? 48 : 42));
+    ctx.fillStyle = isLight ? '#141418' : '#FFFFFF';
+    ctx.font = `700 ${format === 'story' ? 36 : 32}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+    const tLines = wrapText(ctx, track.title, hw, 1);
+    ctx.fillText(tLines[0] ?? track.title, hx, padY + (format === 'story' ? 20 : 14));
 
-    // Lyric lines body
-    const lyricFontSize = format === 'story' ? (selectedLyrics.length <= 2 ? 56 : 46) : selectedLyrics.length <= 2 ? 42 : 34;
-    const lyricLineH = Math.round(lyricFontSize * 1.32);
-    ctx.font = `800 ${lyricFontSize}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = isLight ? 'rgba(20,20,24,0.6)' : 'rgba(255,255,255,0.68)';
+    ctx.font = `500 ${format === 'story' ? 28 : 25}px "DM Sans", system-ui, sans-serif`;
+    const aLines = wrapText(ctx, artistStr, hw, 1);
+    ctx.fillText(aLines[0] ?? artistStr, hx, padY + (format === 'story' ? 68 : 56));
 
-    const wrappedLyricRows: string[] = [];
+    // Lyric lines body — generous editorial scale
+    const fontSize = format === 'story' ? (selectedLyrics.length <= 2 ? 64 : 52) : selectedLyrics.length <= 2 ? 46 : 38;
+    const lineH = Math.round(fontSize * 1.24);
+    ctx.font = `700 ${fontSize}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+    ctx.fillStyle = isLight ? '#141418' : '#FFFFFF';
+
+    const rows: string[] = [];
     for (const l of selectedLyrics.slice(0, 4)) {
-      wrappedLyricRows.push(...wrapText(ctx, l, contentW, 2));
+      rows.push(...wrapText(ctx, l, contentW, 2));
+    }
+    const blockH = rows.length * lineH;
+    const bodyTop = padY + artSize + (format === 'story' ? 96 : 52);
+    const bodyBottom = H - (format === 'story' ? 160 : 96);
+    const startY = Math.max(bodyTop, bodyTop + (bodyBottom - bodyTop - blockH) / 2);
+
+    rows.forEach((row, i) => {
+      const y = startY + i * lineH;
+      if (y + lineH <= bodyBottom) ctx.fillText(row, padX, y);
+    });
+
+    drawMinimalWordmark(ctx, padX, H - (format === 'story' ? 112 : 64), contentW, !isLight, albumStr);
+    applyFilmGrain(ctx, W, H, isLight ? 0.045 : 0.07);
+    return;
+  }
+
+  // ---- STYLE 1: FULL-BLEED EDITORIAL POSTER ----
+  if (style === 'poster') {
+    ctx.fillStyle = rgb(tone.bottom, 1);
+    ctx.fillRect(0, 0, W, H);
+    const heroH = format === 'story' ? Math.round(H * 0.74) : Math.round(H * 0.78);
+    if (img) {
+      drawCoverCropped(ctx, img, 0, 0, W, heroH);
+    } else {
+      ctx.fillStyle = rgb(tone.mid, 1);
+      ctx.fillRect(0, 0, W, heroH);
     }
 
-    const totalLyricsH = wrappedLyricRows.length * lyricLineH;
-    const lyricsAreaTop = headerY + artSize + (format === 'story' ? 84 : 44);
-    const lyricsAreaBottom = cardY + cardH - innerPad - 58;
-    const startY = Math.max(lyricsAreaTop, lyricsAreaTop + (lyricsAreaBottom - lyricsAreaTop - totalLyricsH) / 2);
+    // Smooth optical exponential scrim melting artwork seamlessly into deep ink
+    const scrim = ctx.createLinearGradient(0, heroH * 0.34, 0, heroH + 60);
+    scrim.addColorStop(0, rgb(tone.bottom, 0));
+    scrim.addColorStop(0.45, rgb(tone.bottom, 0.32));
+    scrim.addColorStop(0.78, rgb(tone.bottom, 0.88));
+    scrim.addColorStop(1, rgb(tone.bottom, 1));
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, W, H);
+
+    const padX = 82;
+    const contentW = W - padX * 2;
+    const footerY = H - (format === 'story' ? 96 : 58);
+
+    ctx.textBaseline = 'top';
+    ctx.font = `800 ${format === 'story' ? 68 : 54}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+    const titleLines = wrapText(ctx, track.title, contentW, 2);
+    const titleLH = format === 'story' ? 76 : 60;
+
+    ctx.font = `500 ${format === 'story' ? 36 : 30}px "DM Sans", system-ui, sans-serif`;
+    const artistLines = wrapText(ctx, artistStr, contentW, 1);
+
+    const artistY = footerY - (format === 'story' ? 124 : 92);
+    const titleY = artistY - titleLines.length * titleLH - 14;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 ${format === 'story' ? 68 : 54}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+    titleLines.forEach((l, i) => ctx.fillText(l, padX, titleY + i * titleLH));
+
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.font = `500 ${format === 'story' ? 36 : 30}px "DM Sans", system-ui, sans-serif`;
+    ctx.fillText(artistLines[0] ?? artistStr, padX, artistY);
+
+    // Delicate hairline above colophon
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(padX, footerY - 34, contentW, 1.5);
+    drawMinimalWordmark(ctx, padX, footerY, contentW, true, albumStr);
+    applyFilmGrain(ctx, W, H, 0.065);
+    return;
+  }
+
+  // ---- STYLE 2: APPLE GLASS (Real Blurred Artwork + Single Clean Floating Frosted Card) ----
+  if (style === 'glass') {
+    drawBlurredBackdrop(ctx, img, tone, W, H);
+
+    const cardW = format === 'story' ? 840 : 880;
+    const innerPad = 48;
+    const artSize = format === 'story' ? cardW - innerPad * 2 : 520;
+    const cardH = format === 'story' ? artSize + 300 : 880;
+    const cardX = (W - cardW) / 2;
+    const cardY = (H - cardH) / 2;
+
+    // Single refined frosted glass surface
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 70;
+    ctx.shadowOffsetY = 28;
+    roundRect(ctx, cardX, cardY, cardW, cardH, 40);
+    ctx.fillStyle = 'rgba(18, 18, 22, 0.44)';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.stroke();
+    ctx.restore();
+
+    const artX = format === 'story' ? cardX + innerPad : (W - artSize) / 2;
+    const artY = cardY + innerPad;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.35)';
-    ctx.shadowBlur = 18;
-    wrappedLyricRows.forEach((row, idx) => {
-      const y = startY + idx * lyricLineH;
-      if (y + lyricLineH <= lyricsAreaBottom + 12) {
-        ctx.fillText(row, contentX, y);
-      }
-    });
-    ctx.restore();
-  } else {
-    // PURE ALBUM ART AESTHETIC CARD LAYOUT
-    const artSize = format === 'story' ? contentW : 540;
-    const artX = format === 'story' ? contentX : padX + (cardW - artSize) / 2 - (theme === 'vinyl-minimal' ? 46 : 0);
-    const artY = cardY + (format === 'story' ? innerPad + 16 : 62);
-
-    if (theme === 'vinyl-minimal') {
-      // Peeking vinyl disc behind sleeve
-      const cx = artX + artSize * 0.88;
-      const cy = artY + artSize / 2;
-      const radius = artSize * 0.45;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      const discGrad = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius);
-      discGrad.addColorStop(0, '#1e1e26');
-      discGrad.addColorStop(0.6, '#111116');
-      discGrad.addColorStop(1, '#1b1b22');
-      ctx.fillStyle = discGrad;
-      ctx.fill();
-      // Grooves
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 2;
-      for (let r = radius * 0.45; r < radius * 0.94; r += 16) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      // Center label
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 0.28, 0, Math.PI * 2);
-      ctx.fillStyle = rgb(palette.primary, 0.9);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 0.06, 0, Math.PI * 2);
-      ctx.fillStyle = '#0c0c10';
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Album cover with ambient glow
-    ctx.save();
-    ctx.shadowColor = rgb(palette.primary, 0.35);
-    ctx.shadowBlur = 54;
-    ctx.shadowOffsetY = 22;
-    roundRectPath(ctx, artX, artY, artSize, artSize, 32);
-    ctx.fillStyle = '#181822';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    roundRect(ctx, artX, artY, artSize, artSize, 24);
+    ctx.fillStyle = '#18181d';
     ctx.fill();
     ctx.restore();
 
     ctx.save();
-    roundRectPath(ctx, artX, artY, artSize, artSize, 32);
+    roundRect(ctx, artX, artY, artSize, artSize, 24);
     ctx.clip();
-    if (img) {
-      ctx.drawImage(img, artX, artY, artSize, artSize);
-    } else {
-      const ph = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize);
-      ph.addColorStop(0, rgb(palette.primary, 0.7));
-      ph.addColorStop(1, rgb(palette.secondary, 0.7));
-      ctx.fillStyle = ph;
+    if (img) drawCoverCropped(ctx, img, artX, artY, artSize, artSize);
+    else {
+      ctx.fillStyle = rgb(tone.mid, 1);
       ctx.fillRect(artX, artY, artSize, artSize);
     }
     ctx.restore();
 
-    ctx.save();
-    roundRectPath(ctx, artX, artY, artSize, artSize, 32);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-    ctx.stroke();
-    ctx.restore();
+    const tx = cardX + innerPad;
+    const tw = cardW - innerPad * 2;
+    const ty = artY + artSize + (format === 'story' ? 38 : 34);
 
-    // Track Title & Artist
-    const metaY = artY + artSize + (format === 'story' ? 68 : 48);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${format === 'story' ? 54 : 44}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
     ctx.textBaseline = 'top';
-    const titleLines = wrapText(ctx, track.title, contentW, 2);
-    titleLines.forEach((line, i) => {
-      ctx.fillText(line, contentX, metaY + i * (format === 'story' ? 64 : 52));
-    });
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 ${format === 'story' ? 44 : 40}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+    const titleLines = wrapText(ctx, track.title, tw, 2);
+    const tlh = format === 'story' ? 52 : 46;
+    titleLines.forEach((l, i) => ctx.fillText(l, tx, ty + i * tlh));
 
-    const artistY = metaY + titleLines.length * (format === 'story' ? 64 : 52) + 12;
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    ctx.font = `500 ${format === 'story' ? 36 : 30}px "DM Sans", system-ui, sans-serif`;
-    const artistLines = wrapText(ctx, artistStr, contentW, 1);
-    ctx.fillText(artistLines[0] ?? artistStr, contentX, artistY);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = `500 ${format === 'story' ? 30 : 27}px "DM Sans", system-ui, sans-serif`;
+    const artistLines = wrapText(ctx, artistStr, tw, 1);
+    ctx.fillText(artistLines[0] ?? artistStr, tx, ty + titleLines.length * tlh + 8);
 
-    // Decorative Apple-style scrubber capsule
-    if (format === 'story') {
-      const barY = artistY + 84;
-      roundRectPath(ctx, contentX, barY, contentW, 8, 4);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fill();
-      roundRectPath(ctx, contentX, barY, contentW * 0.42, 8, 4);
-      ctx.fillStyle = 'rgba(255,255,255,0.88)';
-      ctx.fill();
-    }
+    drawMinimalWordmark(ctx, tx, cardY + cardH - innerPad + 6, tw, true, albumStr);
+    applyFilmGrain(ctx, W, H, 0.06);
+    return;
   }
 
-  // 3. Wavly Footer Brand Mark
-  drawWavlyBrandFooter(ctx, contentX, cardY + cardH - innerPad - 22, contentW, palette.primary, true);
+  // ---- STYLE 3 & 4: SWISS PRINT (Archival Paper / Matte Obsidian) ----
+  ctx.fillStyle = isLight ? '#F2EFE9' : '#0D0D10';
+  ctx.fillRect(0, 0, W, H);
+
+  const margin = format === 'story' ? 96 : 86;
+  const contentW = W - margin * 2;
+  const artSize = format === 'story' ? contentW : 580;
+  const artX = format === 'story' ? margin : (W - artSize) / 2;
+  const artY = format === 'story' ? 220 : 88;
+
+  // Delicate architectural shadow behind square print cover
+  ctx.save();
+  ctx.shadowColor = isLight ? 'rgba(20, 20, 24, 0.18)' : 'rgba(0, 0, 0, 0.58)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 20;
+  roundRect(ctx, artX, artY, artSize, artSize, 16);
+  ctx.fillStyle = isLight ? '#E6E2DA' : '#18181D';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, artX, artY, artSize, artSize, 16);
+  ctx.clip();
+  if (img) drawCoverCropped(ctx, img, artX, artY, artSize, artSize);
+  else {
+    ctx.fillStyle = rgb(tone.mid, 1);
+    ctx.fillRect(artX, artY, artSize, artSize);
+  }
+  ctx.restore();
+
+  ctx.save();
+  roundRect(ctx, artX, artY, artSize, artSize, 16);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = isLight ? 'rgba(20,20,24,0.08)' : 'rgba(255,255,255,0.09)';
+  ctx.stroke();
+  ctx.restore();
+
+  const metaY = artY + artSize + (format === 'story' ? 68 : 44);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = isLight ? '#141418' : '#F6F6F9';
+  ctx.font = `800 ${format === 'story' ? 56 : 44}px "Wavly SF Pro Display", "DM Sans", system-ui, sans-serif`;
+  const titleLines = wrapText(ctx, track.title, contentW, 2);
+  const tlh = format === 'story' ? 64 : 50;
+  titleLines.forEach((l, i) => ctx.fillText(l, margin, metaY + i * tlh));
+
+  ctx.fillStyle = isLight ? 'rgba(20,20,24,0.62)' : 'rgba(255,255,255,0.62)';
+  ctx.font = `500 ${format === 'story' ? 34 : 28}px "DM Sans", system-ui, sans-serif`;
+  const artistLines = wrapText(ctx, artistStr, contentW, 1);
+  ctx.fillText(artistLines[0] ?? artistStr, margin, metaY + titleLines.length * tlh + 12);
+
+  const footerY = H - (format === 'story' ? 116 : 64);
+  ctx.fillStyle = isLight ? 'rgba(20,20,24,0.12)' : 'rgba(255,255,255,0.12)';
+  ctx.fillRect(margin, footerY - 34, contentW, 1.5);
+  drawMinimalWordmark(ctx, margin, footerY, contentW, !isLight, albumStr);
+  applyFilmGrain(ctx, W, H, isLight ? 0.04 : 0.055);
 }
 
+const STYLE_OPTIONS: { id: CardStyle; label: string; swatch: string }[] = [
+  { id: 'glass', label: 'Glass', swatch: 'linear-gradient(135deg, #2d2d36 0%, #15151b 100%)' },
+  { id: 'poster', label: 'Poster', swatch: 'linear-gradient(180deg, #52525b 0%, #09090b 100%)' },
+  { id: 'paper', label: 'Paper', swatch: '#F2EFE9' },
+  { id: 'obsidian', label: 'Obsidian', swatch: '#0D0D10' },
+];
+
 /**
- * Aesthetic Music Share Card Studio:
- * High-res Story (9:16) & Square (1:1) canvas generator with adaptive cover colors,
- * 3 Sonic Glass presets, optional selectable lyric lines, PNG Download, Copy Image & Track Link.
+ * Clean Editorial Share Card Studio:
+ * Zero AI-slop gimmicks — real blurred artwork + subtle film grain + 4 museum-grade layouts.
  */
 export function ShareMusicModal() {
   const track = useUi((s) => s.shareMusicTrack);
@@ -498,10 +543,10 @@ export function ShareMusicModal() {
   const currentLyrics = useLyrics();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [theme, setTheme] = useState<CardTheme>('obsidian-glass');
+  const [style, setStyle] = useState<CardStyle>('glass');
   const [format, setFormat] = useState<CardFormat>('story');
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
+  const [tone, setTone] = useState<CoverTone>(DEFAULT_TONE);
   const [loadingArt, setLoadingArt] = useState(false);
   const [selectedLines, setSelectedLines] = useState<string[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -520,7 +565,7 @@ export function ShareMusicModal() {
     void loadCorsSafeImage(track.thumbnail).then((loaded) => {
       if (!active) return;
       setImg(loaded);
-      setPalette(loaded ? extractPalette(loaded) : DEFAULT_PALETTE);
+      setTone(loaded ? sampleCoverTone(loaded) : DEFAULT_TONE);
       setLoadingArt(false);
     });
     return () => {
@@ -530,12 +575,12 @@ export function ShareMusicModal() {
 
   useEffect(() => {
     if (!track || !canvasRef.current) return;
-    renderAestheticCard(canvasRef.current, track, img, palette, theme, format, selectedLines);
-  }, [track, img, palette, theme, format, selectedLines]);
+    renderEditorialCard(canvasRef.current, track, img, tone, style, format, selectedLines);
+  }, [track, img, tone, style, format, selectedLines]);
 
   const flashStatus = useCallback((msg: string) => {
     setStatusMsg(msg);
-    window.setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 2400);
+    window.setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 2200);
   }, []);
 
   if (!track) return null;
@@ -555,10 +600,10 @@ export function ShareMusicModal() {
     if (!canvas) return;
     const safeTitle = track.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
     const link = document.createElement('a');
-    link.download = `wavly-${safeTitle}-${format}.png`;
+    link.download = `wavly-${safeTitle}-${style}-${format}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    flashStatus('Kartu PNG berhasil diunduh!');
+    flashStatus('PNG disimpan');
   };
 
   const handleCopyImage = async () => {
@@ -566,10 +611,10 @@ export function ShareMusicModal() {
     if (!canvas) return;
     try {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('Gagal membuat PNG');
+      if (!blob) throw new Error('PNG error');
       if (navigator.clipboard && 'ClipboardItem' in window) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        flashStatus('Gambar disalin! Siap paste ke IG / WA / Discord');
+        flashStatus('Gambar disalin ke clipboard');
         return;
       }
       handleDownloadPng();
@@ -580,60 +625,56 @@ export function ShareMusicModal() {
 
   const handleCopyLink = async () => {
     await navigator.clipboard?.writeText(trackUrl).catch(() => {});
-    flashStatus('Link lagu disalin!');
+    flashStatus('Link lagu disalin');
   };
 
   return (
     <div
-      className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/75 p-4 backdrop-blur-lg"
+      className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/72 p-4 backdrop-blur-md"
       onClick={close}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-[920px] flex-col overflow-hidden rounded-[26px] border border-white/12 bg-[#111117]/95 shadow-[0_30px_90px_rgba(0,0,0,0.7)] backdrop-blur-2xl"
+        className="flex max-h-[88vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[22px] border border-white/[0.1] bg-[#141418]/95 shadow-[0_32px_96px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-divider px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-8 place-items-center rounded-full wavly-gradient-bg text-white">
-              <Sparkles size={15} />
-            </span>
-            <div>
-              <h2 className="type-title-3-emphasized text-primary">Share Music Card</h2>
-              <p className="type-caption-1 text-tertiary">Desain kartu aesthetic siap share ke Story &amp; Status</p>
-            </div>
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+          <div className="min-w-0">
+            <h2 className="truncate type-body-reduced-emphasized text-primary">{track.title}</h2>
+            <p className="truncate type-caption-1 text-tertiary">
+              {track.artists.map((a) => a.name).join(', ') || 'Share'}
+            </p>
           </div>
           <button
             type="button"
             onClick={close}
-            className="grid size-8 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+            className="grid size-7 flex-none place-items-center rounded-full text-secondary hover:bg-white/[0.08] hover:text-primary"
             aria-label="Close"
           >
-            <X size={17} />
+            <X size={16} />
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-[minmax(0,1fr)_340px]">
-          {/* Live High-Res Preview Stage */}
-          <div className="relative flex min-h-[360px] items-center justify-center rounded-[20px] border border-white/8 bg-black/45 p-5">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,1fr)_300px]">
+          {/* Preview Stage */}
+          <div className="relative flex min-h-[340px] items-center justify-center rounded-[16px] bg-black/50 p-4">
             {loadingArt && (
-              <div className="absolute inset-0 z-10 grid place-items-center rounded-[20px] bg-black/40 backdrop-blur-xs">
-                <Loader2 size={22} className="animate-spin text-white" />
+              <div className="absolute inset-0 z-10 grid place-items-center rounded-[16px] bg-black/35">
+                <Loader2 size={20} className="animate-spin text-white/80" />
               </div>
             )}
             <canvas
               ref={canvasRef}
-              className={`max-h-[540px] w-auto rounded-[18px] shadow-[0_20px_60px_rgba(0,0,0,0.65)] ${
+              className={`max-h-[500px] w-auto rounded-[12px] shadow-[0_18px_52px_rgba(0,0,0,0.6)] ${
                 format === 'story' ? 'aspect-[9/16]' : 'aspect-square'
               }`}
             />
           </div>
 
-          {/* Studio Controls */}
+          {/* Minimal Controls */}
           <div className="flex flex-col gap-5">
-            {/* Aspect Ratio */}
             <div>
-              <div className="type-caption-1 font-semibold uppercase tracking-[0.06em] text-tertiary">Ukuran</div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="type-caption-2 font-semibold uppercase tracking-[0.06em] text-tertiary">Format</div>
+              <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-[11px] bg-white/[0.05] p-1">
                 {(
                   [
                     { id: 'story', label: 'Story 9:16' },
@@ -644,10 +685,8 @@ export function ShareMusicModal() {
                     key={opt.id}
                     type="button"
                     onClick={() => setFormat(opt.id)}
-                    className={`h-9 rounded-[11px] border type-callout-medium transition-colors ${
-                      format === opt.id
-                        ? 'border-key/50 bg-nav-selected text-primary'
-                        : 'border-divider bg-quinary text-secondary hover:text-primary'
+                    className={`h-8 rounded-[8px] type-caption-1 font-medium transition-colors ${
+                      format === opt.id ? 'bg-white/[0.14] text-primary' : 'text-secondary hover:text-primary'
                     }`}
                   >
                     {opt.label}
@@ -656,52 +695,51 @@ export function ShareMusicModal() {
               </div>
             </div>
 
-            {/* Visual Theme */}
             <div>
-              <div className="type-caption-1 font-semibold uppercase tracking-[0.06em] text-tertiary">Gaya Visual</div>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'obsidian-glass', label: 'Obsidian' },
-                    { id: 'liquid-aura', label: 'Liquid Aura' },
-                    { id: 'vinyl-minimal', label: 'Vinyl' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setTheme(opt.id)}
-                    className={`h-9 rounded-[11px] border type-caption-1 font-semibold transition-colors ${
-                      theme === opt.id
-                        ? 'border-key/50 bg-nav-selected text-primary'
-                        : 'border-divider bg-quinary text-secondary hover:text-primary'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div className="type-caption-2 font-semibold uppercase tracking-[0.06em] text-tertiary">Style</div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {STYLE_OPTIONS.map((opt) => {
+                  const active = style === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setStyle(opt.id)}
+                      className={`flex items-center gap-2.5 rounded-[11px] border px-3 py-2 text-left transition-colors ${
+                        active
+                          ? 'border-white/30 bg-white/[0.1] text-primary'
+                          : 'border-white/[0.07] bg-white/[0.03] text-secondary hover:bg-white/[0.07] hover:text-primary'
+                      }`}
+                    >
+                      <span
+                        className="size-4 flex-none rounded-full border border-white/20"
+                        style={{ background: opt.swatch }}
+                      />
+                      <span className="type-caption-1 font-medium">{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Optional Lyric Picker */}
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex items-center justify-between">
-                <span className="type-caption-1 font-semibold uppercase tracking-[0.06em] text-tertiary">
-                  Lirik di Kartu (Opsional · Maks 4)
-                </span>
-                {selectedLines.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLines([])}
-                    className="type-caption-2 text-key hover:underline"
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-              {availableLyrics.length > 0 ? (
-                <div className="mt-2 max-h-[190px] overflow-y-auto rounded-[13px] border border-divider bg-quinary/70 p-2">
-                  <div className="flex flex-col gap-1">
+            {availableLyrics.length > 0 && (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex items-center justify-between">
+                  <span className="type-caption-2 font-semibold uppercase tracking-[0.06em] text-tertiary">
+                    Lyric Quote {selectedLines.length > 0 ? `(${selectedLines.length}/4)` : ''}
+                  </span>
+                  {selectedLines.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLines([])}
+                      className="type-caption-2 text-secondary hover:text-primary"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 max-h-[168px] overflow-y-auto rounded-[11px] border border-white/[0.08] bg-white/[0.03] p-1.5">
+                  <div className="flex flex-col gap-0.5">
                     {availableLyrics.slice(0, 40).map((line, i) => {
                       const active = selectedLines.includes(line);
                       return (
@@ -709,10 +747,10 @@ export function ShareMusicModal() {
                           key={`${i}-${line}`}
                           type="button"
                           onClick={() => toggleLyricLine(line)}
-                          className={`rounded-[9px] px-2.5 py-1.5 text-left type-caption-1 transition-colors ${
+                          className={`rounded-[7px] px-2.5 py-1.5 text-left type-caption-1 transition-colors ${
                             active
-                              ? 'bg-key text-white font-semibold'
-                              : 'text-secondary hover:bg-quaternary hover:text-primary'
+                              ? 'bg-white text-black font-semibold'
+                              : 'text-secondary hover:bg-white/[0.07] hover:text-primary'
                           }`}
                         >
                           {line}
@@ -721,36 +759,30 @@ export function ShareMusicModal() {
                     })}
                   </div>
                 </div>
-              ) : (
-                <div className="mt-2 flex items-center gap-2 rounded-[12px] border border-divider bg-quinary/50 px-3 py-2.5 type-caption-1 text-tertiary">
-                  <Music2 size={14} className="flex-none" />
-                  <span>Putar lagu ini untuk memilih kutipan lirik di kartu share.</span>
-                </div>
-              )}
-            </div>
-
-            {statusMsg && (
-              <div className="flex items-center gap-1.5 rounded-[11px] border border-emerald-500/30 bg-emerald-500/12 px-3 py-2 type-caption-1 text-emerald-300">
-                <Check size={14} />
-                <span>{statusMsg}</span>
               </div>
             )}
 
-            {/* Primary Actions */}
-            <div className="flex flex-col gap-2">
+            <div className="mt-auto flex flex-col gap-2">
+              {statusMsg && (
+                <div className="flex items-center gap-1.5 px-1 type-caption-1 text-green">
+                  <Check size={13} />
+                  <span>{statusMsg}</span>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-pill wavly-gradient-bg type-callout-emphasized text-white shadow-md transition-transform hover:brightness-110 active:scale-[0.98]"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-pill bg-white type-callout-emphasized text-black transition-opacity hover:opacity-90"
               >
                 <Download size={15} />
-                <span>Download PNG (HD)</span>
+                <span>Download PNG</span>
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => void handleCopyImage()}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill border border-divider bg-quinary type-caption-1 font-semibold text-primary hover:bg-quaternary"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill bg-white/[0.08] type-caption-1 font-medium text-primary hover:bg-white/[0.14]"
                 >
                   <ImageIcon size={14} />
                   <span>Copy Image</span>
@@ -758,21 +790,10 @@ export function ShareMusicModal() {
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill border border-divider bg-quinary type-caption-1 font-semibold text-primary hover:bg-quaternary"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill bg-white/[0.08] type-caption-1 font-medium text-primary hover:bg-white/[0.14]"
                 >
                   <Link2 size={14} />
                   <span>Copy Link</span>
-                </button>
-              </div>
-              <div className="flex items-center justify-between rounded-[10px] border border-divider/60 bg-black/25 px-3 py-1.5 type-caption-2 text-tertiary">
-                <span className="truncate">{trackUrl}</span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLink()}
-                  className="ml-2 text-secondary hover:text-primary"
-                  aria-label="Copy link"
-                >
-                  <Copy size={12} />
                 </button>
               </div>
             </div>

@@ -151,7 +151,7 @@ export async function ensureMyProfile(): Promise<UserProfile | null> {
     const candidates = [base, `${base.slice(0, 19)}_${suffix}`];
 
     for (const candidate of candidates) {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/user_profiles`, {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/user_profiles?on_conflict=user_id`, {
         method: 'POST',
         headers: {
           apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -229,7 +229,7 @@ export async function updateMyProfile(patch: {
   };
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_profiles`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_profiles?on_conflict=user_id`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -244,10 +244,13 @@ export async function updateMyProfile(patch: {
       if (checkMissingTable(res.status, errText)) {
         return { ok: false, error: 'Tabel profil belum dibuat di Supabase (jalankan social_schema.sql).' };
       }
+      if (res.status === 401 || res.status === 403 || errText.includes('42501')) {
+        return { ok: false, error: `Izin akses Supabase ditolak (HTTP ${res.status}) — jalankan SQL GRANT di Supabase.` };
+      }
       if (res.status === 409 || errText.includes('23505') || errText.includes('username')) {
         return { ok: false, error: `Username @${nextUsername} sudah dipakai orang lain.` };
       }
-      return { ok: false, error: 'Gagal menyimpan profil. Coba lagi.' };
+      return { ok: false, error: `Gagal menyimpan profil (HTTP ${res.status}).` };
     }
     const rows = (await res.json()) as Record<string, unknown>[];
     const parsed = rows[0] ? parseProfileRow(rows[0]) : null;
@@ -488,39 +491,80 @@ export async function publishSharedPlaylist(
     await ensureMyProfile();
   }
 
-  const shareId = playlist.shareId?.trim() || randomShareId();
-  const payload = {
-    id: shareId,
-    owner_id: session.userId,
-    source_playlist_id: playlist.id,
-    name: playlist.name,
-    description: playlist.description ?? '',
-    cover_image: playlist.coverImage ?? null,
-    tracks: playlist.tracks,
-    is_public: true,
-    updated_at: new Date().toISOString(),
-  };
-
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/shared_playlists?on_conflict=owner_id,source_playlist_id`,
+    // 1. Check if this playlist already has a published share row (keeps URL stable across devices).
+    let existingId: string | null = null;
+    const lookupRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/shared_playlists?owner_id=eq.${encodeURIComponent(session.userId)}&source_playlist_id=eq.${encodeURIComponent(playlist.id)}&select=id&limit=1`,
       {
-        method: 'POST',
         headers: {
           apikey: SUPABASE_PUBLISHABLE_KEY,
           Authorization: `Bearer ${session.accessToken}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation,resolution=merge-duplicates',
         },
-        body: JSON.stringify(payload),
       },
     );
+    if (lookupRes.ok) {
+      const existingRows = (await lookupRes.json()) as Array<{ id?: string }>;
+      if (existingRows[0]?.id) existingId = existingRows[0].id;
+    } else {
+      const txt = await lookupRes.text().catch(() => '');
+      if (checkMissingTable(lookupRes.status, txt)) {
+        return { ok: false, error: 'Tabel shared_playlists belum siap di Supabase (jalankan social_schema.sql).' };
+      }
+      if (lookupRes.status === 401 || lookupRes.status === 403 || txt.includes('42501')) {
+        return { ok: false, error: 'Izin tabel shared_playlists belum di-GRANT di Supabase SQL Editor.' };
+      }
+    }
+
+    const shareId = existingId || playlist.shareId?.trim() || randomShareId();
+    const res = existingId
+      ? await fetch(`${SUPABASE_URL}/rest/v1/shared_playlists?id=eq.${encodeURIComponent(existingId)}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${session.accessToken}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation',
+          },
+          body: JSON.stringify({
+            name: playlist.name,
+            description: playlist.description ?? '',
+            cover_image: playlist.coverImage ?? null,
+            tracks: playlist.tracks,
+            is_public: true,
+            updated_at: new Date().toISOString(),
+          }),
+        })
+      : await fetch(`${SUPABASE_URL}/rest/v1/shared_playlists`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${session.accessToken}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation',
+          },
+          body: JSON.stringify({
+            id: shareId,
+            owner_id: session.userId,
+            source_playlist_id: playlist.id,
+            name: playlist.name,
+            description: playlist.description ?? '',
+            cover_image: playlist.coverImage ?? null,
+            tracks: playlist.tracks,
+            is_public: true,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       if (checkMissingTable(res.status, txt)) {
         return { ok: false, error: 'Tabel shared_playlists belum dibuat di Supabase (jalankan social_schema.sql).' };
       }
-      return { ok: false, error: 'Gagal mempublikasikan playlist.' };
+      if (res.status === 401 || res.status === 403 || txt.includes('42501')) {
+        return { ok: false, error: 'Izin akses tabel Supabase ditolak (HTTP 403) — jalankan SQL GRANT di Supabase.' };
+      }
+      return { ok: false, error: `Gagal mempublikasikan playlist (HTTP ${res.status}).` };
     }
     const rows = (await res.json()) as Array<Record<string, unknown>>;
     const finalId = (typeof rows[0]?.id === 'string' && rows[0].id) || shareId;

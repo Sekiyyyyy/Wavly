@@ -186,7 +186,7 @@ object WavlySocialRepository {
                 put("is_public", true)
             }.toString()
             val req = Request.Builder()
-                .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_profiles")
+                .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_profiles?on_conflict=user_id")
                 .header("apikey", SupabaseAuthManager.SUPABASE_PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer ${sess.accessToken}")
                 .header("Content-Type", "application/json")
@@ -218,6 +218,10 @@ object WavlySocialRepository {
         username: String,
         bio: String,
         isPublic: Boolean,
+        avatarUrl: String? = null,
+        bannerUrl: String? = null,
+        overrideAvatar: Boolean = false,
+        overrideBanner: Boolean = false,
     ): Result<WavlyUserProfile> = withContext(Dispatchers.IO) {
         val sess = SupabaseAuthManager.ensureFreshSession()
             ?: return@withContext Result.failure(IllegalStateException("Silakan login dengan akun Wavly terlebih dahulu."))
@@ -232,19 +236,21 @@ object WavlySocialRepository {
             return@withContext Result.failure(IllegalArgumentException("Nama tampilan tidak boleh kosong."))
         }
         val cur = _myProfile.value
+        val nextAvatar = if (overrideAvatar) avatarUrl else (cur?.avatarUrl ?: sess.avatarUrl)
+        val nextBanner = if (overrideBanner) bannerUrl else cur?.bannerUrl
         val payload = JSONObject().apply {
             put("user_id", sess.userId)
             put("username", cleanHandle)
             put("display_name", cleanName)
             put("bio", bio.trim().take(220))
-            put("avatar_url", (cur?.avatarUrl ?: sess.avatarUrl) ?: JSONObject.NULL)
-            put("banner_url", cur?.bannerUrl ?: JSONObject.NULL)
+            put("avatar_url", nextAvatar ?: JSONObject.NULL)
+            put("banner_url", nextBanner ?: JSONObject.NULL)
             put("is_public", isPublic)
         }.toString()
 
         runCatching {
             val req = Request.Builder()
-                .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_profiles")
+                .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_profiles?on_conflict=user_id")
                 .header("apikey", SupabaseAuthManager.SUPABASE_PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer ${sess.accessToken}")
                 .header("Content-Type", "application/json")
@@ -256,6 +262,9 @@ object WavlySocialRepository {
                 if (!res.isSuccessful) {
                     if (checkMissingTable(res.code, txt)) {
                         error("Jalankan social_schema.sql di Supabase SQL Editor terlebih dahulu.")
+                    }
+                    if (res.code == 401 || res.code == 403 || txt.contains("42501")) {
+                        error("Izin akses Supabase ditolak (HTTP ${res.code}) — jalankan SQL GRANT di Supabase.")
                     }
                     if (res.code == 409 || txt.contains("23505")) {
                         error("Username @$cleanHandle sudah dipakai pengguna lain.")
@@ -379,6 +388,50 @@ object WavlySocialRepository {
         }.getOrDefault(WavlyFollowStats())
     }
 
+    suspend fun listFollowProfiles(targetUserId: String, followers: Boolean): List<WavlyUserProfile> =
+        withContext(Dispatchers.IO) {
+            if (targetUserId.isBlank()) return@withContext emptyList()
+            val hasAuth = SupabaseAuthManager.session.value != null
+            runCatching {
+                val url = if (followers) {
+                    "${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_follows?following_id=eq.${Uri.encode(targetUserId)}&select=follower_id&limit=80"
+                } else {
+                    "${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_follows?follower_id=eq.${Uri.encode(targetUserId)}&select=following_id&limit=80"
+                }
+                val req = Request.Builder()
+                    .url(url)
+                    .withSupabaseHeaders(includeAuth = hasAuth)
+                    .get()
+                    .build()
+                val ids = http.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) return@use emptyList<String>()
+                    val arr = JSONArray(res.body?.string().orEmpty().ifBlank { "[]" })
+                    buildList(arr.length()) {
+                        for (i in 0 until arr.length()) {
+                            val id = arr.optJSONObject(i)?.optString(if (followers) "follower_id" else "following_id")
+                            if (!id.isNullOrBlank()) add(id)
+                        }
+                    }
+                }
+                if (ids.isEmpty()) return@withContext emptyList()
+                val inExpr = ids.joinToString(",") { "\"$it\"" }
+                val profReq = Request.Builder()
+                    .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/user_profiles?user_id=in.(${Uri.encode(inExpr)})&select=*")
+                    .withSupabaseHeaders(includeAuth = hasAuth)
+                    .get()
+                    .build()
+                http.newCall(profReq).execute().use { res ->
+                    if (!res.isSuccessful) return@use emptyList()
+                    val arr = JSONArray(res.body?.string().orEmpty().ifBlank { "[]" })
+                    buildList(arr.length()) {
+                        for (i in 0 until arr.length()) {
+                            parseProfile(arr.getJSONObject(i))?.let(::add)
+                        }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
     suspend fun toggleFollow(targetUserId: String, currentlyFollowing: Boolean): Result<Boolean> =
         withContext(Dispatchers.IO) {
             val sess = SupabaseAuthManager.ensureFreshSession()
@@ -469,26 +522,65 @@ object WavlySocialRepository {
         }.toString()
 
         runCatching {
-            val req = Request.Builder()
-                .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/shared_playlists?on_conflict=owner_id,source_playlist_id")
+            // 1. Check if already shared so the public link stays stable across devices.
+            val lookupReq = Request.Builder()
+                .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/shared_playlists?owner_id=eq.${Uri.encode(sess.userId)}&source_playlist_id=eq.${Uri.encode(playlist.id)}&select=id&limit=1")
                 .header("apikey", SupabaseAuthManager.SUPABASE_PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer ${sess.accessToken}")
-                .header("Content-Type", "application/json")
-                .header("Prefer", "return=representation,resolution=merge-duplicates")
-                .post(payload.toRequestBody("application/json".toMediaType()))
+                .get()
                 .build()
+            var existingId: String? = null
+            http.newCall(lookupReq).execute().use { res ->
+                val txt = res.body?.string().orEmpty()
+                if (res.isSuccessful) {
+                    existingId = JSONArray(txt.ifBlank { "[]" }).optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+                } else if (res.code == 401 || res.code == 403 || txt.contains("42501")) {
+                    error("Izin akses Supabase ditolak (HTTP ${res.code}) — jalankan SQL GRANT di Supabase.")
+                }
+            }
+
+            val finalShareId = existingId ?: shareId
+            val req = if (existingId != null) {
+                val patchBody = JSONObject().apply {
+                    put("name", playlist.title)
+                    put("description", playlist.description.orEmpty())
+                    put("cover_image", playlist.coverImage ?: JSONObject.NULL)
+                    put("tracks", tracksArr)
+                    put("is_public", true)
+                }.toString()
+                Request.Builder()
+                    .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/shared_playlists?id=eq.${Uri.encode(existingId)}")
+                    .header("apikey", SupabaseAuthManager.SUPABASE_PUBLISHABLE_KEY)
+                    .header("Authorization", "Bearer ${sess.accessToken}")
+                    .header("Content-Type", "application/json")
+                    .header("Prefer", "return=representation")
+                    .patch(patchBody.toRequestBody("application/json".toMediaType()))
+                    .build()
+            } else {
+                Request.Builder()
+                    .url("${SupabaseAuthManager.SUPABASE_URL}/rest/v1/shared_playlists")
+                    .header("apikey", SupabaseAuthManager.SUPABASE_PUBLISHABLE_KEY)
+                    .header("Authorization", "Bearer ${sess.accessToken}")
+                    .header("Content-Type", "application/json")
+                    .header("Prefer", "return=representation")
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                    .build()
+            }
             http.newCall(req).execute().use { res ->
                 val txt = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
                     if (checkMissingTable(res.code, txt)) {
                         error("Jalankan social_schema.sql di Supabase SQL Editor terlebih dahulu.")
                     }
+                    if (res.code == 401 || res.code == 403 || txt.contains("42501")) {
+                        error("Izin akses Supabase ditolak (HTTP ${res.code}) — jalankan SQL GRANT di Supabase.")
+                    }
                     error("Gagal membagikan playlist (HTTP ${res.code}).")
                 }
                 val arr = JSONArray(txt.ifBlank { "[]" })
-                val finalId = arr.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() } ?: shareId
-                LocalPlaylistStore.updateShareMeta(playlist.id, finalId, isPublic = true)
-                "$PUBLIC_WEB_ORIGIN/p/${Uri.encode(finalId)}"
+                val returnedId = arr.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() } ?: finalShareId
+                LocalPlaylistStore.updateShareMeta(playlist.id, returnedId, isPublic = true)
+                "$PUBLIC_WEB_ORIGIN/p/${Uri.encode(returnedId)}"
             }
         }
     }

@@ -1,15 +1,10 @@
 import {
   Camera,
   Check,
-  Cloud,
-  Copy,
   Edit3,
-  Heart,
-  ListMusic,
   Loader2,
   LogOut,
   Play,
-  RefreshCw,
   Search,
   Share2,
   UserCheck,
@@ -21,8 +16,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PlaylistCover } from '@/components/PlaylistCover';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { Artwork } from '@/components/music/Artwork';
-import { syncWithWavlyCloud, useLocalLibrary, type LocalPlaylist } from '@/state/localLibrary';
+import { LogoMark } from '@/components/icons/LogoMark';
+import { TrackShelf } from '@/components/music/ShelfView';
+import { useLocalLibrary, type LocalPlaylist } from '@/state/localLibrary';
 import { usePlayer } from '@/state/player';
 import {
   compressProfileImageFile,
@@ -45,7 +41,7 @@ import {
 } from '@/state/social';
 import { useSupabaseAuth } from '@/state/supabaseSync';
 
-function AvatarCircle({
+function Avatar({
   src,
   name,
   sizeClass = 'size-10',
@@ -62,31 +58,21 @@ function AvatarCircle({
       <img
         src={src}
         alt={name}
-        className={`${sizeClass} rounded-full object-cover ring-2 ring-white/15`}
+        className={`${sizeClass} rounded-full object-cover bg-quinary`}
         referrerPolicy="no-referrer"
       />
     );
   }
   return (
     <div
-      className={`${sizeClass} grid place-items-center rounded-full wavly-gradient-bg font-bold text-white ring-2 ring-white/15 ${textClass}`}
+      className={`${sizeClass} grid place-items-center rounded-full bg-white/[0.1] font-semibold text-primary ${textClass}`}
     >
       {initial}
     </div>
   );
 }
 
-function formatLastSynced(ts: number | null): string {
-  if (!ts) return 'Belum disinkronkan';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 15) return 'Baru saja disinkronkan';
-  if (diffSec < 60) return `${diffSec} detik lalu`;
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins} menit lalu`;
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function EditProfileModal({
+function EditProfileSheet({
   profile,
   onClose,
   onSaved,
@@ -110,7 +96,7 @@ function EditProfileModal({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressProfileImageFile(file, 320, 320, 0.85);
+      const dataUrl = await compressProfileImageFile(file, 360, 360, 0.86);
       setAvatarUrl(dataUrl);
       setError(null);
     } catch (err) {
@@ -122,7 +108,7 @@ function EditProfileModal({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressProfileImageFile(file, 1280, 420, 0.82);
+      const dataUrl = await compressProfileImageFile(file, 1440, 480, 0.84);
       setBannerUrl(dataUrl);
       setError(null);
     } catch (err) {
@@ -153,96 +139,111 @@ function EditProfileModal({
 
   return (
     <div
-      className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/70 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/65 p-4 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[520px] overflow-hidden rounded-[22px] border border-white/12 bg-[#121218]/95 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+        className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#16161b]/95 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-divider px-5 py-4">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3">
           <h2 className="type-title-3-emphasized text-primary">Edit Profile</h2>
           <button
             type="button"
             onClick={onClose}
-            className="grid size-8 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+            className="grid size-7 place-items-center rounded-full text-secondary hover:bg-white/[0.08] hover:text-primary"
             aria-label="Close"
           >
-            <X size={17} />
+            <X size={16} />
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="max-h-[82vh] overflow-y-auto p-5">
-          {/* Banner preview & uploader */}
-          <div className="relative h-32 w-full overflow-hidden rounded-[16px] border border-white/10 bg-gradient-to-br from-[#2a1638] via-[#13182b] to-[#0f1f24]">
-            {bannerUrl && <img src={bannerUrl} alt="Banner" className="size-full object-cover" />}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
-            <div className="absolute right-3 bottom-3 flex items-center gap-2">
+        <form onSubmit={handleSave} className="max-h-[82vh] overflow-y-auto px-5 pb-5">
+          {/* Header Banner picker */}
+          <div className="relative h-28 w-full overflow-hidden rounded-[12px] bg-white/[0.05]">
+            {bannerUrl ? (
+              <img src={bannerUrl} alt="Banner" className="size-full object-cover" />
+            ) : avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt=""
+                className="size-full scale-125 object-cover opacity-45 blur-[28px] saturate-150"
+                referrerPolicy="no-referrer"
+              />
+            ) : null}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/10" />
+            <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5">
               {bannerUrl && (
                 <button
                   type="button"
                   onClick={() => setBannerUrl(null)}
-                  className="rounded-pill bg-black/60 px-2.5 py-1 type-caption-1 text-white/85 backdrop-blur-md hover:bg-black/80"
+                  className="rounded-pill bg-black/55 px-2.5 py-1 type-caption-2 text-white/85 backdrop-blur-md hover:bg-black/75"
                 >
-                  Hapus Banner
+                  Hapus
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => bannerInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-pill border border-white/15 bg-black/60 px-3 py-1.5 type-caption-1 font-medium text-white backdrop-blur-md hover:bg-black/80"
+                className="inline-flex items-center gap-1.5 rounded-pill bg-black/55 px-3 py-1 type-caption-2 font-medium text-white backdrop-blur-md hover:bg-black/75"
               >
-                <Camera size={13} />
-                <span>Ganti Banner</span>
+                <Camera size={12} />
+                <span>Header</span>
               </button>
             </div>
             <input ref={bannerInputRef} type="file" accept="image/*" className="hidden" onChange={handleBannerFile} />
           </div>
 
-          {/* Avatar preview & uploader */}
-          <div className="-mt-10 ml-4 flex items-end gap-3.5">
-            <div className="relative">
-              <AvatarCircle src={avatarUrl} name={displayName || username} sizeClass="size-20" textClass="text-[26px]" />
-              <button
-                type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-full border border-white/20 bg-black/80 text-white shadow-md hover:bg-black"
-                aria-label="Ganti foto profil"
-                title="Ganti foto profil"
-              >
-                <Camera size={13} />
-              </button>
-              <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarFile} />
-            </div>
+          {/* Avatar picker */}
+          <div className="-mt-9 ml-3.5 flex items-end gap-3">
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              className="group relative rounded-full bg-[#16161b] p-1"
+              title="Ubah foto profil"
+            >
+              <Avatar src={avatarUrl} name={displayName || username} sizeClass="size-[72px]" textClass="text-[24px]" />
+              <span className="absolute inset-1 grid place-items-center rounded-full bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+                <Camera size={16} className="text-white" />
+              </span>
+            </button>
+            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarFile} />
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              className="mb-1.5 type-caption-1 font-medium text-secondary hover:text-primary"
+            >
+              Ubah foto
+            </button>
             {avatarUrl && (
               <button
                 type="button"
                 onClick={() => setAvatarUrl(null)}
-                className="mb-1 type-caption-1 text-tertiary hover:text-primary"
+                className="mb-1.5 type-caption-1 text-tertiary hover:text-primary"
               >
-                Reset avatar
+                Reset
               </button>
             )}
           </div>
 
-          <div className="mt-5 flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="type-caption-1 font-semibold text-secondary">Display Name</span>
+          <div className="mt-5 flex flex-col gap-3.5">
+            <label className="flex flex-col gap-1">
+              <span className="type-caption-1 font-medium text-secondary">Nama</span>
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={48}
                 required
-                className="h-10 rounded-[11px] border border-divider bg-quinary px-3.5 type-body-reduced text-primary outline-none focus:border-key"
-                placeholder="Nama kamu di Wavly"
+                className="h-10 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3 type-body-reduced text-primary outline-none focus:border-white/30"
+                placeholder="Nama tampilan"
               />
             </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="type-caption-1 font-semibold text-secondary">Username</span>
-              <div className="flex h-10 items-center rounded-[11px] border border-divider bg-quinary px-3 focus-within:border-key">
-                <span className="mr-1 text-tertiary">@</span>
+            <label className="flex flex-col gap-1">
+              <span className="type-caption-1 font-medium text-secondary">Username</span>
+              <div className="flex h-10 items-center rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3 focus-within:border-white/30">
+                <span className="mr-0.5 text-tertiary">@</span>
                 <input
                   type="text"
                   value={username}
@@ -250,32 +251,27 @@ function EditProfileModal({
                   maxLength={24}
                   required
                   className="w-full bg-transparent type-body-reduced text-primary outline-none"
-                  placeholder="username_kamu"
+                  placeholder="username"
                 />
               </div>
-              <span className="type-caption-2 text-tertiary">
-                Link profil: {PUBLIC_WEB_ORIGIN}/u/{username || 'username'}
-              </span>
             </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="type-caption-1 font-semibold text-secondary">Bio</span>
+            <label className="flex flex-col gap-1">
+              <span className="type-caption-1 font-medium text-secondary">Bio</span>
               <textarea
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={220}
                 rows={3}
-                className="resize-none rounded-[11px] border border-divider bg-quinary p-3 type-body-reduced text-primary outline-none focus:border-key"
-                placeholder="Ceritain vibe musik kamu..."
+                className="resize-none rounded-[10px] border border-white/[0.1] bg-white/[0.04] p-3 type-body-reduced text-primary outline-none focus:border-white/30"
+                placeholder="Tulis bio singkat…"
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between rounded-[12px] border border-divider bg-quinary/70 px-3.5 py-2.5">
+            <label className="flex cursor-pointer items-center justify-between py-1">
               <div>
-                <div className="type-callout-emphasized text-primary">Profil Publik</div>
-                <div className="type-caption-1 text-tertiary">
-                  Bisa ditemukan pengguna lain & di-follow via @{username || 'username'}
-                </div>
+                <div className="type-callout-medium text-primary">Profil Publik</div>
+                <div className="type-caption-2 text-tertiary">Bisa ditemukan dan di-follow lewat @{username || 'username'}</div>
               </div>
               <input
                 type="checkbox"
@@ -285,31 +281,118 @@ function EditProfileModal({
               />
             </label>
 
-            {error && (
-              <div className="rounded-[10px] border border-red-500/30 bg-red-500/12 px-3.5 py-2 type-caption-1 text-red-300">
-                {error}
-              </div>
-            )}
+            {error && <p className="type-caption-1 text-red">{error}</p>}
 
-            <div className="mt-1 flex items-center justify-end gap-2">
+            <div className="mt-2 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 rounded-pill px-4 type-callout-medium text-secondary hover:bg-quinary hover:text-primary"
+                className="h-9 rounded-pill px-4 type-callout-medium text-secondary hover:bg-white/[0.06] hover:text-primary"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex h-9 items-center gap-1.5 rounded-pill wavly-gradient-bg px-5 type-callout-emphasized text-white shadow-sm disabled:opacity-60"
+                className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-white px-5 type-callout-emphasized text-black transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {saving && <Loader2 size={14} className="animate-spin" />}
-                <span>Simpan Profil</span>
+                <span>Simpan</span>
               </button>
             </div>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function PeopleSpotlightModal({
+  myUserId,
+  onClose,
+}: {
+  myUserId: string | null;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<UserProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const q = query.trim();
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      const req = q ? searchProfiles(q, 14) : fetchSuggestedProfiles(10);
+      void req.then((rows) => {
+        if (!active) return;
+        setResults(rows.filter((u) => u.userId !== myUserId));
+        setLoading(false);
+      });
+    }, q ? 220 : 20);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, myUserId]);
+
+  return (
+    <div
+      className="fixed inset-0 z-(--z-modal) grid place-items-start justify-items-center bg-black/60 pt-[12vh] px-4 backdrop-blur-md"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[460px] overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#16161b]/95 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-4 py-3">
+          <Search size={16} className="text-tertiary" />
+          <input
+            type="text"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Cari @username atau nama…"
+            className="w-full bg-transparent type-body-reduced text-primary outline-none placeholder:text-tertiary"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid size-7 place-items-center rounded-full text-secondary hover:bg-white/[0.08] hover:text-primary"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="max-h-[52vh] overflow-y-auto p-2">
+          {loading ? (
+            <div className="grid place-items-center py-10 text-tertiary">
+              <Loader2 size={18} className="animate-spin" />
+            </div>
+          ) : results.length === 0 ? (
+            <div className="py-10 text-center type-callout text-tertiary">
+              {query.trim() ? `Tidak ada profil untuk "${query}".` : 'Belum ada pengguna publik lain.'}
+            </div>
+          ) : (
+            <ul className="flex flex-col">
+              {results.map((u) => (
+                <li key={u.userId}>
+                  <PrefetchLink
+                    to={`/u/${encodeURIComponent(u.username)}`}
+                    onClick={onClose}
+                    className="flex items-center gap-3 rounded-[11px] px-3 py-2.5 transition-colors hover:bg-white/[0.06]"
+                  >
+                    <Avatar src={u.avatarUrl} name={u.displayName} sizeClass="size-10" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate type-body-reduced-emphasized text-primary">{u.displayName}</div>
+                      <div className="truncate type-caption-1 text-tertiary">@{u.username}</div>
+                    </div>
+                  </PrefetchLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -344,40 +427,40 @@ function FollowListModal({
 
   return (
     <div
-      className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/70 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/65 p-4 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[420px] overflow-hidden rounded-[20px] border border-white/12 bg-[#121218]/95 shadow-2xl backdrop-blur-2xl"
+        className="w-full max-w-[400px] overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#16161b]/95 shadow-2xl backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-divider px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
           <h3 className="type-title-3-emphasized text-primary">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="grid size-8 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+            className="grid size-7 place-items-center rounded-full text-secondary hover:bg-white/[0.08] hover:text-primary"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
-        <div className="max-h-[60vh] overflow-y-auto p-3">
+        <div className="max-h-[58vh] overflow-y-auto p-2">
           {loading ? (
-            <div className="grid place-items-center py-10 text-secondary">
-              <Loader2 size={20} className="animate-spin" />
+            <div className="grid place-items-center py-10 text-tertiary">
+              <Loader2 size={18} className="animate-spin" />
             </div>
           ) : users.length === 0 ? (
-            <div className="py-10 text-center type-callout text-tertiary">Belum ada pengguna di daftar ini.</div>
+            <div className="py-10 text-center type-callout text-tertiary">Belum ada pengguna.</div>
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col">
               {users.map((u) => (
                 <li key={u.userId}>
                   <PrefetchLink
                     to={`/u/${encodeURIComponent(u.username)}`}
                     onClick={onClose}
-                    className="flex items-center gap-3 rounded-[12px] px-3 py-2.5 transition-colors hover:bg-quinary"
+                    className="flex items-center gap-3 rounded-[11px] px-3 py-2.5 transition-colors hover:bg-white/[0.06]"
                   >
-                    <AvatarCircle src={u.avatarUrl} name={u.displayName} sizeClass="size-10" />
+                    <Avatar src={u.avatarUrl} name={u.displayName} sizeClass="size-10" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate type-body-reduced-emphasized text-primary">{u.displayName}</div>
                       <div className="truncate type-caption-1 text-tertiary">@{u.username}</div>
@@ -393,6 +476,12 @@ function FollowListModal({
   );
 }
 
+/**
+ * Native Apple Music / Wavly Profile Page (`/profile` & `/u/:username`):
+ * Full-bleed atmospheric header melting seamlessly into `--pageBG`, crisp editorial
+ * typography, borderless native shelves (Playlists, Following, Recently Played),
+ * Spotlight People Finder modal, and 100% silent background cloud sync (no Sync button).
+ */
 export default function ProfilePage() {
   const { username: routeUsername } = useParams<{ username?: string }>();
   const navigate = useNavigate();
@@ -400,32 +489,24 @@ export default function ProfilePage() {
   const session = useSupabaseAuth((s) => s.session);
   const authBusy = useSupabaseAuth((s) => s.busy);
   const authError = useSupabaseAuth((s) => s.error);
-  const syncing = useSupabaseAuth((s) => s.syncing);
-  const lastSyncedAt = useSupabaseAuth((s) => s.lastSyncedAt);
   const signInWithGoogle = useSupabaseAuth((s) => s.signInWithGoogle);
   const signOut = useSupabaseAuth((s) => s.signOut);
 
   const myProfile = useSocialStore((s) => s.myProfile);
-  const schemaMissing = useSocialStore((s) => s.schemaMissing);
-
-  const liked = useLocalLibrary((s) => s.liked);
   const history = useLocalLibrary((s) => s.history);
   const localPlaylists = useLocalLibrary((s) => s.playlists);
 
   const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [stats, setStats] = useState<FollowStats>({ followersCount: 0, followingCount: 0, isFollowing: false });
+  const [followingUsers, setFollowingUsers] = useState<UserProfile[]>([]);
   const [followBusy, setFollowBusy] = useState(false);
   const [publicPlaylists, setPublicPlaylists] = useState<SharedPlaylistRecord[]>([]);
   const [editOpen, setEditOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [followModal, setFollowModal] = useState<'followers' | 'following' | null>(null);
-  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [sharingPlId, setSharingPlId] = useState<string | null>(null);
-
-  // People finder state
-  const [peopleQuery, setPeopleQuery] = useState('');
-  const [peopleResults, setPeopleResults] = useState<UserProfile[]>([]);
-  const [searchingPeople, setSearchingPeople] = useState(false);
 
   const isOwnProfile = useMemo(() => {
     if (!routeUsername) return true;
@@ -447,6 +528,7 @@ export default function ProfilePage() {
         if (!session) {
           setViewedProfile(null);
           setPublicPlaylists([]);
+          setFollowingUsers([]);
           setLoadingProfile(false);
           return;
         }
@@ -459,14 +541,17 @@ export default function ProfilePage() {
       }
       setViewedProfile(target);
       if (target) {
-        const [fStats, playlists] = await Promise.all([
+        const [fStats, playlists, following] = await Promise.all([
           fetchFollowStats(target.userId),
           fetchPublicPlaylistsByOwner(target.userId),
+          listFollowProfiles(target.userId, 'following'),
         ]);
         setStats(fStats);
         setPublicPlaylists(playlists);
+        setFollowingUsers(following);
       } else {
         setPublicPlaylists([]);
+        setFollowingUsers([]);
       }
     } finally {
       setLoadingProfile(false);
@@ -477,28 +562,9 @@ export default function ProfilePage() {
     void loadTargetProfile();
   }, [loadTargetProfile]);
 
-  // Debounced user discovery search
-  useEffect(() => {
-    let active = true;
-    const q = peopleQuery.trim();
-    const timer = window.setTimeout(() => {
-      setSearchingPeople(true);
-      const req = q ? searchProfiles(q, 10) : fetchSuggestedProfiles(6);
-      void req.then((rows) => {
-        if (!active) return;
-        setPeopleResults(rows.filter((p) => p.userId !== session?.userId));
-        setSearchingPeople(false);
-      });
-    }, q ? 260 : 50);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [peopleQuery, session?.userId]);
-
   const showToast = (msg: string) => {
-    setCopiedNotice(msg);
-    window.setTimeout(() => setCopiedNotice((cur) => (cur === msg ? null : cur)), 2400);
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
   };
 
   const handleToggleFollow = async () => {
@@ -524,24 +590,21 @@ export default function ProfilePage() {
   };
 
   const handleCopyProfileLink = async () => {
-    if (!viewedProfile) return;
-    const url = `${PUBLIC_WEB_ORIGIN}/u/${encodeURIComponent(viewedProfile.username)}`;
+    if (!fallbackProfile) return;
+    const url = `${PUBLIC_WEB_ORIGIN}/u/${encodeURIComponent(fallbackProfile.username)}`;
     await navigator.clipboard?.writeText(url).catch(() => {});
-    showToast('Link profil disalin!');
+    showToast('Link profil disalin');
   };
 
-  const handleManualSync = async () => {
-    const ok = await syncWithWavlyCloud({ force: true });
-    showToast(ok ? 'Library tersinkron dengan Cloud!' : 'Gagal sinkronisasi — cek koneksi.');
-  };
-
-  const handleQuickSharePlaylist = async (pl: LocalPlaylist) => {
+  const handleSharePlaylist = async (pl: LocalPlaylist, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     setSharingPlId(pl.id);
     const res = await publishSharedPlaylist(pl);
     setSharingPlId(null);
     if (res.ok && res.shareUrl) {
       await navigator.clipboard?.writeText(res.shareUrl).catch(() => {});
-      showToast(`Link playlist "${pl.name}" disalin!`);
+      showToast(`Link "${pl.name}" disalin`);
       if (viewedProfile) {
         void fetchPublicPlaylistsByOwner(viewedProfile.userId).then(setPublicPlaylists);
       }
@@ -550,45 +613,42 @@ export default function ProfilePage() {
     }
   };
 
-  // Signed-out hero when visiting /profile
+  // Minimal signed-out view
   if (!routeUsername && !session) {
     return (
-      <div className="mx-auto max-w-[760px] px-(--body-gutter) py-12">
-        <div className="relative overflow-hidden rounded-[26px] border border-white/10 bg-[#121219]/90 p-8 text-center shadow-[0_20px_60px_rgba(0,0,0,0.45)] backdrop-blur-2xl">
-          <div className="pointer-events-none absolute -top-24 left-1/2 h-56 w-[420px] -translate-x-1/2 rounded-full bg-key/20 blur-[90px]" />
-          <div className="relative mx-auto grid size-16 place-items-center rounded-full wavly-gradient-bg shadow-lg">
-            <Users size={28} className="text-white" />
-          </div>
-          <h1 className="relative mt-5 type-large-title text-primary">Wavly Profile & Cloud Sync</h1>
-          <p className="relative mx-auto mt-2.5 max-w-[460px] type-body-reduced text-secondary">
-            Masuk dengan akun Google untuk sinkronisasi otomatis Laptop ↔ HP, custom profil &amp; banner, follow teman, dan share playlist ala Spotify.
-          </p>
-          {authError && (
-            <p className="relative mt-3 type-caption-1 text-red-400">{authError}</p>
-          )}
-          <button
-            type="button"
-            disabled={authBusy}
-            onClick={() => void signInWithGoogle()}
-            className="relative mt-6 inline-flex h-11 items-center gap-2.5 rounded-pill wavly-gradient-bg px-7 type-body-reduced-emphasized text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60"
-          >
-            {authBusy ? <Loader2 size={16} className="animate-spin" /> : <Cloud size={17} />}
-            <span>Masuk dengan Google</span>
-          </button>
-        </div>
+      <div className="mx-auto flex min-h-[65vh] max-w-[440px] flex-col items-center justify-center px-(--body-gutter) text-center">
+        <LogoMark size={40} variant="shaded" className="text-primary" />
+        <h1
+          className="mt-5 text-[28px] font-[800] tracking-[-0.03em] text-primary"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          Sign in to Wavly
+        </h1>
+        <p className="mt-2 type-body-reduced text-secondary">
+          Library, playlist, dan histori kamu tersinkron otomatis antara laptop dan HP — plus profil publik &amp; follow teman.
+        </p>
+        {authError && <p className="mt-3 type-caption-1 text-red">{authError}</p>}
+        <button
+          type="button"
+          disabled={authBusy}
+          onClick={() => void signInWithGoogle()}
+          className="mt-6 inline-flex h-10 items-center gap-2 rounded-pill bg-white px-6 type-callout-emphasized text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {authBusy && <Loader2 size={14} className="animate-spin" />}
+          <span>Continue with Google</span>
+        </button>
       </div>
     );
   }
 
   if (loadingProfile) {
     return (
-      <div className="grid min-h-[55vh] place-items-center text-secondary">
-        <Loader2 size={24} className="animate-spin" />
+      <div className="grid min-h-[55vh] place-items-center text-tertiary">
+        <Loader2 size={22} className="animate-spin" />
       </div>
     );
   }
 
-  // Graceful fallback if social_schema.sql hasn't been executed yet in Supabase
   const fallbackProfile: UserProfile | null =
     viewedProfile ??
     (isOwnProfile && session
@@ -606,373 +666,331 @@ export default function ProfilePage() {
 
   if (!fallbackProfile) {
     return (
-      <div className="mx-auto max-w-[680px] px-(--body-gutter) py-16 text-center">
+      <div className="mx-auto flex min-h-[55vh] max-w-[460px] flex-col items-center justify-center px-(--body-gutter) text-center">
         <h1 className="type-title-1-emphasized text-primary">Profil tidak ditemukan</h1>
         <p className="mt-2 type-body-reduced text-secondary">
-          Pengguna <span className="font-semibold text-primary">@{routeUsername}</span> belum terdaftar atau profilnya bersifat privat.
+          @{routeUsername} belum terdaftar atau profilnya diatur privat.
         </p>
         <button
           type="button"
           onClick={() => navigate('/profile')}
-          className="mt-6 rounded-pill border border-divider bg-quinary px-5 py-2 type-callout-emphasized text-primary hover:bg-quaternary"
+          className="mt-5 h-9 rounded-pill bg-white/[0.08] px-5 type-callout-medium text-primary hover:bg-white/[0.14]"
         >
-          Kembali ke Profil Saya
+          Kembali ke Profil
         </button>
       </div>
     );
   }
 
+  const playlistCount = isOwnProfile ? localPlaylists.length : publicPlaylists.length;
+
   return (
-    <div className="mx-auto max-w-[1060px] px-(--body-gutter) pt-5 pb-16">
-      {copiedNotice && (
-        <div className="fixed right-6 bottom-28 z-50 flex items-center gap-2 rounded-pill border border-white/15 bg-black/85 px-4 py-2 type-callout-medium text-white shadow-xl backdrop-blur-xl">
-          <Check size={14} className="text-emerald-400" />
-          <span>{copiedNotice}</span>
+    <div className="pb-16">
+      {toast && (
+        <div className="fixed right-6 bottom-28 z-50 flex items-center gap-2 rounded-pill border border-white/[0.12] bg-[#18181f]/90 px-4 py-2 type-callout-medium text-primary shadow-xl backdrop-blur-xl">
+          <Check size={14} className="text-green" />
+          <span>{toast}</span>
         </div>
       )}
 
-      {schemaMissing && isOwnProfile && (
-        <div className="mb-4 rounded-[16px] border border-amber-400/25 bg-amber-500/10 px-4 py-3 type-callout text-amber-200">
-          <strong>Setup 1x di Supabase:</strong> Jalankan file <code>supabase/social_schema.sql</code> di Supabase SQL Editor agar custom profil, follow, dan share playlist langsung aktif untuk semua device.
-        </div>
-      )}
-
-      {/* Hero Profile Card — Obsidian & Sonic Glass */}
-      <section className="overflow-hidden rounded-[26px] border border-white/10 bg-[#121218]/80 shadow-[0_20px_60px_rgba(0,0,0,0.4)] backdrop-blur-2xl">
-        <div className="relative h-44 w-full overflow-hidden bg-gradient-to-br from-[#351740] via-[#15182e] to-[#0e222a] sm:h-52">
+      {/* Full-bleed Apple Music style atmospheric hero — zero boxy frame */}
+      <header className="relative overflow-hidden">
+        <div className="relative h-[220px] w-full sm:h-[260px]">
           {fallbackProfile.bannerUrl ? (
-            <img src={fallbackProfile.bannerUrl} alt="Profile banner" className="size-full object-cover" />
-          ) : (
-            <div
-              className="size-full opacity-90"
-              style={{
-                background:
-                  'radial-gradient(circle at 18% 25%, rgba(250,45,72,0.42), transparent 52%), radial-gradient(circle at 82% 20%, rgba(99,102,241,0.34), transparent 50%), linear-gradient(135deg, #12121a 0%, #1d1527 55%, #0d1924 100%)',
-              }}
+            <img src={fallbackProfile.bannerUrl} alt="" className="size-full object-cover" />
+          ) : fallbackProfile.avatarUrl ? (
+            <img
+              src={fallbackProfile.avatarUrl}
+              alt=""
+              className="size-full scale-125 object-cover opacity-50 blur-[56px] saturate-150"
+              referrerPolicy="no-referrer"
             />
+          ) : (
+            <div className="size-full bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,transparent_100%)]" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#121218] via-black/25 to-transparent" />
+          <div
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.18)_0%,color-mix(in_srgb,var(--pageBG)_72%,transparent)_68%,var(--pageBG)_100%)]"
+            aria-hidden="true"
+          />
         </div>
 
-        <div className="relative px-6 pb-6 sm:px-8">
-          <div className="-mt-14 flex flex-wrap items-end justify-between gap-4">
-            <div className="flex items-end gap-4">
-              <div className="rounded-full bg-[#121218] p-1.5 shadow-xl">
-                <AvatarCircle
+        <div className="relative -mt-20 flex flex-wrap items-end justify-between gap-6 px-(--body-gutter) pb-6 max-sm:-mt-16">
+          <div className="flex items-end gap-5 max-sm:flex-col max-sm:items-start max-sm:gap-3.5">
+            {isOwnProfile ? (
+              <button
+                type="button"
+                onClick={() => setEditOpen(true)}
+                className="group relative flex-none rounded-full shadow-[0_14px_42px_rgba(0,0,0,0.55)]"
+                title="Edit Profile"
+              >
+                <Avatar
                   src={fallbackProfile.avatarUrl}
                   name={fallbackProfile.displayName}
-                  sizeClass="size-24 sm:size-28"
-                  textClass="text-[36px]"
+                  sizeClass="size-[128px] max-sm:size-[96px]"
+                  textClass="text-[40px]"
+                />
+                <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera size={22} className="text-white" />
+                </span>
+              </button>
+            ) : (
+              <div className="flex-none rounded-full shadow-[0_14px_42px_rgba(0,0,0,0.55)]">
+                <Avatar
+                  src={fallbackProfile.avatarUrl}
+                  name={fallbackProfile.displayName}
+                  sizeClass="size-[128px] max-sm:size-[96px]"
+                  textClass="text-[40px]"
                 />
               </div>
-              <div className="pb-1">
-                <h1
-                  className="text-[26px] font-[800] leading-tight tracking-[-0.025em] text-primary sm:text-[32px]"
-                  style={{ fontFamily: 'var(--font-display)' }}
+            )}
+
+            <div className="min-w-0 pb-1">
+              <p className="type-caption-1 font-medium text-secondary">@{fallbackProfile.username}</p>
+              <h1
+                className="mt-0.5 text-[clamp(28px,3.6vw,44px)] font-[800] leading-[1.06] tracking-[-0.03em] text-primary"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {fallbackProfile.displayName}
+              </h1>
+              {fallbackProfile.bio && (
+                <p className="mt-2 max-w-[540px] type-body-reduced text-secondary">{fallbackProfile.bio}</p>
+              )}
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 type-callout text-secondary">
+                <button
+                  type="button"
+                  onClick={() => setFollowModal('followers')}
+                  className="transition-colors hover:text-primary"
                 >
-                  {fallbackProfile.displayName}
-                </h1>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 type-callout text-secondary">
-                  <span>@{fallbackProfile.username}</span>
-                  <span className="text-tertiary">•</span>
-                  <button
-                    type="button"
-                    onClick={() => setFollowModal('followers')}
-                    className="transition-colors hover:text-primary"
-                  >
-                    <strong className="font-semibold text-primary">{stats.followersCount}</strong> Followers
-                  </button>
-                  <span className="text-tertiary">•</span>
-                  <button
-                    type="button"
-                    onClick={() => setFollowModal('following')}
-                    className="transition-colors hover:text-primary"
-                  >
-                    <strong className="font-semibold text-primary">{stats.followingCount}</strong> Following
-                  </button>
-                </div>
+                  <span className="font-semibold text-primary">{stats.followersCount}</span> Followers
+                </button>
+                <span className="text-tertiary">·</span>
+                <button
+                  type="button"
+                  onClick={() => setFollowModal('following')}
+                  className="transition-colors hover:text-primary"
+                >
+                  <span className="font-semibold text-primary">{stats.followingCount}</span> Following
+                </button>
+                <span className="text-tertiary">·</span>
+                <span>
+                  <span className="font-semibold text-primary">{playlistCount}</span> Playlists
+                </span>
               </div>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {isOwnProfile ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setEditOpen(true)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-white/15 bg-white/8 px-4 type-callout-emphasized text-primary transition-colors hover:bg-white/15"
-                  >
-                    <Edit3 size={14} />
-                    <span>Edit Profile</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyProfileLink()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3.5 type-callout-medium text-secondary transition-colors hover:bg-quaternary hover:text-primary"
-                    title="Salin link profil"
-                  >
-                    <Share2 size={14} />
-                    <span>Share</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncing}
-                    onClick={() => void handleManualSync()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-key/35 bg-nav-selected px-3.5 type-callout-medium text-key transition-colors hover:bg-key/20 disabled:opacity-60"
-                    title="Sinkronkan Liked Songs, History & Playlist dengan HP"
-                  >
-                    <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
-                    <span>{syncing ? 'Syncing…' : 'Sync Now'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      signOut();
-                      useSocialStore.getState().setMyProfile(null);
-                    }}
-                    className="grid size-9 place-items-center rounded-full border border-divider bg-quinary text-secondary transition-colors hover:border-red-500/40 hover:bg-red-500/15 hover:text-red-300"
-                    title="Sign Out"
-                    aria-label="Sign Out"
-                  >
-                    <LogOut size={15} />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={followBusy}
-                    onClick={() => void handleToggleFollow()}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-pill px-5 type-callout-emphasized transition-all ${
-                      stats.isFollowing
-                        ? 'border border-white/20 bg-white/10 text-primary hover:bg-white/15'
-                        : 'wavly-gradient-bg text-white shadow-md hover:brightness-110'
-                    }`}
-                  >
-                    {followBusy ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : stats.isFollowing ? (
-                      <UserCheck size={15} />
-                    ) : (
-                      <UserPlus size={15} />
-                    )}
-                    <span>{stats.isFollowing ? 'Following' : 'Follow'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyProfileLink()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3.5 type-callout-medium text-secondary hover:bg-quaternary hover:text-primary"
-                  >
-                    <Copy size={14} />
-                    <span>Share Profile</span>
-                  </button>
-                </>
-              )}
-            </div>
           </div>
 
-          {fallbackProfile.bio && (
-            <p className="mt-4 max-w-[680px] whitespace-pre-line type-body-reduced text-secondary">
-              {fallbackProfile.bio}
-            </p>
-          )}
-
-          {isOwnProfile && (
-            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-divider/70 pt-4 type-caption-1 text-tertiary">
-              <span className="inline-flex items-center gap-1.5 rounded-pill bg-quinary px-3 py-1 text-secondary">
-                <Cloud size={13} className="text-emerald-400" />
-                <span>Wavly Cloud · {formatLastSynced(lastSyncedAt)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-pill bg-quinary px-3 py-1">
-                <Heart size={12} className="text-key" />
-                <span>{liked.length} Liked</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-pill bg-quinary px-3 py-1">
-                <ListMusic size={12} className="text-secondary" />
-                <span>{localPlaylists.length} Playlists</span>
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Discover & Follow Listeners */}
-      <section className="mt-7 rounded-[22px] border border-divider bg-quinary/45 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="type-title-3-emphasized text-primary">Temukan &amp; Follow Pengguna Wavly</h2>
-            <p className="type-caption-1 text-tertiary">Cari berdasarkan @username atau nama tampilan</p>
-          </div>
-          <div className="relative w-full sm:w-72">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-tertiary" />
-            <input
-              type="text"
-              value={peopleQuery}
-              onChange={(e) => setPeopleQuery(e.target.value)}
-              placeholder="Cari @username..."
-              className="h-9 w-full rounded-pill border border-divider bg-quinary pr-3 pl-9 type-callout text-primary outline-none focus:border-key"
-            />
-          </div>
-        </div>
-
-        <div className="mt-4">
-          {searchingPeople ? (
-            <div className="flex items-center gap-2 py-4 type-caption-1 text-tertiary">
-              <Loader2 size={14} className="animate-spin" />
-              <span>Mencari pengguna…</span>
-            </div>
-          ) : peopleResults.length === 0 ? (
-            <p className="py-3 type-caption-1 text-tertiary">
-              {peopleQuery.trim()
-                ? `Belum ada profil publik dengan kata kunci "${peopleQuery}".`
-                : 'Belum ada pengguna publik lain. Ajak temanmu login di Wavly!'}
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {peopleResults.map((u) => (
-                <PrefetchLink
-                  key={u.userId}
-                  to={`/u/${encodeURIComponent(u.username)}`}
-                  className="flex items-center gap-3 rounded-[14px] border border-divider/70 bg-[#14141c]/70 p-3 transition-colors hover:border-white/15 hover:bg-quinary"
+          <div className="flex items-center gap-2 pb-1">
+            {isOwnProfile ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-white/[0.09] px-4 type-callout-medium text-primary transition-colors hover:bg-white/[0.15]"
                 >
-                  <AvatarCircle src={u.avatarUrl} name={u.displayName} sizeClass="size-11" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate type-callout-emphasized text-primary">{u.displayName}</div>
-                    <div className="truncate type-caption-1 text-tertiary">@{u.username}</div>
-                  </div>
-                </PrefetchLink>
-              ))}
-            </div>
-          )}
+                  <Edit3 size={14} />
+                  <span>Edit Profile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeopleOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-white/[0.06] px-3.5 type-callout-medium text-secondary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  title="Cari & follow pengguna lain"
+                >
+                  <Users size={14} />
+                  <span>Find People</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyProfileLink()}
+                  className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-secondary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  title="Share Profile"
+                  aria-label="Share Profile"
+                >
+                  <Share2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOut();
+                    useSocialStore.getState().setMyProfile(null);
+                  }}
+                  className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-tertiary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                >
+                  <LogOut size={15} />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={followBusy}
+                  onClick={() => void handleToggleFollow()}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-pill px-5 type-callout-emphasized transition-all ${
+                    stats.isFollowing
+                      ? 'bg-white/[0.1] text-primary hover:bg-white/[0.16]'
+                      : 'bg-key text-white hover:brightness-110'
+                  }`}
+                >
+                  {followBusy ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : stats.isFollowing ? (
+                    <UserCheck size={15} />
+                  ) : (
+                    <UserPlus size={15} />
+                  )}
+                  <span>{stats.isFollowing ? 'Following' : 'Follow'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyProfileLink()}
+                  className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-secondary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  title="Share Profile"
+                  aria-label="Share Profile"
+                >
+                  <Share2 size={15} />
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </section>
+      </header>
 
-      {/* Public Playlists */}
-      <section className="mt-8">
-        <div className="flex items-center justify-between">
+      {/* Borderless Native Playlists Grid */}
+      <section className="mx-(--body-gutter) mt-6">
+        <div className="flex items-baseline justify-between">
           <h2 className="type-title-2-emphasized text-primary">
-            {isOwnProfile ? 'Playlist Kamu' : `Public Playlists`}
+            {isOwnProfile ? 'Playlists' : 'Public Playlists'}
           </h2>
-          {isOwnProfile && (
-            <PrefetchLink to="/library/playlists" className="type-callout-medium text-key hover:underline">
-              Kelola Semua
+          {isOwnProfile && localPlaylists.length > 0 && (
+            <PrefetchLink to="/library/playlists" className="type-callout text-secondary hover:text-primary">
+              See All
             </PrefetchLink>
           )}
         </div>
 
         {isOwnProfile ? (
           localPlaylists.length === 0 ? (
-            <p className="mt-3 type-callout text-tertiary">Belum ada playlist. Buat playlist pertamamu dari sidebar!</p>
+            <p className="mt-3 type-callout text-tertiary">Belum ada playlist.</p>
           ) : (
-            <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {localPlaylists.map((pl) => (
-                <div
-                  key={pl.id}
-                  className="group relative flex flex-col overflow-hidden rounded-[16px] border border-divider/80 bg-quinary/60 p-3 transition-colors hover:bg-quaternary/70"
-                >
-                  <PrefetchLink to={`/library/playlist/${encodeURIComponent(pl.id)}`} className="block">
-                    <PlaylistCover
-                      coverImage={pl.coverImage}
-                      tracks={pl.tracks}
-                      className="aspect-square w-full rounded-[11px]"
-                      iconSize={34}
-                    />
-                    <div className="mt-3 truncate type-body-reduced-emphasized text-primary">{pl.name}</div>
-                    <div className="mt-0.5 truncate type-caption-1 text-tertiary">
-                      {pl.tracks.length} lagu {pl.shareId ? '• Public Link' : ''}
+                <div key={pl.id} className="group flex flex-col">
+                  <PrefetchLink to={`/library/playlist/${encodeURIComponent(pl.id)}`} className="relative block">
+                    <div className="relative overflow-hidden rounded-(--radius-artwork-large) bg-quinary shadow-[0_6px_22px_rgba(0,0,0,0.28)]">
+                      <PlaylistCover
+                        coverImage={pl.coverImage}
+                        tracks={pl.tracks}
+                        className="aspect-square w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                        iconSize={36}
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/25" />
+                      {pl.tracks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            usePlayer.getState().playTracks(pl.tracks, 0, { title: pl.name, type: 'playlist', id: pl.id });
+                          }}
+                          className="absolute right-2.5 bottom-2.5 grid size-9 place-items-center rounded-full bg-key text-white opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105"
+                          aria-label={`Play ${pl.name}`}
+                        >
+                          <Play size={15} fill="currentColor" className="translate-x-[1px]" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={sharingPlId === pl.id}
+                        onClick={(e) => void handleSharePlaylist(pl, e)}
+                        className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100 hover:bg-black/80"
+                        title="Share playlist link"
+                        aria-label={`Share ${pl.name}`}
+                      >
+                        {sharingPlId === pl.id ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
+                      </button>
+                    </div>
+                    <div className="mt-2 truncate type-body-reduced-emphasized text-primary">{pl.name}</div>
+                    <div className="truncate type-caption-1 text-secondary">
+                      {pl.tracks.length} {pl.tracks.length === 1 ? 'song' : 'songs'}
                     </div>
                   </PrefetchLink>
-                  <button
-                    type="button"
-                    disabled={sharingPlId === pl.id}
-                    onClick={() => void handleQuickSharePlaylist(pl)}
-                    className="mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-divider bg-black/30 type-caption-1 font-medium text-secondary transition-colors hover:border-white/20 hover:text-primary"
-                  >
-                    {sharingPlId === pl.id ? <Loader2 size={12} className="animate-spin" /> : <Share2 size={12} />}
-                    <span>{pl.shareId ? 'Copy Share Link' : 'Share Playlist'}</span>
-                  </button>
                 </div>
               ))}
             </div>
           )
         ) : publicPlaylists.length === 0 ? (
-          <p className="mt-3 type-callout text-tertiary">Pengguna ini belum membagikan playlist publik.</p>
+          <p className="mt-3 type-callout text-tertiary">Belum ada playlist publik.</p>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {publicPlaylists.map((pl) => (
-              <PrefetchLink
-                key={pl.id}
-                to={`/p/${encodeURIComponent(pl.id)}`}
-                className="group flex flex-col overflow-hidden rounded-[16px] border border-divider/80 bg-quinary/60 p-3 transition-colors hover:bg-quaternary/70"
-              >
-                <PlaylistCover
-                  coverImage={pl.coverImage}
-                  tracks={pl.tracks}
-                  className="aspect-square w-full rounded-[11px]"
-                  iconSize={34}
-                />
-                <div className="mt-3 truncate type-body-reduced-emphasized text-primary">{pl.name}</div>
-                <div className="mt-0.5 truncate type-caption-1 text-tertiary">{pl.tracks.length} lagu</div>
+              <PrefetchLink key={pl.id} to={`/p/${encodeURIComponent(pl.id)}`} className="group flex flex-col">
+                <div className="relative overflow-hidden rounded-(--radius-artwork-large) bg-quinary shadow-[0_6px_22px_rgba(0,0,0,0.28)]">
+                  <PlaylistCover
+                    coverImage={pl.coverImage}
+                    tracks={pl.tracks}
+                    className="aspect-square w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                    iconSize={36}
+                  />
+                </div>
+                <div className="mt-2 truncate type-body-reduced-emphasized text-primary">{pl.name}</div>
+                <div className="truncate type-caption-1 text-secondary">{pl.tracks.length} songs</div>
               </PrefetchLink>
             ))}
           </div>
         )}
       </section>
 
-      {/* Recently Played (own profile) */}
-      {isOwnProfile && history.length > 0 && (
-        <section className="mt-9">
-          <div className="flex items-center justify-between">
-            <h2 className="type-title-2-emphasized text-primary">Recently Played</h2>
-            <PrefetchLink to="/library/recent" className="type-callout-medium text-key hover:underline">
-              Lihat Semua
-            </PrefetchLink>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {history.slice(0, 6).map((t) => (
-              <button
-                key={t.videoId}
-                type="button"
-                onClick={() =>
-                  usePlayer.getState().playTracks(
-                    history,
-                    history.findIndex((x) => x.videoId === t.videoId),
-                    { title: 'Recently Played', type: 'playlist', id: 'recent' },
-                  )
-                }
-                className="group flex items-center gap-3 rounded-[13px] border border-transparent bg-quinary/50 p-2.5 text-left transition-colors hover:border-divider hover:bg-quinary"
+      {/* Following — Native Apple Music Circle Row */}
+      {followingUsers.length > 0 && (
+        <section className="mx-(--body-gutter) mt-10">
+          <h2 className="type-title-2-emphasized text-primary">Following</h2>
+          <div className="mt-4 grid grid-cols-3 gap-5 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7">
+            {followingUsers.slice(0, 14).map((u) => (
+              <PrefetchLink
+                key={u.userId}
+                to={`/u/${encodeURIComponent(u.username)}`}
+                className="group flex flex-col items-center text-center"
               >
-                <div className="relative size-11 flex-none overflow-hidden rounded-[8px]">
-                  <Artwork src={t.thumbnail} displayWidth={44} />
-                  <div className="absolute inset-0 grid place-items-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
-                    <Play size={14} className="fill-white text-white" />
-                  </div>
+                <div className="overflow-hidden rounded-full shadow-[0_6px_18px_rgba(0,0,0,0.3)] transition-transform duration-200 group-hover:scale-[1.03]">
+                  <Avatar src={u.avatarUrl} name={u.displayName} sizeClass="size-[104px] max-sm:size-[84px]" textClass="text-[28px]" />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate type-callout-emphasized text-primary">{t.title}</div>
-                  <div className="truncate type-caption-1 text-secondary">
-                    {t.artists.map((a) => a.name).join(', ') || 'Unknown Artist'}
-                  </div>
-                </div>
-              </button>
+                <div className="mt-2 w-full truncate type-callout-medium text-primary">{u.displayName}</div>
+                <div className="w-full truncate type-caption-2 text-tertiary">@{u.username}</div>
+              </PrefetchLink>
             ))}
           </div>
         </section>
       )}
 
+      {/* Recently Played — Wavly's REAL native TrackShelf */}
+      {isOwnProfile && history.length > 0 && (
+        <div className="mt-8">
+          <TrackShelf
+            title="Recently Played"
+            to="/library/recent"
+            tracks={history.slice(0, 16)}
+            source={{ title: 'Recently Played', type: 'playlist', id: 'recent' }}
+          />
+        </div>
+      )}
+
       {editOpen && (
-        <EditProfileModal
+        <EditProfileSheet
           profile={fallbackProfile}
           onClose={() => setEditOpen(false)}
           onSaved={(updated) => {
             setViewedProfile(updated);
-            showToast('Profil berhasil diperbarui!');
+            showToast('Profil diperbarui');
             if (routeUsername && normalizeUsername(routeUsername) !== updated.username) {
               navigate(`/u/${encodeURIComponent(updated.username)}`, { replace: true });
             }
           }}
         />
       )}
+
+      {peopleOpen && <PeopleSpotlightModal myUserId={session?.userId ?? null} onClose={() => setPeopleOpen(false)} />}
 
       {followModal && (
         <FollowListModal

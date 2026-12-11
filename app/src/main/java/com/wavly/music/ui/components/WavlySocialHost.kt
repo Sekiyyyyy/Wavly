@@ -38,10 +38,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Holds state for Wavly Google OAuth fallback dialog, Profile/Follow sheet,
- * Aesthetic Share Card studio, and Shared Playlist deep-link sheet — kept
- * outside `MainActivityKt.WavlyApp` so `WavlyApp` stays well under JVM's
- * 64 KB method bytecode limit.
+ * Hosts Wavly's silent automatic Cloud Sync lifecycle observer, full-screen Profile screen,
+ * editorial Aesthetic Share Card studio, and Shared Playlist deep-link sheet — kept outside
+ * `MainActivityKt.WavlyApp` so `WavlyApp` stays comfortably under JVM's 64 KB method limit.
  */
 @Stable
 class WavlySocialHostState {
@@ -71,16 +70,6 @@ class WavlySocialHostState {
         shareCardSong = song
     }
 
-    fun syncNow(context: Context, viewModel: MainViewModel) {
-        viewModel.syncWavlyCloudNow(force = true) { ok ->
-            Toast.makeText(
-                context,
-                if (ok) "Library tersinkron dengan Wavly Cloud!" else "Login akun Google untuk sinkronisasi cloud.",
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-
     fun shareBrowseTarget(
         context: Context,
         browseId: String,
@@ -89,7 +78,7 @@ class WavlySocialHostState {
     ) {
         if (browseId.startsWith("local:playlist:")) {
             val localPl = LocalPlaylistStore.getPlaylist(browseId) ?: return
-            Toast.makeText(context, "Membuat link share playlist…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Menyiapkan link playlist…", Toast.LENGTH_SHORT).show()
             shareScope.launch {
                 WavlySocialRepository.publishSharedPlaylist(localPl).fold(
                     onSuccess = { shareUrl ->
@@ -100,7 +89,7 @@ class WavlySocialHostState {
                         context.startActivity(Intent.createChooser(sendIntent, localPl.title))
                     },
                     onFailure = { err ->
-                        Toast.makeText(context, err.message ?: "Gagal share playlist", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, err.message ?: "Gagal membagikan playlist", Toast.LENGTH_LONG).show()
                     },
                 )
             }
@@ -157,15 +146,21 @@ fun WavlyAccountAndSocialHost(
         state.showWavlyProfileSheet = true
     }
 
+    // 100% automatic invisible Cloud Sync while Wavly is in foreground (zero battery drain when paused).
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.syncWavlyCloudNow(force = false)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.setForegroundAutoSync(true)
+                Lifecycle.Event.ON_PAUSE -> viewModel.setForegroundAutoSync(false)
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            viewModel.setForegroundAutoSync(false)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     if (state.showLocalGoogleEmailDialog) {
@@ -202,10 +197,9 @@ fun WavlyAccountAndSocialHost(
     }
 
     if (state.showWavlyProfileSheet) {
-        WavlyProfileSheet(
+        WavlyProfileScreen(
             initialUsername = state.profileSheetHandle,
             onSignInWithGoogle = { state.launchGoogleSignIn(context) },
-            onSyncNow = { viewModel.syncWavlyCloudNow(force = true) },
             onPlaySongs = { songs, startIdx ->
                 if (songs.isNotEmpty()) {
                     scope.launch { controller?.playSongs(songs, startIdx) }

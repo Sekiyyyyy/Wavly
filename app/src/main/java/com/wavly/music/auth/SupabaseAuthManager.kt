@@ -284,7 +284,7 @@ object SupabaseAuthManager {
                 put("data", dataObj)
             }.toString()
             val req = Request.Builder()
-                .url("$SUPABASE_URL/rest/v1/user_libraries")
+                .url("$SUPABASE_URL/rest/v1/user_libraries?on_conflict=user_id")
                 .header("apikey", SUPABASE_PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer ${sess.accessToken}")
                 .header("Content-Type", "application/json")

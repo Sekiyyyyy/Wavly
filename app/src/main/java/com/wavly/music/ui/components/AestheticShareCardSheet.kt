@@ -7,12 +7,10 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.widget.Toast
@@ -32,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.IosShare
@@ -61,6 +60,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.wavly.music.data.model.Song
@@ -72,23 +72,23 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.URL
 import kotlin.math.max
-import kotlin.math.min
 
-private enum class ShareCardTheme(val label: String) {
-    OBSIDIAN("Obsidian"),
-    LIQUID("Liquid Aura"),
-    VINYL("Vinyl"),
+private enum class EditorialCardStyle(val label: String, val swatchColor: Color) {
+    GLASS("Glass", Color(0xFF2B2B34)),
+    POSTER("Poster", Color(0xFF52525B)),
+    PAPER("Paper", Color(0xFFF2EFE9)),
+    OBSIDIAN("Obsidian", Color(0xFF0D0D10)),
 }
 
-private enum class ShareCardFormat(val label: String, val w: Int, val h: Int) {
+private enum class EditorialCardFormat(val label: String, val w: Int, val h: Int) {
     STORY("Story 9:16", 1080, 1920),
     SQUARE("Square 1:1", 1080, 1080),
 }
 
 /**
- * Native Android Aesthetic Music Share Card Studio:
- * Renders a crisp 1080px Obsidian & Sonic Glass share card with adaptive artwork colors
- * and opens Android's native Share Sheet directly for IG Story / WA Status / Apps.
+ * Clean Editorial Music Share Card Studio (Android):
+ * 4 museum-grade layouts (Glass, Poster, Paper, Obsidian) with real blurred artwork backdrop
+ * and sharp Swiss/Apple typography — zero fake progress bars, zero cartoon gimmicks.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,60 +100,64 @@ fun AestheticShareCardSheet(
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var theme by remember { mutableStateOf(ShareCardTheme.OBSIDIAN) }
-    var format by remember { mutableStateOf(ShareCardFormat.STORY) }
+    var style by remember { mutableStateOf(EditorialCardStyle.GLASS) }
+    var format by remember { mutableStateOf(EditorialCardFormat.STORY) }
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var sharing by remember { mutableStateOf(false) }
 
     LaunchedEffect(song.videoId, song.thumbnailUrl) {
-        coverBitmap = withContext(Dispatchers.IO) {
-            loadArtworkBitmap(song.thumbnailUrl)
+        coverBitmap = withContext(Dispatchers.IO) { loadArtworkBitmap(song.thumbnailUrl) }
+    }
+
+    LaunchedEffect(song.videoId, coverBitmap, style, format) {
+        previewBitmap = withContext(Dispatchers.Default) {
+            renderEditorialAndroidCard(song, coverBitmap, style, format)
         }
     }
 
-    LaunchedEffect(song.videoId, coverBitmap, theme, format) {
-        val rendered = withContext(Dispatchers.Default) {
-            renderShareCardBitmap(song, coverBitmap, theme, format)
-        }
-        previewBitmap = rendered
-    }
+    val surfaceBg = MaterialTheme.colorScheme.surface
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val secondaryInk = MaterialTheme.colorScheme.onSurfaceVariant
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF121218),
-        contentColor = Color.White,
+        containerColor = surfaceBg,
+        contentColor = onSurface,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+                .padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Share Music Card",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
+                text = song.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "Siap bagikan ke IG Story, WA Status, atau salin link",
+                text = song.artist.ifBlank { "Wavly" },
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF9A9AB2),
+                color = secondaryInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(Modifier.height(14.dp))
 
-            // Preview card stage
+            // Clean preview stage
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(320.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF09090D))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)),
+                    .height(330.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
                 val bmp = previewBitmap
@@ -164,73 +168,84 @@ fun AestheticShareCardSheet(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .padding(12.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .aspectRatio(format.w.toFloat() / format.h.toFloat()),
                     )
                 } else {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), color = Color(0xFFFA2D48))
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 }
             }
 
             Spacer(Modifier.height(14.dp))
 
-            // Format chips
+            // Format segmented bar
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(onSurface.copy(alpha = 0.06f))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ShareCardFormat.entries.forEach { opt ->
+                EditorialCardFormat.entries.forEach { opt ->
                     val active = format == opt
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) Color(0x33FA2D48) else Color.White.copy(alpha = 0.06f))
-                            .border(
-                                1.dp,
-                                if (active) Color(0xFFFA2D48) else Color.White.copy(alpha = 0.10f),
-                                RoundedCornerShape(12.dp),
-                            )
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (active) onSurface.copy(alpha = 0.14f) else Color.Transparent)
                             .clickable { format = opt }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) Color.White else Color(0xFFB4B4C6),
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Theme chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ShareCardTheme.entries.forEach { opt ->
-                    val active = theme == opt
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) Color(0x33FA2D48) else Color.White.copy(alpha = 0.06f))
-                            .border(
-                                1.dp,
-                                if (active) Color(0xFFFA2D48) else Color.White.copy(alpha = 0.10f),
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable { theme = opt }
-                            .padding(vertical = 9.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = opt.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (active) Color.White else Color(0xFFB4B4C6),
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) onSurface else secondaryInk,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 4 minimal style chips with swatches
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EditorialCardStyle.entries.forEach { opt ->
+                    val active = style == opt
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (active) onSurface.copy(alpha = 0.12f) else onSurface.copy(alpha = 0.04f))
+                            .border(
+                                1.dp,
+                                if (active) onSurface.copy(alpha = 0.32f) else onSurface.copy(alpha = 0.08f),
+                                RoundedCornerShape(11.dp),
+                            )
+                            .clickable { style = opt }
+                            .padding(vertical = 9.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(opt.swatchColor)
+                                .border(0.5.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = opt.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) onSurface else secondaryInk,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -250,11 +265,7 @@ fun AestheticShareCardSheet(
                                 FileOutputStream(outFile).use { fos ->
                                     bmp.compress(Bitmap.CompressFormat.PNG, 96, fos)
                                 }
-                                FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    outFile,
-                                )
+                                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
                             }.getOrNull()
                         }
                         sharing = false
@@ -271,20 +282,20 @@ fun AestheticShareCardSheet(
                             context.startActivity(Intent.createChooser(shareIntent, song.title))
                             onDismiss()
                         } else {
-                            Toast.makeText(context, "Gagal menyiapkan gambar share.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Gagal menyiapkan gambar.", Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
                 enabled = previewBitmap != null && !sharing,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFA2D48)),
+                colors = ButtonDefaults.buttonColors(containerColor = onSurface, contentColor = surfaceBg),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(46.dp),
             ) {
-                Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (sharing) "Menyiapkan…" else "Share Aesthetic Card", fontWeight = FontWeight.Bold)
+                Text(if (sharing) "Menyiapkan…" else "Share Card", fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(Modifier.height(8.dp))
@@ -304,11 +315,11 @@ fun AestheticShareCardSheet(
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(42.dp),
             ) {
-                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(17.dp), tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text("Share Link Lagu Saja", color = Color.White)
+                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Share Link")
             }
 
             Spacer(Modifier.height(14.dp))
@@ -319,60 +330,42 @@ fun AestheticShareCardSheet(
 private fun loadArtworkBitmap(rawUrl: String?): Bitmap? {
     if (rawUrl.isNullOrBlank()) return null
     val hiRes = rawUrl
-        .replace(Regex("=w\\d+-h\\d+[^&]*"), "=w640-h640-l90-rj")
-        .replace(Regex("=s\\d+[^&]*"), "=s640")
+        .replace(Regex("=w\\d+-h\\d+[^&]*"), "=w800-h800-l90-rj")
+        .replace(Regex("=s\\d+[^&]*"), "=s800")
     return runCatching {
-        URL(hiRes).openStream().use { stream ->
-            BitmapFactory.decodeStream(stream)
-        }
+        URL(hiRes).openStream().use { BitmapFactory.decodeStream(it) }
     }.getOrNull()
 }
 
-private data class CardPalette(val primary: Int, val secondary: Int, val deep: Int)
+private data class CoverTones(val dark: Int, val mid: Int, val bottom: Int)
 
-private fun extractAndroidPalette(bmp: Bitmap?): CardPalette {
-    if (bmp == null) {
-        return CardPalette(
-            primary = android.graphics.Color.rgb(250, 45, 72),
-            secondary = android.graphics.Color.rgb(99, 102, 241),
-            deep = android.graphics.Color.rgb(14, 14, 22),
-        )
-    }
+private fun sampleTones(bmp: Bitmap?): CoverTones {
+    if (bmp == null) return CoverTones(0xFF141418.toInt(), 0xFF2E2E36.toInt(), 0xFF0E0E12.toInt())
     val scaled = Bitmap.createScaledBitmap(bmp, 24, 24, true)
-    var bestSat = -1f
-    var primary = android.graphics.Color.rgb(250, 45, 72)
-    var secondSat = -1f
-    var secondary = android.graphics.Color.rgb(110, 90, 230)
-    var rSum = 0L
-    var gSum = 0L
-    var bSum = 0L
-    var n = 0
-    val hsv = FloatArray(3)
-    for (y in 0 until scaled.height) {
-        for (x in 0 until scaled.width) {
+    var rAll = 0L; var gAll = 0L; var bAll = 0L; var nAll = 0
+    var rBot = 0L; var gBot = 0L; var bBot = 0L; var nBot = 0
+    for (y in 0 until 24) {
+        for (x in 0 until 24) {
             val px = scaled.getPixel(x, y)
             val r = android.graphics.Color.red(px)
             val g = android.graphics.Color.green(px)
             val b = android.graphics.Color.blue(px)
-            rSum += r; gSum += g; bSum += b; n++
-            android.graphics.Color.RGBToHSV(r, g, b, hsv)
-            if (hsv[2] < 0.16f || hsv[2] > 0.94f) continue
-            if (hsv[1] > bestSat) {
-                bestSat = hsv[1]
-                primary = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], min(1f, hsv[1] * 1.2f), max(0.65f, hsv[2])))
-            } else if (hsv[1] > secondSat) {
-                secondSat = hsv[1]
-                secondary = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], min(1f, hsv[1] * 1.15f), max(0.55f, hsv[2])))
-            }
+            rAll += r; gAll += g; bAll += b; nAll++
+            if (y >= 18) { rBot += r; gBot += g; bBot += b; nBot++ }
         }
     }
     if (scaled != bmp) scaled.recycle()
-    val deep = android.graphics.Color.rgb(
-        ((rSum / max(1, n)) * 0.16).toInt().coerceIn(8, 36),
-        ((gSum / max(1, n)) * 0.16).toInt().coerceIn(8, 36),
-        ((bSum / max(1, n)) * 0.22).toInt().coerceIn(12, 46),
+    val ar = (rAll / max(1, nAll)).toInt()
+    val ag = (gAll / max(1, nAll)).toInt()
+    val ab = (bAll / max(1, nAll)).toInt()
+    val br = (rBot / max(1, nBot)).toInt()
+    val bg = (gBot / max(1, nBot)).toInt()
+    val bb = (bBot / max(1, nBot)).toInt()
+    return CoverTones(
+        dark = android.graphics.Color.rgb((ar * 0.24).toInt().coerceIn(8, 56), (ag * 0.24).toInt().coerceIn(8, 56), (ab * 0.26).toInt().coerceIn(10, 62)),
+        mid = android.graphics.Color.rgb((ar * 0.6).toInt().coerceIn(20, 140), (ag * 0.6).toInt().coerceIn(20, 140), (ab * 0.64).toInt().coerceIn(22, 150)),
+        bottom = android.graphics.Color.rgb((br * 0.2).toInt().coerceIn(8, 46), (bg * 0.2).toInt().coerceIn(8, 46), (bb * 0.22).toInt().coerceIn(10, 52)),
     )
-    return CardPalette(primary, secondary, deep)
 }
 
 private fun withAlpha(color: Int, alpha: Int): Int =
@@ -383,214 +376,266 @@ private fun withAlpha(color: Int, alpha: Int): Int =
         android.graphics.Color.blue(color),
     )
 
-private fun renderShareCardBitmap(
+/** Fast optical blur by downsampling + 2 box-blur passes + smooth bilinear upscale. */
+private fun createSoftBlurredBackdrop(src: Bitmap, outW: Int, outH: Int): Bitmap {
+    val smallW = 48
+    val smallH = (smallW * (outH.toFloat() / outW)).toInt().coerceAtLeast(48)
+    val small = Bitmap.createScaledBitmap(src, smallW, smallH, true)
+    val pix = IntArray(smallW * smallH)
+    small.getPixels(pix, 0, smallW, 0, 0, smallW, smallH)
+    val tmp = IntArray(pix.size)
+    repeat(3) {
+        // Horizontal 5-tap pass
+        for (y in 0 until smallH) {
+            for (x in 0 until smallW) {
+                var r = 0; var g = 0; var b = 0; var c = 0
+                for (dx in -2..2) {
+                    val nx = (x + dx).coerceIn(0, smallW - 1)
+                    val p = pix[y * smallW + nx]
+                    r += android.graphics.Color.red(p)
+                    g += android.graphics.Color.green(p)
+                    b += android.graphics.Color.blue(p)
+                    c++
+                }
+                tmp[y * smallW + x] = android.graphics.Color.rgb(r / c, g / c, b / c)
+            }
+        }
+        // Vertical 5-tap pass
+        for (y in 0 until smallH) {
+            for (x in 0 until smallW) {
+                var r = 0; var g = 0; var b = 0; var c = 0
+                for (dy in -2..2) {
+                    val ny = (y + dy).coerceIn(0, smallH - 1)
+                    val p = tmp[ny * smallW + x]
+                    r += android.graphics.Color.red(p)
+                    g += android.graphics.Color.green(p)
+                    b += android.graphics.Color.blue(p)
+                    c++
+                }
+                pix[y * smallW + x] = android.graphics.Color.rgb(r / c, g / c, b / c)
+            }
+        }
+    }
+    small.setPixels(pix, 0, smallW, 0, 0, smallW, smallH)
+    return small
+}
+
+private fun drawCenterCropped(canvas: Canvas, bmp: Bitmap, dst: RectF, paint: Paint) {
+    val srcRatio = bmp.width.toFloat() / max(1, bmp.height)
+    val dstRatio = dst.width() / max(1f, dst.height())
+    val srcRect = if (srcRatio > dstRatio) {
+        val sw = (bmp.height * dstRatio).toInt()
+        val sx = (bmp.width - sw) / 2
+        Rect(sx, 0, sx + sw, bmp.height)
+    } else {
+        val sh = (bmp.width / dstRatio).toInt()
+        val sy = (bmp.height - sh) / 2
+        Rect(0, sy, bmp.width, sy + sh)
+    }
+    canvas.drawBitmap(bmp, srcRect, dst, paint)
+}
+
+private fun drawWordmark(canvas: Canvas, x: Float, y: Float, width: Float, light: Boolean, rightText: String?) {
+    val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (light) 0xB8FFFFFF.toInt() else 0xAD141418.toInt()
+        textSize = 22f
+        letterSpacing = 0.14f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    canvas.drawText("WAVLY", x, y, leftPaint)
+    if (!rightText.isNullOrBlank()) {
+        val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (light) 0x70FFFFFF else 0x6B141418
+            textSize = 20f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val clean = if (rightText.length > 32) rightText.take(31) + "…" else rightText
+        canvas.drawText(clean, x + width, y, rightPaint)
+    }
+}
+
+private fun renderEditorialAndroidCard(
     song: Song,
     cover: Bitmap?,
-    theme: ShareCardTheme,
-    format: ShareCardFormat,
+    style: EditorialCardStyle,
+    format: EditorialCardFormat,
 ): Bitmap {
     val w = format.w
     val h = format.h
     val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
-    val pal = extractAndroidPalette(cover)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val tones = sampleTones(cover)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val artistText = song.artist.ifBlank { "Wavly" }
+    val albumText = song.albumName
+    val isStory = format == EditorialCardFormat.STORY
 
-    // 1. Background
-    when (theme) {
-        ShareCardTheme.OBSIDIAN -> {
+    when (style) {
+        EditorialCardStyle.POSTER -> {
+            paint.color = tones.bottom
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            val heroH = if (isStory) h * 0.74f else h * 0.78f
+            val heroRect = RectF(0f, 0f, w.toFloat(), heroH)
+            if (cover != null) {
+                drawCenterCropped(canvas, cover, heroRect, paint)
+            } else {
+                paint.color = tones.mid
+                canvas.drawRect(heroRect, paint)
+            }
             paint.shader = LinearGradient(
-                0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(pal.deep, 0xFF0B0B12.toInt(), 0xFF07070B.toInt()),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-            paint.shader = RadialGradient(
-                w * 0.22f, h * 0.20f, w * 0.85f,
-                intArrayOf(withAlpha(pal.primary, 150), withAlpha(pal.primary, 36), 0x00000000),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-            paint.shader = RadialGradient(
-                w * 0.85f, h * 0.78f, w * 0.80f,
-                intArrayOf(withAlpha(pal.secondary, 130), withAlpha(pal.secondary, 28), 0x00000000),
-                floatArrayOf(0f, 0.6f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-        }
-        ShareCardTheme.LIQUID -> {
-            paint.shader = LinearGradient(
-                0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(withAlpha(pal.primary, 225), withAlpha(pal.secondary, 200), pal.deep),
-                floatArrayOf(0f, 0.52f, 1f),
+                0f, heroH * 0.34f, 0f, heroH + 60f,
+                intArrayOf(
+                    withAlpha(tones.bottom, 0),
+                    withAlpha(tones.bottom, 82),
+                    withAlpha(tones.bottom, 224),
+                    tones.bottom,
+                ),
+                floatArrayOf(0f, 0.45f, 0.78f, 1f),
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
             paint.shader = null
-            paint.color = 0x5206060C
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+            val padX = 82f
+            val contentW = (w - padX * 2).toInt()
+            val footerY = h - if (isStory) 96f else 58f
+
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = if (isStory) 66f else 52f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val titleLayout = StaticLayout.Builder.obtain(song.title, 0, song.title.length, titlePaint, contentW).setMaxLines(2).build()
+            val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xB8FFFFFF.toInt()
+                textSize = if (isStory) 35f else 29f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val artistLayout = StaticLayout.Builder.obtain(artistText, 0, artistText.length, artistPaint, contentW).setMaxLines(1).build()
+
+            val artistY = footerY - if (isStory) 124f else 90f
+            val titleY = artistY - titleLayout.height - 14f
+            canvas.save(); canvas.translate(padX, titleY); titleLayout.draw(canvas); canvas.restore()
+            canvas.save(); canvas.translate(padX, artistY); artistLayout.draw(canvas); canvas.restore()
+
+            paint.color = 0x24FFFFFF
+            canvas.drawRect(padX, footerY - 38f, padX + contentW, footerY - 36.5f, paint)
+            drawWordmark(canvas, padX, footerY, contentW.toFloat(), light = true, rightText = albumText)
         }
-        ShareCardTheme.VINYL -> {
-            paint.shader = null
-            paint.color = 0xFF0C0C10.toInt()
+
+        EditorialCardStyle.GLASS -> {
+            paint.color = tones.dark
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-            paint.shader = RadialGradient(
-                w * 0.5f, h * 0.28f, w * 0.85f,
-                intArrayOf(withAlpha(pal.primary, 75), 0x00000000),
-                null,
-                Shader.TileMode.CLAMP,
-            )
+            if (cover != null) {
+                val blurred = createSoftBlurredBackdrop(cover, w, h)
+                canvas.drawBitmap(blurred, null, RectF(-40f, -40f, w + 40f, h + 40f), paint)
+                blurred.recycle()
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(0x28000000, 0x48000000, 0x84000000.toInt()),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+                paint.shader = null
+            }
+
+            val cardW = if (isStory) 840f else 880f
+            val innerPad = 48f
+            val artSize = if (isStory) cardW - innerPad * 2f else 520f
+            val cardH = if (isStory) artSize + 300f else 880f
+            val cardX = (w - cardW) / 2f
+            val cardY = (h - cardH) / 2f
+            val cardRect = RectF(cardX, cardY, cardX + cardW, cardY + cardH)
+
+            paint.style = Paint.Style.FILL
+            paint.color = 0x70121216
+            canvas.drawRoundRect(cardRect, 40f, 40f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            paint.color = 0x2EFFFFFF
+            canvas.drawRoundRect(cardRect, 40f, 40f, paint)
+            paint.style = Paint.Style.FILL
+
+            val artX = if (isStory) cardX + innerPad else (w - artSize) / 2f
+            val artY = cardY + innerPad
+            val artRect = RectF(artX, artY, artX + artSize, artY + artSize)
+            canvas.save()
+            canvas.clipPath(Path().apply { addRoundRect(artRect, 24f, 24f, Path.Direction.CW) })
+            if (cover != null) drawCenterCropped(canvas, cover, artRect, paint)
+            else { paint.color = tones.mid; canvas.drawRect(artRect, paint) }
+            canvas.restore()
+
+            val tx = cardX + innerPad
+            val tw = (cardW - innerPad * 2f).toInt()
+            val ty = artY + artSize + if (isStory) 36f else 30f
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = if (isStory) 44f else 38f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val titleLayout = StaticLayout.Builder.obtain(song.title, 0, song.title.length, titlePaint, tw).setMaxLines(2).build()
+            canvas.save(); canvas.translate(tx, ty); titleLayout.draw(canvas); canvas.restore()
+
+            val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xB0FFFFFF.toInt()
+                textSize = if (isStory) 30f else 26f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val artistLayout = StaticLayout.Builder.obtain(artistText, 0, artistText.length, artistPaint, tw).setMaxLines(1).build()
+            canvas.save(); canvas.translate(tx, ty + titleLayout.height + 8f); artistLayout.draw(canvas); canvas.restore()
+
+            drawWordmark(canvas, tx, cardY + cardH - innerPad + 6f, tw.toFloat(), light = true, rightText = albumText)
+        }
+
+        EditorialCardStyle.PAPER, EditorialCardStyle.OBSIDIAN -> {
+            val isLight = style == EditorialCardStyle.PAPER
+            paint.color = if (isLight) 0xFFF2EFE9.toInt() else 0xFF0D0D10.toInt()
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+            val margin = if (isStory) 96f else 86f
+            val contentW = w - margin * 2f
+            val artSize = if (isStory) contentW else 580f
+            val artX = if (isStory) margin else (w - artSize) / 2f
+            val artY = if (isStory) 220f else 88f
+            val artRect = RectF(artX, artY, artX + artSize, artY + artSize)
+
+            canvas.save()
+            canvas.clipPath(Path().apply { addRoundRect(artRect, 16f, 16f, Path.Direction.CW) })
+            if (cover != null) drawCenterCropped(canvas, cover, artRect, paint)
+            else { paint.color = tones.mid; canvas.drawRect(artRect, paint) }
+            canvas.restore()
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            paint.color = if (isLight) 0x14141418 else 0x17FFFFFF
+            canvas.drawRoundRect(artRect, 16f, 16f, paint)
+            paint.style = Paint.Style.FILL
+
+            val metaY = artY + artSize + if (isStory) 66f else 42f
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isLight) 0xFF141418.toInt() else 0xFFF6F6F9.toInt()
+                textSize = if (isStory) 54f else 42f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val titleLayout = StaticLayout.Builder.obtain(song.title, 0, song.title.length, titlePaint, contentW.toInt()).setMaxLines(2).build()
+            canvas.save(); canvas.translate(margin, metaY); titleLayout.draw(canvas); canvas.restore()
+
+            val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isLight) 0x9E141418.toInt() else 0x9EFFFFFF.toInt()
+                textSize = if (isStory) 33f else 27f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val artistLayout = StaticLayout.Builder.obtain(artistText, 0, artistText.length, artistPaint, contentW.toInt()).setMaxLines(1).build()
+            canvas.save(); canvas.translate(margin, metaY + titleLayout.height + 12f); artistLayout.draw(canvas); canvas.restore()
+
+            val footerY = h - if (isStory) 114f else 62f
+            paint.color = if (isLight) 0x1E141418 else 0x1EFFFFFF
+            canvas.drawRect(margin, footerY - 38f, margin + contentW, footerY - 36.5f, paint)
+            drawWordmark(canvas, margin, footerY, contentW, light = !isLight, rightText = albumText)
         }
     }
-
-    // 2. Glass Card Frame
-    val padX = if (format == ShareCardFormat.STORY) 84f else 74f
-    val cardW = w - padX * 2f
-    val cardY = if (format == ShareCardFormat.STORY) 260f else 74f
-    val cardH = if (format == ShareCardFormat.STORY) 1380f else h - 148f
-    val cardRect = RectF(padX, cardY, padX + cardW, cardY + cardH)
-    val radius = if (theme == ShareCardTheme.VINYL) 38f else 48f
-
-    paint.shader = null
-    paint.style = Paint.Style.FILL
-    paint.color = when (theme) {
-        ShareCardTheme.OBSIDIAN -> 0xCC161620.toInt()
-        ShareCardTheme.LIQUID -> 0x580A0A12.toInt()
-        ShareCardTheme.VINYL -> 0x10FFFFFF
-    }
-    canvas.drawRoundRect(cardRect, radius, radius, paint)
-
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 2.5f
-    paint.color = when (theme) {
-        ShareCardTheme.LIQUID -> 0x40FFFFFF
-        else -> 0x26FFFFFF
-    }
-    canvas.drawRoundRect(cardRect, radius, radius, paint)
-    paint.style = Paint.Style.FILL
-
-    // 3. Album Art (+ Vinyl disc in Vinyl mode)
-    val innerPad = 64f
-    val contentX = padX + innerPad
-    val contentW = cardW - innerPad * 2f
-    val artSize = if (format == ShareCardFormat.STORY) contentW else 540f
-    val artX = if (format == ShareCardFormat.STORY) {
-        contentX
-    } else {
-        padX + (cardW - artSize) / 2f - if (theme == ShareCardTheme.VINYL) 46f else 0f
-    }
-    val artY = cardY + if (format == ShareCardFormat.STORY) innerPad + 16f else 62f
-
-    if (theme == ShareCardTheme.VINYL) {
-        val cx = artX + artSize * 0.88f
-        val cy = artY + artSize / 2f
-        val rDisc = artSize * 0.44f
-        paint.color = 0xFF15151C.toInt()
-        canvas.drawCircle(cx, cy, rDisc, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2f
-        paint.color = 0x18FFFFFF
-        var gr = rDisc * 0.45f
-        while (gr < rDisc * 0.94f) {
-            canvas.drawCircle(cx, cy, gr, paint)
-            gr += 18f
-        }
-        paint.style = Paint.Style.FILL
-        paint.color = pal.primary
-        canvas.drawCircle(cx, cy, rDisc * 0.27f, paint)
-        paint.color = 0xFF0C0C10.toInt()
-        canvas.drawCircle(cx, cy, rDisc * 0.06f, paint)
-    }
-
-    val artRect = RectF(artX, artY, artX + artSize, artY + artSize)
-    canvas.save()
-    val clipPath = Path().apply { addRoundRect(artRect, 32f, 32f, Path.Direction.CW) }
-    canvas.clipPath(clipPath)
-    if (cover != null) {
-        canvas.drawBitmap(cover, Rect(0, 0, cover.width, cover.height), artRect, paint)
-    } else {
-        paint.shader = LinearGradient(
-            artX, artY, artX + artSize, artY + artSize,
-            pal.primary, pal.secondary, Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(artRect, paint)
-        paint.shader = null
-    }
-    canvas.restore()
-
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 2f
-    paint.color = 0x2BFFFFFF
-    canvas.drawRoundRect(artRect, 32f, 32f, paint)
-    paint.style = Paint.Style.FILL
-
-    // 4. Title & Artist
-    val metaY = artY + artSize + if (format == ShareCardFormat.STORY) 64f else 44f
-    val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textSize = if (format == ShareCardFormat.STORY) 54f else 44f
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-    }
-    val titleLayout = StaticLayout.Builder
-        .obtain(song.title, 0, song.title.length, titlePaint, contentW.toInt())
-        .setMaxLines(2)
-        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-        .build()
-    canvas.save()
-    canvas.translate(contentX, metaY)
-    titleLayout.draw(canvas)
-    canvas.restore()
-
-    val artistY = metaY + titleLayout.height + 14f
-    val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xB8FFFFFF.toInt()
-        textSize = if (format == ShareCardFormat.STORY) 34f else 28f
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-    }
-    val artistText = song.artist.ifBlank { "Wavly Music" }
-    val artistLayout = StaticLayout.Builder
-        .obtain(artistText, 0, artistText.length, artistPaint, contentW.toInt())
-        .setMaxLines(1)
-        .build()
-    canvas.save()
-    canvas.translate(contentX, artistY)
-    artistLayout.draw(canvas)
-    canvas.restore()
-
-    if (format == ShareCardFormat.STORY) {
-        val barY = artistY + artistLayout.height + 64f
-        paint.color = 0x28FFFFFF
-        canvas.drawRoundRect(RectF(contentX, barY, contentX + contentW, barY + 8f), 4f, 4f, paint)
-        paint.color = 0xE6FFFFFF.toInt()
-        canvas.drawRoundRect(RectF(contentX, barY, contentX + contentW * 0.44f, barY + 8f), 4f, 4f, paint)
-    }
-
-    // 5. Wavly Sonic Footer
-    val footerY = cardY + cardH - innerPad - 12f
-    val bars = intArrayOf(12, 24, 16, 30, 18, 12)
-    bars.forEachIndexed { idx, bh ->
-        paint.color = if (idx % 2 == 0) pal.primary else 0xD4FFFFFF.toInt()
-        val bx = contentX + idx * 11f
-        canvas.drawRoundRect(RectF(bx, footerY - bh / 2f, bx + 5.5f, footerY + bh / 2f), 3f, 3f, paint)
-    }
-    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xF2FFFFFF.toInt()
-        textSize = 29f
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-    }
-    canvas.drawText("Wavly", contentX + bars.size * 11f + 14f, footerY + 10f, brandPaint)
-
-    val urlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x85FFFFFF.toInt()
-        textSize = 21f
-        textAlign = Paint.Align.RIGHT
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-    }
-    canvas.drawText("wavly-web.vercel.app", contentX + contentW, footerY + 8f, urlPaint)
 
     return out
 }

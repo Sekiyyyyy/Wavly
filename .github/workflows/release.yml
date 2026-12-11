@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.16.0 — existing tags are updated in-place without forcing other platforms to update)'
+        description: 'Release tag (e.g. v1.16.1 — existing tags are updated in-place without forcing other platforms to update)'
         required: true
-        default: 'v1.16.0'
+        default: 'v1.16.1'
       platform:
         description: 'Which platform(s) to build'
         required: true
@@ -252,7 +252,7 @@ jobs:
             echo "title=Wavly ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "make_latest=true" >> "$GITHUB_OUTPUT"
           else
-            TAG="${{ inputs.tag || 'v1.16.0' }}"
+            TAG="${{ inputs.tag || 'v1.16.1' }}"
             echo "name=${TAG}" >> "$GITHUB_OUTPUT"
             echo "title=Wavly ${TAG}" >> "$GITHUB_OUTPUT"
             if [[ "${{ inputs.platform }}" == "windows" ]]; then
