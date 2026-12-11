@@ -131,7 +131,7 @@ jobs:
         run: |
           set -o pipefail
           if ! ./gradlew :app:assembleProdRelease -Pwavly.bundleWear=false -Pwavly.signReleaseWithDebug=true --no-daemon --stacktrace 2>&1 | tee gradle-release.log; then
-            SUMMARY=$(grep -E "FAILURE:|What went wrong:|> |Missing class|ERROR:|Exception|Execution failed" gradle-release.log | tail -n 35 | tr '\n' ' ')
+            SUMMARY=$(grep -E "e: file://|FAILURE:|What went wrong:|> |Missing class|ERROR:|Exception|Execution failed" gradle-release.log | tail -n 35 | tr '\n' ' ')
             echo "::error title=Gradle prodRelease failure::${SUMMARY}"
             exit 1
           fi

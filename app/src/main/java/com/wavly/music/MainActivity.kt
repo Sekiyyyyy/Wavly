@@ -957,7 +957,7 @@ private fun WavlyApp(
         dismissPlayer()
         replayStory = null
         showReplayShare = false
-        showLocalGoogleEmailDialog = false
+        socialHost.showLocalGoogleEmailDialog = false
         navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
         JamInviteLink.handled()
     }
