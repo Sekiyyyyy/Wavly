@@ -300,7 +300,7 @@ export async function handleWavlyDownload(req, res, next) {
     const primaryVersion =
       windowsSetup.version ||
       parseTagVersion(releases[0]?.tag_name) ||
-      '1.16.1';
+      '1.16.2';
     const primaryPublishedAt =
       windowsSetup.publishedAt ||
       releases[0]?.published_at ||

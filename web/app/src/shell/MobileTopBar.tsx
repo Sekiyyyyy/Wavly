@@ -1,61 +1,73 @@
-import { Download, Menu, Search, User } from 'lucide-react';
+import { Menu, Search, User } from 'lucide-react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
-import { isInstalledNativeApp } from '@/lib/platform';
 import { useSocialStore } from '@/state/social';
 import { useSupabaseAuth } from '@/state/supabaseSync';
 import { useUi } from '@/state/ui';
 
-/** Below 484px the sidebar folds into this sticky top bar and a slide-over drawer. */
+/**
+ * Clean Mobile / Narrow Top Bar:
+ * Left: Drawer trigger | Center: Wavly mark | Right: Search + Profile avatar only.
+ * Download App & Settings live inside the slide-over Drawer so the top bar never crowds.
+ */
 export function MobileTopBar() {
   const setDrawerOpen = useUi((s) => s.setDrawerOpen);
-  const nativeApp = isInstalledNativeApp();
   const session = useSupabaseAuth((s) => s.session);
   const myProfile = useSocialStore((s) => s.myProfile);
   const avatarUrl = myProfile?.avatarUrl ?? session?.avatarUrl ?? null;
+  const displayName = myProfile?.displayName || session?.name || '';
+
   return (
-    <header className="hidden max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-[calc(var(--z-web-chrome)-2)] max-sm:grid max-sm:h-(--mobile-top-bar-height) max-sm:grid-cols-[72px_1fr_72px] max-sm:items-center max-sm:px-2.5 max-sm:glass-material">
-      <button className="grid size-10 place-items-center rounded-full text-primary" aria-label="Open menu" onClick={() => setDrawerOpen(true)}>
-        <Menu size={21} strokeWidth={2} />
+    <header className="hidden max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-[calc(var(--z-web-chrome)-2)] max-sm:flex max-sm:h-(--mobile-top-bar-height) max-sm:items-center max-sm:justify-between max-sm:px-3 max-sm:glass-material">
+      <button
+        type="button"
+        className="grid size-10 cursor-pointer place-items-center rounded-full text-primary transition-colors hover:bg-white/[0.07]"
+        aria-label="Open menu"
+        onClick={() => setDrawerOpen(true)}
+      >
+        <Menu size={20} strokeWidth={2} />
       </button>
+
       <PrefetchLink
         to="/home"
-        className="inline-flex items-center gap-2 justify-self-center font-[800] text-[18px] leading-none tracking-[-0.025em]"
+        className="pointer-events-auto absolute left-1/2 inline-flex -translate-x-1/2 items-center gap-2 font-[800] text-[18px] leading-none tracking-[-0.025em] text-primary"
         style={{ fontFamily: 'var(--font-display)' }}
         aria-label="Wavly, Home"
       >
-        <LogoMark size={23} variant="accent" />
+        <LogoMark size={22} variant="accent" />
         <span>Wavly</span>
       </PrefetchLink>
-      <div className="flex items-center justify-end gap-0.5">
+
+      <div className="flex items-center gap-1.5">
         <PrefetchLink
           to="/search"
-          className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:text-primary"
+          className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:bg-white/[0.07] hover:text-primary"
           aria-label="Search"
           title="Search"
         >
-          <Search size={18} strokeWidth={2.1} />
+          <Search size={18} strokeWidth={2} />
         </PrefetchLink>
-        {!nativeApp && (
-          <PrefetchLink
-            to="/download"
-            className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:text-primary"
-            aria-label="Download Wavly App"
-            title="Download Portal"
-          >
-            <Download size={18} strokeWidth={2.1} />
-          </PrefetchLink>
-        )}
         <PrefetchLink
           to="/profile"
           className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:text-primary"
           aria-label="Profile"
           title="Profile"
         >
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="Profile" className="size-6 rounded-full object-cover" referrerPolicy="no-referrer" />
+          {session ? (
+            avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={displayName || 'Profile'}
+                className="size-7 rounded-full object-cover ring-1 ring-white/[0.14]"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="grid size-7 place-items-center rounded-full bg-white/[0.12] text-[11px] font-semibold text-primary ring-1 ring-white/[0.14]">
+                {(displayName[0] || 'W').toUpperCase()}
+              </span>
+            )
           ) : (
-            <User size={18} strokeWidth={2.1} />
+            <User size={18} strokeWidth={2} />
           )}
         </PrefetchLink>
       </div>

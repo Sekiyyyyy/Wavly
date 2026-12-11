@@ -200,7 +200,7 @@ export function AppShell() {
         <main
           id="scrollable-page"
           data-dock-open={dockVisible ? 'true' : undefined}
-          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) transition-[padding] duration-250 ease-panel [scrollbar-gutter:stable] lg:data-[dock-open=true]:pr-(--right-dock-width) data-tint:bg-(--page-tint) data-tint:bg-none data-tint:transition-[padding,background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
+          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) transition-[padding] duration-250 ease-panel sm:[scrollbar-gutter:stable] lg:data-[dock-open=true]:pr-(--right-dock-width) data-tint:bg-(--page-tint) data-tint:bg-none data-tint:transition-[padding,background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
         >
           <TopBar />
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">

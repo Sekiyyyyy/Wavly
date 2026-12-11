@@ -10,7 +10,6 @@ import {
   Radio,
   Settings,
   Upload,
-  User,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
@@ -18,7 +17,7 @@ import { PlaylistCover } from '@/components/PlaylistCover';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicEqualizerBars } from '@/components/SonicWaveVisualizer';
-import { HomeIcon, NewIcon, SearchIcon, type NavIconProps } from '@/components/icons/NavIcons';
+import { HomeIcon, NewIcon, type NavIconProps } from '@/components/icons/NavIcons';
 import { isInstalledNativeApp, isIosNativeApp } from '@/lib/platform';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
@@ -32,9 +31,8 @@ interface NavItem {
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
-  { to: '/new', label: 'New', Icon: NewIcon },
+  { to: '/new', label: 'Explore', Icon: NewIcon },
 ];
 
 const itemExpanded =
@@ -160,18 +158,6 @@ export function Sidebar() {
                 <Radio size={18} strokeWidth={2} />
               </span>
               {!collapsed && <span className={navLabel}>Listen Together</span>}
-            </PrefetchNavLink>
-            <PrefetchNavLink
-              to="/profile"
-              className={navItemClass}
-              title={collapsed ? 'Profile' : undefined}
-              aria-label={collapsed ? 'Profile' : undefined}
-              onClick={close}
-            >
-              <span className={icon}>
-                <User size={18} strokeWidth={2} />
-              </span>
-              {!collapsed && <span className={navLabel}>Profile</span>}
             </PrefetchNavLink>
           </div>
 

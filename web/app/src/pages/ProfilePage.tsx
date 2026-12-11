@@ -3,7 +3,6 @@ import {
   Check,
   Edit3,
   Loader2,
-  LogOut,
   Play,
   Search,
   Share2,
@@ -160,18 +159,15 @@ function EditProfileSheet({
 
         <form onSubmit={handleSave} className="max-h-[82vh] overflow-y-auto px-5 pb-5">
           {/* Header Banner picker */}
-          <div className="relative h-28 w-full overflow-hidden rounded-[12px] bg-white/[0.05]">
+          <div className="relative h-28 w-full overflow-hidden rounded-[12px] border border-white/[0.08] bg-white/[0.03]">
             {bannerUrl ? (
               <img src={bannerUrl} alt="Banner" className="size-full object-cover" />
-            ) : avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt=""
-                className="size-full scale-125 object-cover opacity-45 blur-[28px] saturate-150"
-                referrerPolicy="no-referrer"
-              />
-            ) : null}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/10" />
+            ) : (
+              <div className="grid size-full place-items-center text-[12px] text-tertiary">
+                Belum ada header banner (opsional)
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
             <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5">
               {bannerUrl && (
                 <button
@@ -490,7 +486,6 @@ export default function ProfilePage() {
   const authBusy = useSupabaseAuth((s) => s.busy);
   const authError = useSupabaseAuth((s) => s.error);
   const signInWithGoogle = useSupabaseAuth((s) => s.signInWithGoogle);
-  const signOut = useSupabaseAuth((s) => s.signOut);
 
   const myProfile = useSocialStore((s) => s.myProfile);
   const history = useLocalLibrary((s) => s.history);
@@ -693,73 +688,76 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Full-bleed Apple Music style atmospheric hero — zero boxy frame */}
-      <header className="relative overflow-hidden">
-        <div className="relative h-[220px] w-full sm:h-[260px]">
-          {fallbackProfile.bannerUrl ? (
-            <img src={fallbackProfile.bannerUrl} alt="" className="size-full object-cover" />
-          ) : fallbackProfile.avatarUrl ? (
+      {/* Clean Editorial Profile Header — zero fake blurred-avatar gradient */}
+      <header className="relative">
+        {fallbackProfile.bannerUrl && (
+          <div className="relative h-[180px] w-full overflow-hidden sm:h-[220px]">
             <img
-              src={fallbackProfile.avatarUrl}
+              src={fallbackProfile.bannerUrl}
               alt=""
-              className="size-full scale-125 object-cover opacity-50 blur-[56px] saturate-150"
-              referrerPolicy="no-referrer"
+              className="size-full object-cover"
+              style={{
+                WebkitMaskImage: 'linear-gradient(180deg, #000 54%, transparent 100%)',
+                maskImage: 'linear-gradient(180deg, #000 54%, transparent 100%)',
+              }}
             />
-          ) : (
-            <div className="size-full bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,transparent_100%)]" />
-          )}
-          <div
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.18)_0%,color-mix(in_srgb,var(--pageBG)_72%,transparent)_68%,var(--pageBG)_100%)]"
-            aria-hidden="true"
-          />
-        </div>
+          </div>
+        )}
 
-        <div className="relative -mt-20 flex flex-wrap items-end justify-between gap-6 px-(--body-gutter) pb-6 max-sm:-mt-16">
-          <div className="flex items-end gap-5 max-sm:flex-col max-sm:items-start max-sm:gap-3.5">
+        <div
+          className={`relative mx-(--body-gutter) flex flex-wrap items-end justify-between gap-x-6 gap-y-5 border-b border-white/[0.07] pb-7 ${
+            fallbackProfile.bannerUrl ? '-mt-16 sm:-mt-20' : 'pt-8 sm:pt-10'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-5 max-sm:w-full max-sm:gap-4">
             {isOwnProfile ? (
               <button
                 type="button"
                 onClick={() => setEditOpen(true)}
-                className="group relative flex-none rounded-full shadow-[0_14px_42px_rgba(0,0,0,0.55)]"
+                className="group relative flex-none cursor-pointer rounded-full ring-1 ring-white/[0.14] shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
                 title="Edit Profile"
               >
                 <Avatar
                   src={fallbackProfile.avatarUrl}
                   name={fallbackProfile.displayName}
-                  sizeClass="size-[128px] max-sm:size-[96px]"
-                  textClass="text-[40px]"
+                  sizeClass="size-[104px] max-sm:size-[76px]"
+                  textClass="text-[36px] max-sm:text-[26px]"
                 />
-                <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Camera size={22} className="text-white" />
+                <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera size={20} className="text-white" />
                 </span>
               </button>
             ) : (
-              <div className="flex-none rounded-full shadow-[0_14px_42px_rgba(0,0,0,0.55)]">
+              <div className="flex-none rounded-full ring-1 ring-white/[0.14] shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
                 <Avatar
                   src={fallbackProfile.avatarUrl}
                   name={fallbackProfile.displayName}
-                  sizeClass="size-[128px] max-sm:size-[96px]"
-                  textClass="text-[40px]"
+                  sizeClass="size-[104px] max-sm:size-[76px]"
+                  textClass="text-[36px] max-sm:text-[26px]"
                 />
               </div>
             )}
 
-            <div className="min-w-0 pb-1">
-              <p className="type-caption-1 font-medium text-secondary">@{fallbackProfile.username}</p>
-              <h1
-                className="mt-0.5 text-[clamp(28px,3.6vw,44px)] font-[800] leading-[1.06] tracking-[-0.03em] text-primary"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                {fallbackProfile.displayName}
-              </h1>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 max-sm:flex-col max-sm:gap-y-0">
+                <h1
+                  className="max-w-full truncate text-[clamp(24px,3.2vw,36px)] font-bold leading-[1.1] tracking-[-0.03em] text-primary"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {fallbackProfile.displayName}
+                </h1>
+                <span className="truncate type-callout text-tertiary">@{fallbackProfile.username}</span>
+              </div>
+
               {fallbackProfile.bio && (
-                <p className="mt-2 max-w-[540px] type-body-reduced text-secondary">{fallbackProfile.bio}</p>
+                <p className="mt-1.5 max-w-[520px] type-body-reduced text-secondary">{fallbackProfile.bio}</p>
               )}
+
               <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 type-callout text-secondary">
                 <button
                   type="button"
                   onClick={() => setFollowModal('followers')}
-                  className="transition-colors hover:text-primary"
+                  className="cursor-pointer transition-colors hover:text-primary"
                 >
                   <span className="font-semibold text-primary">{stats.followersCount}</span> Followers
                 </button>
@@ -767,25 +765,26 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setFollowModal('following')}
-                  className="transition-colors hover:text-primary"
+                  className="cursor-pointer transition-colors hover:text-primary"
                 >
                   <span className="font-semibold text-primary">{stats.followingCount}</span> Following
                 </button>
                 <span className="text-tertiary">·</span>
                 <span>
-                  <span className="font-semibold text-primary">{playlistCount}</span> Playlists
+                  <span className="font-semibold text-primary">{playlistCount}</span>{' '}
+                  {playlistCount === 1 ? 'Playlist' : 'Playlists'}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pb-1">
+          <div className="flex flex-none items-center gap-2 max-sm:w-full">
             {isOwnProfile ? (
               <>
                 <button
                   type="button"
                   onClick={() => setEditOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-white/[0.09] px-4 type-callout-medium text-primary transition-colors hover:bg-white/[0.15]"
+                  className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-pill bg-white/[0.09] px-4 type-callout-medium text-primary transition-colors hover:bg-white/[0.15]"
                 >
                   <Edit3 size={14} />
                   <span>Edit Profile</span>
@@ -793,7 +792,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setPeopleOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-white/[0.06] px-3.5 type-callout-medium text-secondary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-pill bg-white/[0.05] px-3.5 type-callout-medium text-secondary transition-colors hover:bg-white/[0.11] hover:text-primary"
                   title="Cari & follow pengguna lain"
                 >
                   <Users size={14} />
@@ -802,23 +801,11 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => void handleCopyProfileLink()}
-                  className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-secondary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-white/[0.05] text-secondary transition-colors hover:bg-white/[0.11] hover:text-primary max-sm:ml-auto"
                   title="Share Profile"
                   aria-label="Share Profile"
                 >
                   <Share2 size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    signOut();
-                    useSocialStore.getState().setMyProfile(null);
-                  }}
-                  className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-tertiary transition-colors hover:bg-white/[0.12] hover:text-primary"
-                  title="Sign Out"
-                  aria-label="Sign Out"
-                >
-                  <LogOut size={15} />
                 </button>
               </>
             ) : (
@@ -827,7 +814,7 @@ export default function ProfilePage() {
                   type="button"
                   disabled={followBusy}
                   onClick={() => void handleToggleFollow()}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-pill px-5 type-callout-emphasized transition-all ${
+                  className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-pill px-5 type-callout-emphasized transition-all ${
                     stats.isFollowing
                       ? 'bg-white/[0.1] text-primary hover:bg-white/[0.16]'
                       : 'bg-key text-white hover:brightness-110'
@@ -845,7 +832,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => void handleCopyProfileLink()}
-                  className="grid size-9 place-items-center rounded-full bg-white/[0.06] text-secondary transition-colors hover:bg-white/[0.12] hover:text-primary"
+                  className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-white/[0.05] text-secondary transition-colors hover:bg-white/[0.11] hover:text-primary"
                   title="Share Profile"
                   aria-label="Share Profile"
                 >
