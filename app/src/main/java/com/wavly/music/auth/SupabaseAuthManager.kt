@@ -262,7 +262,7 @@ object SupabaseAuthManager {
 
     /** Returns true if this phone's local Replay listening buckets changed since the last cloud upload. */
     suspend fun hasUnsyncedLocalListening(): Boolean = withContext(Dispatchers.IO) {
-        if (!this::prefs.isInitialized) return@withContext false
+        if (!this@SupabaseAuthManager::prefs.isInitialized) return@withContext false
         val own = runCatching { ListeningStats.exportAll() }.getOrDefault(emptyList())
         if (own.isEmpty()) return@withContext false
         val digest = computeOwnListeningHash(own)
