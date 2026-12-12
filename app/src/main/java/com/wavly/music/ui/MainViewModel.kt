@@ -3919,12 +3919,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile
     private var lastCloudSyncAttemptMs: Long = 0L
 
+    @Volatile
+    private var localCloudDirty: Boolean = false
+
     private fun scheduleSupabaseCloudPush() {
         if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return
+        localCloudDirty = true
         cloudPushJob?.cancel()
         cloudPushJob = viewModelScope.launch {
-            delay(500L)
-            com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+            delay(600L)
+            val pushed = com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
                 liked = WavlyAccountLibrary.likedSongs.value,
                 history = WavlyAccountLibrary.history.value,
                 playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
@@ -3932,10 +3936,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
                 deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
             )
+            if (pushed) localCloudDirty = false
         }
     }
 
-    /** Starts lightweight foreground auto-sync (ON_RESUME) and stops cleanly in background (ON_PAUSE). */
+    /** Starts ultra-lean 2-minute conditional foreground auto-sync (ON_RESUME) and stops cleanly in background (ON_PAUSE). */
     fun setForegroundAutoSync(active: Boolean) {
         if (!active) {
             cloudPollJob?.cancel()
@@ -3946,7 +3951,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (cloudPollJob?.isActive == true) return
         cloudPollJob = viewModelScope.launch {
             while (true) {
-                delay(18_000L)
+                delay(120_000L)
                 if (com.wavly.music.auth.SupabaseAuthManager.session.value != null) {
                     syncWithSupabaseCloud(force = false)
                 }
@@ -3972,6 +3977,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun localLibraryDiffersFromRemote(remote: com.wavly.music.auth.CloudLibraryData): Boolean {
+        val localLiked = WavlyAccountLibrary.likedSongs.value
+        val localHistory = WavlyAccountLibrary.history.value
+        val localPlaylists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value
+        if (localLiked.size != remote.liked.size || localPlaylists.size != remote.playlists.size) return true
+        val remoteLikedIds = remote.liked.mapTo(HashSet()) { it.videoId }
+        if (localLiked.any { it.videoId !in remoteLikedIds }) return true
+        val remoteHistIds = remote.history.mapTo(HashSet()) { it.videoId }
+        if (localHistory.take(50).any { it.videoId !in remoteHistIds }) return true
+        val remotePlById = remote.playlists.associateBy { it.id }
+        for (pl in localPlaylists) {
+            val r = remotePlById[pl.id] ?: return true
+            if (pl.updatedAt > r.updatedAt || pl.songs.size != r.songs.size) return true
+        }
+        return false
+    }
+
     private suspend fun syncWithSupabaseCloud(force: Boolean = false): Boolean {
         if (com.wavly.music.auth.SupabaseAuthManager.session.value == null) return false
         val now = System.currentTimeMillis()
@@ -3980,40 +4002,95 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(syncing = true, status = "Syncing…")
         return try {
-            val remote = com.wavly.music.auth.SupabaseAuthManager.pullLibrary()
-            if (remote != null) {
-                WavlyAccountLibrary.mergeFromCloud(
-                    remoteLiked = remote.liked,
-                    remoteHistory = remote.history,
-                    remoteLikedAt = remote.likedAt,
-                    remoteUnlikedAt = remote.unlikedAt,
-                )
-                com.wavly.music.data.spotify.LocalPlaylistStore.mergeFromCloud(
-                    remotePlaylists = remote.playlists,
-                    remoteDeletedIds = remote.deletedPlaylistIds,
-                )
-                com.wavly.music.auth.SupabaseAuthManager.applyRemoteListeningPeers(remote.listeningPeers)
-                WavlyAccountLibrary.seedLikeState()
-                refreshLocalLibrarySnapshot()
-                // Refresh Home's Recently Played shelf when synced history arrived from laptop/web.
-                if (!authStore.hasYoutubeSession && WavlyAccountLibrary.history.value.isNotEmpty()) {
-                    homeStale = true
+            val listeningDirty = com.wavly.music.auth.SupabaseAuthManager.hasUnsyncedLocalListening()
+            when (val pull = com.wavly.music.auth.SupabaseAuthManager.pullLibrary(ifChangedOnly = !force)) {
+                is com.wavly.music.auth.CloudPullResult.Unchanged -> {
+                    val pushed = if (localCloudDirty || listeningDirty) {
+                        val ok = com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+                            liked = WavlyAccountLibrary.likedSongs.value,
+                            history = WavlyAccountLibrary.history.value,
+                            playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+                            likedAt = WavlyAccountLibrary.likedAtSnapshot(),
+                            unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
+                            deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
+                        )
+                        if (ok) localCloudDirty = false
+                        ok
+                    } else true
+                    com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(
+                        syncing = false,
+                        status = if (pushed) "Cloud synced" else "Sync pending",
+                        syncedNow = pushed,
+                    )
+                    pushed
+                }
+                is com.wavly.music.auth.CloudPullResult.Data -> {
+                    val remote = pull.library
+                    WavlyAccountLibrary.mergeFromCloud(
+                        remoteLiked = remote.liked,
+                        remoteHistory = remote.history,
+                        remoteLikedAt = remote.likedAt,
+                        remoteUnlikedAt = remote.unlikedAt,
+                    )
+                    com.wavly.music.data.spotify.LocalPlaylistStore.mergeFromCloud(
+                        remotePlaylists = remote.playlists,
+                        remoteDeletedIds = remote.deletedPlaylistIds,
+                    )
+                    com.wavly.music.auth.SupabaseAuthManager.applyRemoteListeningPeers(remote.listeningPeers)
+                    WavlyAccountLibrary.seedLikeState()
+                    refreshLocalLibrarySnapshot()
+                    if (!authStore.hasYoutubeSession && WavlyAccountLibrary.history.value.isNotEmpty()) {
+                        homeStale = true
+                    }
+                    val needsPush = localCloudDirty || listeningDirty || localLibraryDiffersFromRemote(remote)
+                    val ok = if (needsPush) {
+                        val pushed = com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+                            liked = WavlyAccountLibrary.likedSongs.value,
+                            history = WavlyAccountLibrary.history.value,
+                            playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+                            likedAt = WavlyAccountLibrary.likedAtSnapshot(),
+                            unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
+                            deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
+                        )
+                        if (pushed) localCloudDirty = false
+                        pushed
+                    } else true
+                    com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(
+                        syncing = false,
+                        status = if (ok) "Cloud synced" else "Sync pending",
+                        syncedNow = ok,
+                    )
+                    ok
+                }
+                is com.wavly.music.auth.CloudPullResult.Empty -> {
+                    val hasLocal = WavlyAccountLibrary.likedSongs.value.isNotEmpty() ||
+                        WavlyAccountLibrary.history.value.isNotEmpty() ||
+                        com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value.isNotEmpty() ||
+                        listeningDirty
+                    val ok = if (hasLocal) {
+                        val pushed = com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
+                            liked = WavlyAccountLibrary.likedSongs.value,
+                            history = WavlyAccountLibrary.history.value,
+                            playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
+                            likedAt = WavlyAccountLibrary.likedAtSnapshot(),
+                            unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
+                            deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
+                        )
+                        if (pushed) localCloudDirty = false
+                        pushed
+                    } else true
+                    com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(
+                        syncing = false,
+                        status = if (ok) "Cloud synced" else "Sync pending",
+                        syncedNow = ok,
+                    )
+                    ok
+                }
+                is com.wavly.music.auth.CloudPullResult.Error -> {
+                    com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(syncing = false, status = "Sync pending")
+                    false
                 }
             }
-            val pushed = com.wavly.music.auth.SupabaseAuthManager.pushLibrary(
-                liked = WavlyAccountLibrary.likedSongs.value,
-                history = WavlyAccountLibrary.history.value,
-                playlists = com.wavly.music.data.spotify.LocalPlaylistStore.playlists.value,
-                likedAt = WavlyAccountLibrary.likedAtSnapshot(),
-                unlikedAt = WavlyAccountLibrary.unlikedAtSnapshot(),
-                deletedPlaylistIds = com.wavly.music.data.spotify.LocalPlaylistStore.deletedPlaylistIdsSnapshot(),
-            )
-            com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(
-                syncing = false,
-                status = if (pushed) "Cloud synced" else "Sync pending",
-                syncedNow = pushed,
-            )
-            pushed
         } catch (_: Throwable) {
             com.wavly.music.auth.SupabaseAuthManager.setSyncProgress(syncing = false, status = "Sync failed")
             false

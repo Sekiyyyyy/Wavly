@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { YTMusic } from 'youtubei.js';
-import { firstBrowseArtwork, mapAlbum, mapArtist, mapCategories, mapHome, mapPlaylist, mapSearch, mapShelves, mapSuggestions } from './mappers';
+import { firstBrowseArtwork, mapAlbum, mapArtist, mapCategories, mapHome, mapPlaylist, mapSearch, mapShelves, mapSuggestions, mapTrack, parseArtistFromTitle } from './mappers';
 import type { BrowsePage } from './types';
 
 // Real responses captured by web/scripts/capture-fixtures.mjs (prompt §0:
@@ -153,5 +153,60 @@ describe('categories', () => {
     expect(firstBrowseArtwork({ ...page, shelves: [] })).toEqual({ thumbnail: 'https://img/grid-cover.jpg', wide: true });
     expect(firstBrowseArtwork({ ...page, shelves: [], grid: [] })).toEqual({ thumbnail: 'https://img/track-cover.jpg', wide: false });
     expect(firstBrowseArtwork({ title: '', shelves: [], grid: [], tracks: [] })).toBeNull();
+  });
+});
+
+describe('missing artist fallback extraction', () => {
+  it('extracts unlinked plain-text Release - Topic artists from flex_columns[1] (Birds Call Your Name -> Nicole Rossi)', () => {
+    const node = {
+      type: 'MusicResponsiveListItem',
+      id: 'bH2uS-Urh9c',
+      item_type: 'song',
+      title: 'Birds Call Your Name',
+      artists: [],
+      album: { name: 'Birds Call Your Name', id: 'MPREb_SzGZA1EKFPT' },
+      duration: { seconds: 193 },
+      flex_columns: [
+        { title: { runs: [{ text: 'Birds Call Your Name' }] } },
+        {
+          title: {
+            runs: [
+              { text: 'Nicole Rossi' },
+              { text: ' • ' },
+              { text: 'Birds Call Your Name', endpoint: { payload: { browseId: 'MPREb_SzGZA1EKFPT' } } },
+              { text: ' • ' },
+              { text: '3:13' },
+            ],
+          },
+        },
+      ],
+    };
+    const track = mapTrack(node);
+    expect(track?.artists).toEqual([{ name: 'Nicole Rossi', id: null }]);
+    expect(track?.title).toBe('Birds Call Your Name');
+  });
+
+  it('extracts artist & clean title for third-party video uploads (Phoebe Bridgers - Waiting Room)', () => {
+    const node = {
+      type: 'MusicResponsiveListItem',
+      id: 'VUOwg6nhuzA',
+      item_type: 'video',
+      title: 'Phoebe Bridgers - Waiting Room',
+      artists: [],
+      authors: [{ name: 'Lost Ark Studio', channel_id: 'UCgLshum1_hEapsVYX4DO58Q' }],
+      duration: { seconds: 394 },
+    };
+    const track = mapTrack(node);
+    expect(track?.artists).toEqual([{ name: 'Phoebe Bridgers', id: null }]);
+    expect(track?.title).toBe('Waiting Room');
+  });
+
+  it('does not split edition suffixes like Remastered or Acoustic', () => {
+    expect(parseArtistFromTitle('Bohemian Rhapsody - Remastered 2011')).toBeNull();
+    expect(parseArtistFromTitle("Don't Look Back In Anger - Acoustic")).toBeNull();
+    expect(parseArtistFromTitle('Phoebe Bridgers - Waiting Room')).toEqual({
+      artist: 'Phoebe Bridgers',
+      cleanTitle: 'Waiting Room',
+    });
   });
 });

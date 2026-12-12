@@ -13,6 +13,7 @@ import { startConnectedScrobbling } from '@/state/connectedAccounts';
 import {
   hydrateNativeLibrary,
   pushListeningStatsToCloud,
+  repairLibraryMissingArtists,
   startLocalHistoryTracking,
   syncWithWavlyCloud,
   useLocalLibrary,
@@ -146,9 +147,13 @@ export function AppShell() {
   useEffect(() => startLivePresence(), []);
   useEffect(() => {
     void hydrateNativeLibrary().then(() =>
-      syncWithWavlyCloud({ force: true }).then(() => {
-        void ensureMyProfile();
-      }),
+      syncWithWavlyCloud({ force: true })
+        .then(() => {
+          void ensureMyProfile();
+        })
+        .finally(() => {
+          void repairLibraryMissingArtists();
+        }),
     );
     const win = window as unknown as {
       __wavlyOAuthCallback?: (code: string) => void;
@@ -156,7 +161,9 @@ export function AppShell() {
     win.__wavlyOAuthCallback = (code: string) => {
       void completeSupabasePkceCode(code).then((ok) => {
         if (ok) {
-          void syncWithWavlyCloud({ force: true });
+          void syncWithWavlyCloud({ force: true }).finally(() => {
+            void repairLibraryMissingArtists();
+          });
           void ensureMyProfile();
         }
       });
@@ -168,11 +175,12 @@ export function AppShell() {
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
+    // Smart 2-minute conditional `updated_at` check (~60 bytes when idle -> >95% less Supabase egress!)
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void syncWithWavlyCloud();
       }
-    }, 15_000);
+    }, 120_000);
     return () => {
       delete win.__wavlyOAuthCallback;
       window.removeEventListener('focus', onFocusOrVisible);

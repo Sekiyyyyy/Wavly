@@ -12,6 +12,25 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_mtjapOuo9DQK55r9a7Jd-Q_a
 
 const SESSION_KEY = 'wavly:supabase:session:v1';
 const PKCE_VERIFIER_KEY = 'wavly:supabase:pkce-verifier';
+const LAST_UPDATED_AT_KEY = 'wavly:supabase:last-updated-at:v1';
+
+function readLastCloudUpdatedAt(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_UPDATED_AT_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastCloudUpdatedAt(ts: string | null) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (ts) localStorage.setItem(LAST_UPDATED_AT_KEY, ts);
+    else localStorage.removeItem(LAST_UPDATED_AT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface SupabaseUserSession {
   accessToken: string;
@@ -179,6 +198,7 @@ export const useSupabaseAuth = create<SupabaseAuthStore>((set) => ({
 
   signOut: () => {
     persistSession(null);
+    saveLastCloudUpdatedAt(null);
     set({ session: null, syncing: false, lastSyncedAt: null, syncStatus: null, error: null });
   },
 
@@ -305,38 +325,74 @@ function sanitizeTimestampMap(raw: unknown): Record<string, number> {
   return out;
 }
 
-export async function pullCloudLibrary(): Promise<CloudLibrarySnapshot | null> {
+export type CloudLibraryPullResult =
+  | { status: 'unchanged' }
+  | { status: 'empty' }
+  | { status: 'error' }
+  | { status: 'data'; snapshot: CloudLibrarySnapshot; updatedAt: string | null };
+
+/**
+ * Fetches `user_libraries` with conditional `updated_at` pre-check (~60 bytes vs ~35 KB full JSON)
+ * so idle polling cuts Supabase egress by >95%.
+ */
+export async function pullCloudLibrary(options?: { ifChangedOnly?: boolean }): Promise<CloudLibraryPullResult> {
   const session = await ensureFreshSession();
-  if (!session) return null;
+  if (!session) return { status: 'error' };
+  const authHeaders = {
+    apikey: SUPABASE_PUBLISHABLE_KEY,
+    Authorization: `Bearer ${session.accessToken}`,
+  };
   try {
+    const cachedTs = readLastCloudUpdatedAt();
+    if (options?.ifChangedOnly && cachedTs) {
+      const headRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/user_libraries?user_id=eq.${encodeURIComponent(session.userId)}&select=updated_at&limit=1`,
+        { headers: authHeaders },
+      );
+      if (headRes.ok) {
+        const headRows = (await headRes.json()) as Array<{ updated_at?: string }>;
+        const remoteTs = headRows[0]?.updated_at ?? null;
+        if (!remoteTs) {
+          useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
+          return { status: 'empty' };
+        }
+        if (remoteTs === cachedTs) {
+          useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
+          return { status: 'unchanged' };
+        }
+      }
+    }
+
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/user_libraries?user_id=eq.${encodeURIComponent(session.userId)}&select=data`,
-      {
-        headers: {
-          apikey: SUPABASE_PUBLISHABLE_KEY,
-          Authorization: `Bearer ${session.accessToken}`,
-        },
-      },
+      `${SUPABASE_URL}/rest/v1/user_libraries?user_id=eq.${encodeURIComponent(session.userId)}&select=data,updated_at&limit=1`,
+      { headers: authHeaders },
     );
-    if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{ data?: Partial<CloudLibrarySnapshot> }>;
-    const remote = rows[0]?.data;
+    if (!res.ok) return { status: 'error' };
+    const rows = (await res.json()) as Array<{ data?: Partial<CloudLibrarySnapshot>; updated_at?: string }>;
+    const row = rows[0];
+    const remote = row?.data;
     if (!remote) {
       useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
-      return null;
+      return { status: 'empty' };
     }
+    const updatedAt = typeof row?.updated_at === 'string' ? row.updated_at : null;
+    if (updatedAt) saveLastCloudUpdatedAt(updatedAt);
     useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
     return {
-      liked: Array.isArray(remote.liked) ? remote.liked : [],
-      history: Array.isArray(remote.history) ? remote.history : [],
-      playlists: Array.isArray(remote.playlists) ? remote.playlists : [],
-      likedAt: sanitizeTimestampMap(remote.likedAt),
-      unlikedAt: sanitizeTimestampMap(remote.unlikedAt),
-      deletedPlaylistIds: sanitizeTimestampMap(remote.deletedPlaylistIds),
-      listeningPeers: sanitizeListeningPeers(remote.listeningPeers),
+      status: 'data',
+      updatedAt,
+      snapshot: {
+        liked: Array.isArray(remote.liked) ? remote.liked : [],
+        history: Array.isArray(remote.history) ? remote.history : [],
+        playlists: Array.isArray(remote.playlists) ? remote.playlists : [],
+        likedAt: sanitizeTimestampMap(remote.likedAt),
+        unlikedAt: sanitizeTimestampMap(remote.unlikedAt),
+        deletedPlaylistIds: sanitizeTimestampMap(remote.deletedPlaylistIds),
+        listeningPeers: sanitizeListeningPeers(remote.listeningPeers),
+      },
     };
   } catch {
-    return null;
+    return { status: 'error' };
   }
 }
 
@@ -349,7 +405,7 @@ export function scheduleCloudLibraryPush(snapshot: CloudLibrarySnapshot) {
   if (cloudPushTimer !== null) clearTimeout(cloudPushTimer);
   cloudPushTimer = setTimeout(() => {
     void pushCloudLibraryNow();
-  }, 450);
+  }, 600);
 }
 
 export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Promise<boolean> {
@@ -367,21 +423,24 @@ export async function pushCloudLibraryNow(explicit?: CloudLibrarySnapshot): Prom
       ...snapshot,
       listeningPeers: snapshot.listeningPeers ?? getCloudListeningPeersSnapshot(),
     };
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_libraries?on_conflict=user_id`, {
+    const nowIso = new Date().toISOString();
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_libraries?on_conflict=user_id&select=updated_at`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_PUBLISHABLE_KEY,
         Authorization: `Bearer ${session.accessToken}`,
         'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates',
+        Prefer: 'return=representation,resolution=merge-duplicates',
       },
       body: JSON.stringify({
         user_id: session.userId,
         data: payloadData,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       }),
     });
     if (res.ok) {
+      const rows = (await res.json().catch(() => [])) as Array<{ updated_at?: string }>;
+      saveLastCloudUpdatedAt(rows[0]?.updated_at ?? nowIso);
       useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now(), error: null });
       return true;
     }

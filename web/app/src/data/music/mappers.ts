@@ -60,7 +60,157 @@ function linkOf(endpoint: unknown): BrowseLink | null {
 }
 
 function artistsOf(list: { name: string; channel_id?: string | undefined }[] | undefined): ArtistRef[] {
-  return (list ?? []).filter((a) => a.name).map((a) => ({ name: a.name, id: a.channel_id ?? null }));
+  return (list ?? [])
+    .filter((a) => a.name && !isGenericTopicChannel(a.name))
+    .map((a) => ({ name: a.name.trim(), id: a.channel_id ?? null }));
+}
+
+const NON_ARTIST_LABEL =
+  /^(song|video|album|single|ep|playlist|artist|podcast|episode|explicit|live|official)$/i;
+const DURATION_TEXT = /^\d{1,2}:\d{2}(?::\d{2})?$/;
+const YEAR_TEXT = /^(19|20)\d{2}$/;
+const STATS_TEXT = /\b(plays?|views?|likes?|subscribers?|monthly audience|songs?|tracks?|episodes?|minutes?|hours?)\b/i;
+const VERSION_SUFFIX =
+  /^(remaster(?:ed)?|acoustic|live|radio\s+edit|official|from\s+|bonus|demo|instrumental|slowed|sped\s+up|version|part\s+\d|pt\.?\s*\d|mix|edit|feat\.?|ft\.?|deluxe|extended|single|session|unplugged|cover|karaoke|remix|reprise|intro|outro|audio|lyric|video|clean|explicit|mono|stereo)/i;
+
+function isGenericTopicChannel(name: string): boolean {
+  const clean = name.trim().toLowerCase();
+  return !clean || clean === 'release - topic' || clean === 'various artists' || clean === 'unknown artist';
+}
+
+function cleanArtistCandidate(raw: string): string {
+  return raw.replace(/\s+-\s+topic$/i, '').trim();
+}
+
+/**
+ * Extracts `{ artist, cleanTitle }` from YouTube upload titles like
+ * `"Phoebe Bridgers - Waiting Room"` while leaving normal edition titles
+ * like `"Bohemian Rhapsody - Remastered 2011"` untouched.
+ */
+export function parseArtistFromTitle(rawTitle: string): { artist: string; cleanTitle: string } | null {
+  const trimmed = rawTitle.trim();
+  const match = trimmed.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (!match) return null;
+  const artist = match[1]!.trim();
+  const cleanTitle = match[2]!.trim();
+  if (artist.length < 2 || artist.length > 48 || cleanTitle.length < 2) return null;
+  if (VERSION_SUFFIX.test(cleanTitle)) return null;
+  if (/^\d+$/.test(artist)) return null;
+  return { artist, cleanTitle };
+}
+
+type RunLike = {
+  text?: string;
+  endpoint?: { payload?: { browseId?: string; browseEndpointContextSupportedConfigs?: unknown } };
+  navigationEndpoint?: { browseEndpoint?: { browseId?: string } };
+};
+
+function isMetadataNonArtist(val: string, albumName?: string | null): boolean {
+  const t = val.trim();
+  if (!t || /^[•·,&/|+]$/.test(t)) return true;
+  if (NON_ARTIST_LABEL.test(t) || DURATION_TEXT.test(t) || YEAR_TEXT.test(t) || STATS_TEXT.test(t)) return true;
+  if (isGenericTopicChannel(t)) return true;
+  if (albumName && t.toLowerCase() === albumName.trim().toLowerCase()) return true;
+  return false;
+}
+
+/**
+ * Extracts artists from raw `flex_columns` / `subtitle` runs when YouTube.js omits them
+ * (e.g. `Release - Topic` songs like "Birds Call Your Name" where "Nicole Rossi" is a
+ * plain-text run with no `navigationEndpoint`).
+ */
+export function extractArtistsFromRuns(
+  runs: readonly RunLike[] | undefined,
+  albumName?: string | null,
+): ArtistRef[] {
+  if (!runs?.length) return [];
+  const out: ArtistRef[] = [];
+  const seen = new Set<string>();
+  for (const run of runs) {
+    const rawText = (run.text ?? '').trim();
+    if (!rawText) continue;
+    const browseId =
+      run.endpoint?.payload?.browseId ??
+      run.navigationEndpoint?.browseEndpoint?.browseId ??
+      null;
+    // Skip runs explicitly linking to an album or playlist
+    if (browseId && (browseId.startsWith('MPREb_') || browseId.startsWith('VL') || browseId.startsWith('PL'))) {
+      continue;
+    }
+    if (isMetadataNonArtist(rawText, albumName)) continue;
+    // Some subtitle strings join multiple segments inside a single run ("Song • Nicole Rossi • 3:13")
+    const parts = rawText.includes('•') ? rawText.split('•') : [rawText];
+    for (const part of parts) {
+      const cleaned = cleanArtistCandidate(part);
+      if (isMetadataNonArtist(cleaned, albumName)) continue;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        name: cleaned,
+        id: browseId?.startsWith('MPLAUC') ? browseId.slice(4) : browseId?.startsWith('UC') ? browseId : null,
+      });
+    }
+    // In YouTube Music's flexColumns[1], the artist(s) always appear before the first album/duration/stats segment.
+    if (out.length > 0 && browseId === null && rawText.includes('•')) break;
+  }
+  return out;
+}
+
+function extractFallbackArtists(
+  node: {
+    artists?: { name: string; channel_id?: string | undefined }[];
+    authors?: { name: string; channel_id?: string | undefined }[];
+    author?: { name: string; channel_id?: string | undefined };
+    flex_columns?: { title?: { runs?: RunLike[]; text?: string } }[];
+    subtitle?: { runs?: RunLike[]; text?: string };
+    item_type?: string;
+  },
+  rawTitle: string,
+  albumName?: string | null,
+): { title: string; artists: ArtistRef[] } {
+  const official = artistsOf(node.artists);
+  if (official.length > 0) {
+    return { title: rawTitle, artists: official };
+  }
+
+  // Video uploads like "Phoebe Bridgers - Waiting Room" hosted by a third-party channel ("Lost Ark Studio")
+  const authors = artistsOf(node.authors ?? (node.author ? [node.author] : undefined));
+  const titleParsed = parseArtistFromTitle(rawTitle);
+  if (titleParsed) {
+    const channelMatchesArtist = authors.some(
+      (a) =>
+        a.name.toLowerCase().includes(titleParsed.artist.toLowerCase()) ||
+        titleParsed.artist.toLowerCase().includes(a.name.toLowerCase()),
+    );
+    if (authors.length === 0 || node.item_type === 'video' || !channelMatchesArtist) {
+      return {
+        title: titleParsed.cleanTitle,
+        artists: [{ name: titleParsed.artist, id: channelMatchesArtist ? (authors[0]?.id ?? null) : null }],
+      };
+    }
+  }
+
+  if (authors.length > 0) {
+    return { title: rawTitle, artists: authors };
+  }
+
+  // Plain-text runs in flex_columns[1] (e.g. `Nicole Rossi • Birds Call Your Name • 3:13`)
+  const colRuns = node.flex_columns?.[1]?.title?.runs;
+  const fromCol = extractArtistsFromRuns(colRuns, albumName);
+  if (fromCol.length > 0) {
+    return { title: rawTitle, artists: fromCol };
+  }
+
+  // Fallback to subtitle runs / plain subtitle text
+  const subRuns: RunLike[] | undefined =
+    node.subtitle?.runs ?? (node.subtitle?.text ? [{ text: node.subtitle.text }] : undefined);
+  const fromSub = extractArtistsFromRuns(subRuns, albumName);
+  if (fromSub.length > 0) {
+    return { title: rawTitle, artists: fromSub };
+  }
+
+  return { title: rawTitle, artists: [] };
 }
 
 function kindOf(itemType: string | undefined, id: string | undefined): ItemKind {
@@ -103,15 +253,21 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
   const id = node.id ?? (linked?.startsWith('MPLAUC') ? linked.slice(4) : linked);
   if (!id) return null;
   const kind = kindOf(node.item_type, id);
-  const artists = artistsOf(node.artists ?? node.authors ?? (node.author ? [node.author] : undefined));
   const album: AlbumRef | null = node.album ? { name: node.album.name, id: node.album.id ?? null } : null;
-  const title = (kind === 'artist' ? node.name : undefined) ?? node.title ?? node.name ?? '';
+  const rawTitle = (kind === 'artist' ? node.name : undefined) ?? node.title ?? node.name ?? '';
+  const resolved =
+    kind === 'song' || kind === 'video'
+      ? extractFallbackArtists(node as unknown as Parameters<typeof extractFallbackArtists>[0], rawTitle, album?.name)
+      : {
+          title: rawTitle,
+          artists: artistsOf(node.artists ?? node.authors ?? (node.author ? [node.author] : undefined)),
+        };
   return {
     kind,
     id,
-    title,
-    subtitle: subtitleFor(kind, artists, album, text(node.subtitle), node.views),
-    artists,
+    title: resolved.title,
+    subtitle: subtitleFor(kind, resolved.artists, album, text(node.subtitle), node.views),
+    artists: resolved.artists,
     album,
     thumbnail: thumbnailOf(node),
     wide: kind === 'video' || isWide(node),
@@ -124,13 +280,20 @@ export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
   const id = node.id ?? linkOf(node.endpoint)?.browseId ?? (node.endpoint?.payload as { videoId?: string })?.videoId;
   if (!id) return null;
   const kind = kindOf(node.item_type, id);
-  const artists = artistsOf(node.artists ?? (node.author ? [node.author] : undefined));
+  const rawTitle = text(node.title);
+  const resolved =
+    kind === 'song' || kind === 'video'
+      ? extractFallbackArtists(node as unknown as Parameters<typeof extractFallbackArtists>[0], rawTitle, null)
+      : {
+          title: rawTitle,
+          artists: artistsOf(node.artists ?? (node.author ? [node.author] : undefined)),
+        };
   return {
     kind,
     id,
-    title: text(node.title),
+    title: resolved.title,
     subtitle: text(node.subtitle),
-    artists,
+    artists: resolved.artists,
     album: null,
     thumbnail: thumbnailOf(node),
     wide: isWide(node),
@@ -154,11 +317,17 @@ export function mapTrack(node: unknown): Track | null {
   const plays = n.flex_columns
     ?.map((c) => text(c.title))
     .find((t) => /\b(plays|views)$/i.test(t));
+  const album: AlbumRef | null = n.album ? { name: n.album.name, id: n.album.id ?? null } : null;
+  const resolved = extractFallbackArtists(
+    n as unknown as Parameters<typeof extractFallbackArtists>[0],
+    n.title ?? '',
+    album?.name,
+  );
   return {
     videoId: n.id,
-    title: n.title ?? '',
-    artists: artistsOf(n.artists ?? n.authors),
-    album: n.album ? { name: n.album.name, id: n.album.id ?? null } : null,
+    title: resolved.title,
+    artists: resolved.artists,
+    album,
     durationSec: n.duration?.seconds ?? null,
     explicit: explicitOf(n.badges),
     thumbnail: thumbnailOf(n),
@@ -321,12 +490,20 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
       if (id) {
         const subtitle = text(card.subtitle);
         const kind = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
+        const rawCardTitle = text(card.title);
+        const cardRuns = (card.subtitle as unknown as { runs?: RunLike[] } | undefined)?.runs;
+        const cardArtists =
+          kind === 'song' || kind === 'video' || kind === 'album'
+            ? extractArtistsFromRuns(cardRuns ?? (subtitle ? [{ text: subtitle }] : undefined))
+            : [];
+        const cardTitleParsed =
+          (kind === 'song' || kind === 'video') && cardArtists.length === 0 ? parseArtistFromTitle(rawCardTitle) : null;
         const item: MusicItem = {
           kind,
           id,
-          title: text(card.title),
+          title: cardTitleParsed ? cardTitleParsed.cleanTitle : rawCardTitle,
           subtitle,
-          artists: [],
+          artists: cardTitleParsed ? [{ name: cardTitleParsed.artist, id: null }] : cardArtists,
           album: null,
           thumbnail: thumbnailOf(card),
           wide: false,

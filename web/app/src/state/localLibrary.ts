@@ -1,4 +1,9 @@
 import { create } from 'zustand';
+import {
+  resolveMissingTrackArtists,
+  trackNeedsArtistRepair,
+  type TrackMetadataPatch,
+} from '@/data/music/repairArtists';
 import type { Track } from '@/data/music/types';
 import {
   getCloudListeningPeersSnapshot,
@@ -110,7 +115,10 @@ function scheduleNativeSave(data: PersistedLibrary) {
   }, 150);
 }
 
+let localCloudDirty = false;
+
 function savePersisted(data: PersistedLibrary): boolean {
+  localCloudDirty = true;
   scheduleNativeSave(data);
   scheduleCloudLibraryPush(data);
   try {
@@ -247,9 +255,35 @@ export async function hydrateNativeLibrary(): Promise<void> {
 let syncInFlight: Promise<boolean> | null = null;
 let lastSyncAttemptAt = 0;
 
+function libraryDiffersFromRemote(
+  merged: PersistedLibrary,
+  remote: PersistedLibrary,
+  ownPeers: Record<string, unknown>,
+  remotePeers?: Record<string, unknown>,
+): boolean {
+  if (merged.liked.length !== remote.liked.length) return true;
+  if (merged.history.length !== remote.history.length) return true;
+  if (merged.playlists.length !== remote.playlists.length) return true;
+  const remoteLikedIds = new Set(remote.liked.map((t) => t.videoId));
+  if (merged.liked.some((t) => !remoteLikedIds.has(t.videoId))) return true;
+  const remoteHistIds = new Set(remote.history.map((t) => t.videoId));
+  if (merged.history.some((t) => !remoteHistIds.has(t.videoId))) return true;
+  const remotePlMap = new Map(remote.playlists.map((p) => [p.id, p]));
+  for (const pl of merged.playlists) {
+    const r = remotePlMap.get(pl.id);
+    if (!r) return true;
+    if ((pl.updatedAt ?? pl.createdAt ?? 0) > (r.updatedAt ?? r.createdAt ?? 0)) return true;
+    if (pl.tracks.length !== r.tracks.length) return true;
+  }
+  const ownKeys = Object.keys(ownPeers);
+  const remKeys = Object.keys(remotePeers ?? {});
+  if (ownKeys.some((k) => !remKeys.includes(k))) return true;
+  return false;
+}
+
 /**
  * Completes any pending Google OAuth callback and bidirectionally syncs library
- * (Liked Songs, Recently Played, Custom Playlists, and deletions) with Supabase Cloud.
+ * using conditional `updated_at` checks (only downloads/uploads when data actually changed!).
  */
 export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise<boolean> {
   if (typeof window === 'undefined') return false;
@@ -266,9 +300,21 @@ export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise
   syncInFlight = (async () => {
     useSupabaseAuth.setState({ syncing: true, syncStatus: 'Syncing…' });
     try {
-      const remote = await pullCloudLibrary();
+      const pull = await pullCloudLibrary({ ifChangedOnly: !options?.force });
       const localSnap = snapshotFromState(useLocalLibrary.getState());
-      if (remote) {
+      if (pull.status === 'unchanged') {
+        if (localCloudDirty) {
+          const pushed = await pushCloudLibraryNow({
+            ...localSnap,
+            listeningPeers: getCloudListeningPeersSnapshot(),
+          });
+          if (pushed) localCloudDirty = false;
+          return pushed;
+        }
+        return true;
+      }
+      if (pull.status === 'data') {
+        const remote = pull.snapshot;
         mergeRemoteListeningPeers(remote.listeningPeers);
         const merged = mergeLibraries(remote, localSnap);
         useLocalLibrary.setState(merged);
@@ -278,25 +324,39 @@ export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise
           // Ignore quota
         }
         scheduleNativeSave(merged);
-        const pushed = await pushCloudLibraryNow({
-          ...merged,
-          listeningPeers: getCloudListeningPeersSnapshot(),
-        });
-        return pushed;
-      } else if (
-        localSnap.liked.length ||
-        localSnap.history.length ||
-        localSnap.playlists.length ||
-        hasLocalListeningData()
+        const peersSnapshot = getCloudListeningPeersSnapshot();
+        const shouldPush =
+          localCloudDirty ||
+          libraryDiffersFromRemote(merged, remote, peersSnapshot, remote.listeningPeers);
+        if (shouldPush) {
+          const pushed = await pushCloudLibraryNow({
+            ...merged,
+            listeningPeers: peersSnapshot,
+          });
+          if (pushed) localCloudDirty = false;
+          return pushed;
+        }
+        return true;
+      }
+      if (
+        pull.status === 'empty' &&
+        (localSnap.liked.length ||
+          localSnap.history.length ||
+          localSnap.playlists.length ||
+          hasLocalListeningData())
       ) {
-        return await pushCloudLibraryNow({
+        const pushed = await pushCloudLibraryNow({
           ...localSnap,
           listeningPeers: getCloudListeningPeersSnapshot(),
         });
-      } else {
+        if (pushed) localCloudDirty = false;
+        return pushed;
+      }
+      if (pull.status === 'empty') {
         useSupabaseAuth.setState({ syncStatus: 'Cloud synced', lastSyncedAt: Date.now() });
         return true;
       }
+      return false;
     } finally {
       useSupabaseAuth.setState({ syncing: false });
       syncInFlight = null;
@@ -309,11 +369,41 @@ export async function syncWithWavlyCloud(options?: { force?: boolean }): Promise
 /** Queues a debounced Supabase sync carrying the latest Desktop/Web playtime buckets. */
 export function pushListeningStatsToCloud() {
   if (!useSupabaseAuth.getState().session) return;
+  localCloudDirty = true;
   const localSnap = snapshotFromState(useLocalLibrary.getState());
   scheduleCloudLibraryPush({
     ...localSnap,
     listeningPeers: getCloudListeningPeersSnapshot(),
   });
+}
+
+let artistRepairRunning = false;
+
+/**
+ * Automatically repairs tracks already saved in playlists/liked/history that have
+ * missing artists (e.g. Release - Topic tracks like "Birds Call Your Name" or
+ * video uploads like "Phoebe Bridgers - Waiting Room") and syncs the fix to cloud.
+ */
+export async function repairLibraryMissingArtists(): Promise<number> {
+  if (typeof window === 'undefined' || artistRepairRunning) return 0;
+  artistRepairRunning = true;
+  try {
+    const s = useLocalLibrary.getState();
+    const allTracks: Track[] = [
+      ...s.playlists.flatMap((p) => p.tracks),
+      ...s.liked,
+      ...s.history,
+    ];
+    if (!allTracks.some(trackNeedsArtistRepair)) return 0;
+    const patches = await resolveMissingTrackArtists(allTracks);
+    const count = Object.keys(patches).length;
+    if (count > 0) {
+      useLocalLibrary.getState().patchTrackMetadata(patches);
+    }
+    return count;
+  } finally {
+    artistRepairRunning = false;
+  }
 }
 
 interface LocalLibraryState extends PersistedLibrary {
@@ -330,6 +420,7 @@ interface LocalLibraryState extends PersistedLibrary {
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, videoId: string) => void;
   deletePlaylist: (playlistId: string) => void;
+  patchTrackMetadata: (patches: Record<string, TrackMetadataPatch>) => void;
   exportBackupJson: () => string;
   importBackupJson: (raw: string) => { ok: boolean; addedPlaylists: number; addedLiked: number; error?: string };
   clearHistory: () => void;
@@ -545,6 +636,49 @@ export const useLocalLibrary = create<LocalLibraryState>((set, get) => ({
   clearHistory: () => {
     const next = snapshotFromState({ ...get(), history: [] });
     set({ history: [] });
+    savePersisted(next);
+  },
+
+  patchTrackMetadata: (patches) => {
+    if (Object.keys(patches).length === 0) return;
+    const applyPatch = (t: Track): Track => {
+      const p = patches[t.videoId];
+      if (!p || !trackNeedsArtistRepair(t)) return t;
+      return {
+        ...t,
+        title: p.title ?? t.title,
+        artists: p.artists,
+        album: t.album ?? p.album ?? null,
+        durationSec: t.durationSec ?? p.durationSec ?? null,
+      };
+    };
+    const now = Date.now();
+    let changed = false;
+    const cur = get();
+    const liked = cur.liked.map((t) => {
+      const next = applyPatch(t);
+      if (next !== t) changed = true;
+      return next;
+    });
+    const history = cur.history.map((t) => {
+      const next = applyPatch(t);
+      if (next !== t) changed = true;
+      return next;
+    });
+    const playlists = cur.playlists.map((pl) => {
+      let plChanged = false;
+      const tracks = pl.tracks.map((t) => {
+        const next = applyPatch(t);
+        if (next !== t) plChanged = true;
+        return next;
+      });
+      if (!plChanged) return pl;
+      changed = true;
+      return { ...pl, tracks, updatedAt: now };
+    });
+    if (!changed) return;
+    const next = snapshotFromState({ ...cur, liked, history, playlists });
+    set({ liked, history, playlists });
     savePersisted(next);
   },
 

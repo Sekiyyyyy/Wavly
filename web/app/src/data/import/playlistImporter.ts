@@ -618,7 +618,10 @@ export async function matchRawTracksToWavly(
           })?.track ?? candidates[0] ?? null;
 
         if (picked) {
-          matched[idx] = picked;
+          matched[idx] =
+            picked.artists.length === 0 && raw.artist?.trim()
+              ? { ...picked, artists: [{ name: raw.artist.trim(), id: null }] }
+              : picked;
         } else {
           unmatched.push(raw);
         }

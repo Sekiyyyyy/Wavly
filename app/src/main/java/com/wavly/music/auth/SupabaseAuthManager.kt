@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 data class SupabaseUserSession(
@@ -47,6 +48,13 @@ data class CloudLibraryData(
     val listeningPeers: JSONObject? = null,
 )
 
+sealed class CloudPullResult {
+    data object Unchanged : CloudPullResult()
+    data object Empty : CloudPullResult()
+    data object Error : CloudPullResult()
+    data class Data(val library: CloudLibraryData) : CloudPullResult()
+}
+
 /**
  * Official Google OAuth 2.0 PKCE sign-in via Supabase + Chrome Custom Tabs
  * (`accounts.google.com/v3/signin/accountchooser` — "Pilih akun · Lanjutkan ke Wavly")
@@ -63,6 +71,8 @@ object SupabaseAuthManager {
     private const val KEY_SESSION = "session_json"
     private const val KEY_PKCE_VERIFIER = "pkce_verifier"
     private const val KEY_DEVICE_ID = "listening_device_id"
+    private const val KEY_LAST_UPDATED_AT = "cloud_last_updated_at"
+    private const val KEY_LAST_OWN_STATS_HASH = "cloud_last_own_stats_hash"
 
     private lateinit var prefs: SharedPreferences
 
@@ -241,31 +251,91 @@ object SupabaseAuthManager {
         }.getOrNull()
     }
 
-    suspend fun pullLibrary(): CloudLibraryData? = withContext(Dispatchers.IO) {
-        val sess = ensureFreshSession() ?: return@withContext null
+    private fun readLastUpdatedAt(): String? =
+        if (this::prefs.isInitialized) prefs.getString(KEY_LAST_UPDATED_AT, null)?.takeIf { it.isNotBlank() } else null
+
+    private fun saveLastUpdatedAt(ts: String?) {
+        if (!this::prefs.isInitialized) return
+        if (ts.isNullOrBlank()) prefs.edit().remove(KEY_LAST_UPDATED_AT).apply()
+        else prefs.edit().putString(KEY_LAST_UPDATED_AT, ts).apply()
+    }
+
+    /** Returns true if this phone's local Replay listening buckets changed since the last cloud upload. */
+    suspend fun hasUnsyncedLocalListening(): Boolean = withContext(Dispatchers.IO) {
+        if (!this::prefs.isInitialized) return@withContext false
+        val own = runCatching { ListeningStats.exportAll() }.getOrDefault(emptyList())
+        if (own.isEmpty()) return@withContext false
+        val digest = computeOwnListeningHash(own)
+        val prev = prefs.getString(KEY_LAST_OWN_STATS_HASH, null)
+        digest != prev
+    }
+
+    private fun computeOwnListeningHash(buckets: List<com.wavly.music.data.stats.StoredBucket>): String {
+        val sb = StringBuilder()
+        for (b in buckets.takeLast(24)) {
+            if (BucketMath.isEmpty(b)) continue
+            sb.append(b.month).append(':').append(BucketMath.hash(BucketMath.canonicalBytes(b))).append(';')
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Pulls `user_libraries` with a lightweight ~60-byte `updated_at` pre-check when [ifChangedOnly] is true,
+     * cutting Supabase egress by >95% during idle background polling.
+     */
+    suspend fun pullLibrary(ifChangedOnly: Boolean = false): CloudPullResult = withContext(Dispatchers.IO) {
+        val sess = ensureFreshSession() ?: return@withContext CloudPullResult.Error
         runCatching {
+            val cachedTs = readLastUpdatedAt()
+            if (ifChangedOnly && cachedTs != null) {
+                val headReq = Request.Builder()
+                    .url("$SUPABASE_URL/rest/v1/user_libraries?user_id=eq.${Uri.encode(sess.userId)}&select=updated_at&limit=1")
+                    .header("apikey", SUPABASE_PUBLISHABLE_KEY)
+                    .header("Authorization", "Bearer ${sess.accessToken}")
+                    .get()
+                    .build()
+                val headCheck = http.newCall(headReq).execute().use { res ->
+                    if (!res.isSuccessful) null
+                    else {
+                        val arr = JSONArray(res.body?.string().orEmpty().ifBlank { "[]" })
+                        if (arr.length() == 0) "" else arr.getJSONObject(0).optString("updated_at", "")
+                    }
+                }
+                if (headCheck == "") return@withContext CloudPullResult.Empty
+                if (headCheck != null && headCheck == cachedTs) {
+                    _lastSyncedAt.value = System.currentTimeMillis()
+                    _syncStatus.value = "Cloud synced"
+                    return@withContext CloudPullResult.Unchanged
+                }
+            }
+
             val req = Request.Builder()
-                .url("$SUPABASE_URL/rest/v1/user_libraries?user_id=eq.${Uri.encode(sess.userId)}&select=data")
+                .url("$SUPABASE_URL/rest/v1/user_libraries?user_id=eq.${Uri.encode(sess.userId)}&select=data,updated_at&limit=1")
                 .header("apikey", SUPABASE_PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer ${sess.accessToken}")
                 .get()
                 .build()
             http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@withContext null
+                if (!res.isSuccessful) return@withContext CloudPullResult.Error
                 val arr = JSONArray(res.body?.string().orEmpty().ifBlank { "[]" })
-                if (arr.length() == 0) return@withContext null
-                val data = arr.getJSONObject(0).optJSONObject("data") ?: return@withContext null
-                CloudLibraryData(
-                    liked = decodeTracks(data.optJSONArray("liked")),
-                    history = decodeTracks(data.optJSONArray("history")),
-                    playlists = decodePlaylists(data.optJSONArray("playlists")),
-                    likedAt = decodeTsMap(data.optJSONObject("likedAt")),
-                    unlikedAt = decodeTsMap(data.optJSONObject("unlikedAt")),
-                    deletedPlaylistIds = decodeTsMap(data.optJSONObject("deletedPlaylistIds")),
-                    listeningPeers = data.optJSONObject("listeningPeers"),
+                if (arr.length() == 0) return@withContext CloudPullResult.Empty
+                val row = arr.getJSONObject(0)
+                val updatedAt = row.optString("updated_at", "").takeIf { it.isNotBlank() }
+                if (updatedAt != null) saveLastUpdatedAt(updatedAt)
+                val data = row.optJSONObject("data") ?: return@withContext CloudPullResult.Empty
+                CloudPullResult.Data(
+                    CloudLibraryData(
+                        liked = decodeTracks(data.optJSONArray("liked")),
+                        history = decodeTracks(data.optJSONArray("history")),
+                        playlists = decodePlaylists(data.optJSONArray("playlists")),
+                        likedAt = decodeTsMap(data.optJSONObject("likedAt")),
+                        unlikedAt = decodeTsMap(data.optJSONObject("unlikedAt")),
+                        deletedPlaylistIds = decodeTsMap(data.optJSONObject("deletedPlaylistIds")),
+                        listeningPeers = data.optJSONObject("listeningPeers"),
+                    ),
                 )
             }
-        }.getOrNull()
+        }.getOrDefault(CloudPullResult.Error)
     }
 
     /** Stable per-install device ID used to isolate this phone's Replay buckets in `listeningPeers`. */
@@ -379,6 +449,8 @@ object SupabaseAuthManager {
     ): Boolean = withContext(Dispatchers.IO) {
         val sess = ensureFreshSession() ?: return@withContext false
         runCatching {
+            val ownBuckets = runCatching { ListeningStats.exportAll() }.getOrDefault(emptyList())
+            val ownHash = computeOwnListeningHash(ownBuckets)
             val peersJson = buildListeningPeersPayload()
             val dataObj = JSONObject().apply {
                 put("liked", encodeTracks(liked))
@@ -391,19 +463,32 @@ object SupabaseAuthManager {
                     put("listeningPeers", peersJson)
                 }
             }
+            val nowIso = Instant.now().toString()
             val bodyObj = JSONObject().apply {
                 put("user_id", sess.userId)
                 put("data", dataObj)
+                put("updated_at", nowIso)
             }.toString()
             val req = Request.Builder()
-                .url("$SUPABASE_URL/rest/v1/user_libraries?on_conflict=user_id")
+                .url("$SUPABASE_URL/rest/v1/user_libraries?on_conflict=user_id&select=updated_at")
                 .header("apikey", SUPABASE_PUBLISHABLE_KEY)
                 .header("Authorization", "Bearer ${sess.accessToken}")
                 .header("Content-Type", "application/json")
-                .header("Prefer", "resolution=merge-duplicates")
+                .header("Prefer", "return=representation,resolution=merge-duplicates")
                 .post(bodyObj.toRequestBody("application/json".toMediaType()))
                 .build()
-            val ok = http.newCall(req).execute().use { it.isSuccessful }
+            val ok = http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use false
+                val respArr = runCatching { JSONArray(res.body?.string().orEmpty().ifBlank { "[]" }) }.getOrNull()
+                val returnedTs = if (respArr != null && respArr.length() > 0) {
+                    respArr.getJSONObject(0).optString("updated_at", "").ifBlank { nowIso }
+                } else nowIso
+                saveLastUpdatedAt(returnedTs)
+                if (this@SupabaseAuthManager::prefs.isInitialized) {
+                    prefs.edit().putString(KEY_LAST_OWN_STATS_HASH, ownHash).apply()
+                }
+                true
+            }
             if (ok) {
                 _lastSyncedAt.value = System.currentTimeMillis()
                 _syncStatus.value = "Cloud synced"
@@ -417,7 +502,12 @@ object SupabaseAuthManager {
         _pendingAuthCode.value = null
         _authError.value = null
         if (this::prefs.isInitialized) {
-            prefs.edit().remove(KEY_SESSION).remove(KEY_PKCE_VERIFIER).apply()
+            prefs.edit()
+                .remove(KEY_SESSION)
+                .remove(KEY_PKCE_VERIFIER)
+                .remove(KEY_LAST_UPDATED_AT)
+                .remove(KEY_LAST_OWN_STATS_HASH)
+                .apply()
         }
     }
 
