@@ -237,11 +237,13 @@ abstract class MediaWidget : AppWidgetProvider() {
                 R.id.widget_title,
                 if (snapshot.hasTrack) snapshot.title else context.getString(R.string.widget_nothing_played),
             )
-            views.setTextViewText(R.id.widget_artist, snapshot.artist)
-            views.setViewVisibility(
-                R.id.widget_artist,
-                if (!snapshot.hasTrack || snapshot.artist.isBlank()) View.GONE else View.VISIBLE,
-            )
+            if (size.wide) {
+                views.setTextViewText(R.id.widget_artist, snapshot.artist)
+                views.setViewVisibility(
+                    R.id.widget_artist,
+                    if (!snapshot.hasTrack || snapshot.artist.isBlank()) View.GONE else View.VISIBLE,
+                )
+            }
 
             views.setImageViewResource(
                 R.id.widget_toggle,
@@ -262,6 +264,11 @@ abstract class MediaWidget : AppWidgetProvider() {
                     R.id.widget_like,
                     context.getString(if (snapshot.isLiked) R.string.remove_from_liked else R.string.like),
                 )
+                views.setImageAlpha(R.id.widget_shuffle, if (snapshot.shuffleEnabled) ALPHA_ENABLED else ALPHA_MUTED)
+                views.setContentDescription(
+                    R.id.widget_shuffle,
+                    context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
+                )
             }
 
             val open = openPlayer(context)
@@ -269,43 +276,49 @@ abstract class MediaWidget : AppWidgetProvider() {
 
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
+                views.setImageAlpha(
+                    R.id.widget_previous,
+                    if (snapshot.hasPrevious) ALPHA_ENABLED else ALPHA_DISABLED,
+                )
+                views.setImageAlpha(
+                    R.id.widget_next,
+                    if (snapshot.hasNext) ALPHA_ENABLED else ALPHA_DISABLED,
+                )
                 views.setOnClickPendingIntent(
                     R.id.widget_toggle,
                     MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_TOGGLE),
                 )
+                views.setOnClickPendingIntent(
+                    R.id.widget_previous,
+                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS),
+                )
+                views.setOnClickPendingIntent(
+                    R.id.widget_next,
+                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
+                )
                 if (size.wide) {
-                    views.setImageAlpha(
-                        R.id.widget_previous,
-                        if (snapshot.hasPrevious) ALPHA_ENABLED else ALPHA_DISABLED,
-                    )
-                    views.setImageAlpha(
-                        R.id.widget_next,
-                        if (snapshot.hasNext) ALPHA_ENABLED else ALPHA_DISABLED,
-                    )
                     views.setImageAlpha(R.id.widget_like, ALPHA_ENABLED)
-                    views.setOnClickPendingIntent(
-                        R.id.widget_previous,
-                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS),
-                    )
-                    views.setOnClickPendingIntent(
-                        R.id.widget_next,
-                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
-                    )
                     views.setOnClickPendingIntent(
                         R.id.widget_like,
                         MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_LIKE),
                     )
+                    views.setOnClickPendingIntent(
+                        R.id.widget_shuffle,
+                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_SHUFFLE),
+                    )
                 }
             } else {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_DISABLED)
+                views.setImageAlpha(R.id.widget_previous, ALPHA_DISABLED)
+                views.setImageAlpha(R.id.widget_next, ALPHA_DISABLED)
                 views.setOnClickPendingIntent(R.id.widget_toggle, open)
+                views.setOnClickPendingIntent(R.id.widget_previous, open)
+                views.setOnClickPendingIntent(R.id.widget_next, open)
                 if (size.wide) {
-                    views.setImageAlpha(R.id.widget_previous, ALPHA_DISABLED)
-                    views.setImageAlpha(R.id.widget_next, ALPHA_DISABLED)
                     views.setImageAlpha(R.id.widget_like, ALPHA_DISABLED)
-                    views.setOnClickPendingIntent(R.id.widget_previous, open)
-                    views.setOnClickPendingIntent(R.id.widget_next, open)
+                    views.setImageAlpha(R.id.widget_shuffle, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(R.id.widget_like, open)
+                    views.setOnClickPendingIntent(R.id.widget_shuffle, open)
                 }
             }
             return views
@@ -395,6 +408,7 @@ abstract class MediaWidget : AppWidgetProvider() {
         private val lastCardBg = ConcurrentHashMap<Int, Bitmap>()
         private const val MAX_BITMAP_PX = 1_200f
         private const val ALPHA_ENABLED = 255
+        private const val ALPHA_MUTED = 120
         private const val ALPHA_DISABLED = 95
         private const val KEY_NO_ARTWORK = "no-artwork"
         private const val REQUEST_OPEN_PLAYER = 0

@@ -200,6 +200,10 @@ class MediaWidgetPill : AppWidgetProvider() {
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
                 views.setImageAlpha(
+                    R.id.widget_previous,
+                    if (snapshot.hasPrevious) ALPHA_ENABLED else ALPHA_DISABLED,
+                )
+                views.setImageAlpha(
                     R.id.widget_next,
                     if (snapshot.hasNext) ALPHA_ENABLED else ALPHA_DISABLED,
                 )
@@ -237,6 +241,7 @@ class MediaWidgetPill : AppWidgetProvider() {
         }
 
         private val ACTIONS = listOf(
+            R.id.widget_previous to MediaWidgetActions.ACTION_PREVIOUS,
             R.id.widget_toggle to MediaWidgetActions.ACTION_TOGGLE,
             R.id.widget_next to MediaWidgetActions.ACTION_NEXT,
         )

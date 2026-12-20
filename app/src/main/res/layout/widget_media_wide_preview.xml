@@ -84,10 +84,22 @@
                     android:layout_weight="1" />
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:contentDescription="@string/shuffle_off"
+                        android:padding="6dp"
+                        android:src="@drawable/ic_widget_shuffle" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
 
                     <ImageView
                         android:layout_width="34dp"
@@ -97,7 +109,7 @@
                         android:src="@drawable/ic_widget_previous" />
 
                     <FrameLayout
-                        android:layout_width="10dp"
+                        android:layout_width="8dp"
                         android:layout_height="1dp" />
 
                     <ImageView
@@ -108,7 +120,7 @@
                         android:src="@drawable/ic_widget_play" />
 
                     <FrameLayout
-                        android:layout_width="10dp"
+                        android:layout_width="8dp"
                         android:layout_height="1dp" />
 
                     <ImageView

@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  4×1 Now Playing bar: matches Wavly's own MiniPlayer simplicity — album-tinted solid
-  surface, 48dp square cover art, roomy Title + Artist, and bare Play/Pause + Next glyphs.
--->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -28,7 +24,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="8dp"
-            android:paddingRight="10dp">
+            android:paddingRight="8dp">
 
             <ImageView
                 android:id="@+id/widget_art"
@@ -41,8 +37,8 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="12dp"
-                android:layout_marginRight="8dp"
+                android:layout_marginLeft="11dp"
+                android:layout_marginRight="6dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -55,7 +51,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="13.5sp" />
 
                 <TextView
                     android:id="@+id/widget_artist"
@@ -71,25 +67,30 @@
             </LinearLayout>
 
             <ImageView
-                android:id="@+id/widget_toggle"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:id="@+id/widget_previous"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:background="@drawable/widget_transport_button"
-                android:contentDescription="@string/widget_play"
-                android:padding="7dp"
-                android:src="@drawable/ic_widget_play" />
-
-            <FrameLayout
-                android:layout_width="2dp"
-                android:layout_height="1dp" />
+                android:contentDescription="@string/widget_previous"
+                android:padding="6dp"
+                android:src="@drawable/ic_widget_previous" />
 
             <ImageView
-                android:id="@+id/widget_next"
+                android:id="@+id/widget_toggle"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:background="@drawable/widget_transport_button"
+                android:contentDescription="@string/widget_play"
+                android:padding="6dp"
+                android:src="@drawable/ic_widget_play" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/widget_transport_button"
                 android:contentDescription="@string/widget_next"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:src="@drawable/ic_widget_next" />
         </LinearLayout>
     </FrameLayout>

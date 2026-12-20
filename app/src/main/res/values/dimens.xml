@@ -5,7 +5,7 @@
     <dimen name="widget_outer_inset">2dp</dimen>
 
     <!-- Scrim height for the 2×2 full-bleed cover card. -->
-    <dimen name="widget_band_compact">56dp</dimen>
+    <dimen name="widget_band_compact">62dp</dimen>
     <dimen name="widget_band_wide">60dp</dimen>
     <dimen name="widget_band_padding">10dp</dimen>
 
