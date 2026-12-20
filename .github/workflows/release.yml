@@ -6,6 +6,7 @@ on:
       - 'v*'
       - 'win-v*'
       - 'android-v*'
+      - 'promote-android-v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -29,7 +30,7 @@ permissions:
 jobs:
   build-windows:
     name: Build Windows Rust (.exe)
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'android-')) || inputs.platform == 'all' || inputs.platform == 'windows'
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'android-') && !startsWith(github.ref_name, 'promote-')) || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,7 +80,7 @@ jobs:
 
   build-android:
     name: Build Android (.apk)
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-')) || inputs.platform == 'all' || inputs.platform == 'android'
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-') && !startsWith(github.ref_name, 'promote-')) || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -157,7 +158,7 @@ jobs:
 
   build-ios:
     name: Build iOS (.ipa)
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-') && !startsWith(github.ref_name, 'android-')) || inputs.platform == 'all' || inputs.platform == 'ios'
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-') && !startsWith(github.ref_name, 'android-') && !startsWith(github.ref_name, 'promote-')) || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -276,3 +277,87 @@ jobs:
           make_latest: ${{ steps.tag.outputs.make_latest }}
           generate_release_notes: true
           files: release-assets/*
+
+      - name: Alias Android release as latest v* tag for existing updaters
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'android-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SRC_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          DST_TAG="${SRC_TAG#android-}"
+          SRC_BODY=$(gh release view "$SRC_TAG" --json body -q .body || true)
+          {
+            echo "Android update release (${DST_TAG}) — published as latest so existing Wavly Android users (v1.16.3+) receive the in-app update prompt."
+            echo ""
+            echo "For Windows Desktop and iOS, grab the latest per-platform build at https://wavly-web.vercel.app/download."
+            if [ -n "$SRC_BODY" ]; then
+              echo ""
+              echo "---"
+              echo "$SRC_BODY"
+            fi
+          } > alias-notes.md
+          if gh release view "$DST_TAG" >/dev/null 2>&1; then
+            gh release upload "$DST_TAG" release-assets/*.apk --clobber
+            gh release edit "$DST_TAG" --title "Wavly ${DST_TAG}" --notes-file alias-notes.md --latest
+          else
+            gh release create "$DST_TAG" release-assets/*.apk \
+              --target "$GITHUB_SHA" \
+              --title "Wavly ${DST_TAG}" \
+              --notes-file alias-notes.md \
+              --latest
+          fi
+
+  promote-android-latest:
+    name: Promote existing Android release to latest v*
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'promote-android-v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy APKs from android-v* release to v* (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TRIGGER_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          SRC_TAG="${TRIGGER_TAG#promote-}"
+          DST_TAG="${SRC_TAG#android-}"
+          echo "Promoting ${SRC_TAG} -> ${DST_TAG} (latest)"
+
+          TARGET_SHA=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${SRC_TAG}^{}" | awk '{print $1}')
+          if [ -z "$TARGET_SHA" ]; then
+            TARGET_SHA=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${SRC_TAG}" | awk '{print $1}')
+          fi
+          if [ -z "$TARGET_SHA" ]; then
+            echo "::error::Could not resolve commit SHA for tag ${SRC_TAG}"
+            exit 1
+          fi
+          echo "Target commit: ${TARGET_SHA}"
+
+          mkdir -p promote-assets
+          gh release download "$SRC_TAG" -p "*.apk" -D promote-assets
+          ls -lh promote-assets/
+
+          SRC_BODY=$(gh release view "$SRC_TAG" --json body -q .body || true)
+          {
+            echo "Android update release (${DST_TAG}) — promoted as latest so existing Wavly Android users (v1.16.3+) immediately receive the in-app update prompt."
+            echo ""
+            echo "Downloads for every platform (including latest Windows Desktop & iOS): https://wavly-web.vercel.app/download"
+            if [ -n "$SRC_BODY" ]; then
+              echo ""
+              echo "---"
+              echo "$SRC_BODY"
+            fi
+          } > promote-notes.md
+
+          if gh release view "$DST_TAG" >/dev/null 2>&1; then
+            gh release upload "$DST_TAG" promote-assets/*.apk --clobber
+            gh release edit "$DST_TAG" --title "Wavly ${DST_TAG}" --notes-file promote-notes.md --latest
+          else
+            gh release create "$DST_TAG" promote-assets/*.apk \
+              --target "$TARGET_SHA" \
+              --title "Wavly ${DST_TAG}" \
+              --notes-file promote-notes.md \
+              --latest
+          fi
