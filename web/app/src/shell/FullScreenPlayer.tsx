@@ -151,9 +151,14 @@ export function FullScreenPlayer() {
   const video = useHasVideo(nowPlaying?.videoId);
   // The right-hand column: the lyrics, Up Next, or nothing. Lyrics toggle bottom left, Up Next bottom right.
   // A music video opens on its own, without the lyrics.
-  const [panel, setPanel] = useState<'lyrics' | 'queue' | null>(() =>
-    nowPlaying && useVideo.getState().videoId === nowPlaying.videoId ? null : 'lyrics',
-  );
+  const [panelState, setPanelState] = useState<{
+    panel: 'lyrics' | 'queue' | null;
+    prev: 'lyrics' | null;
+  }>(() => ({
+    panel: nowPlaying && useVideo.getState().videoId === nowPlaying.videoId ? null : 'lyrics',
+    prev: null,
+  }));
+  const panel = panelState.panel;
   // Once the listener picks a column, a video arriving late doesn't take it away.
   const picked = useRef(false);
   const [idle, setIdle] = useState(false);
@@ -164,17 +169,27 @@ export function FullScreenPlayer() {
   // Whether this player put the page in the browser's full screen, so closing it leaves it again.
   const enteredBrowserFullScreen = useRef(false);
 
-  // The column follows the toggle alone: whether this track has lyrics, and
-  // from which provider, is the panel's own business to say.
+  // The column follows the toggle alone; closing Queue restores Lyrics if opened from Lyrics.
   const showLyrics = panel === 'lyrics';
   const showQueue = panel === 'queue';
   const togglePanel = (p: 'lyrics' | 'queue') => {
     picked.current = true;
-    setPanel((on) => (on === p ? null : p));
+    setPanelState((cur) => {
+      if (cur.panel === p) {
+        if (p === 'queue' && cur.prev === 'lyrics') {
+          return { panel: 'lyrics', prev: null };
+        }
+        return { panel: null, prev: null };
+      }
+      return {
+        panel: p,
+        prev: p === 'queue' && cur.panel === 'lyrics' ? 'lyrics' : null,
+      };
+    });
   };
 
   useEffect(() => {
-    if (video && !picked.current) setPanel(null);
+    if (video && !picked.current) setPanelState({ panel: null, prev: null });
   }, [video]);
 
   const wake = () => {
@@ -421,7 +436,9 @@ export function FullScreenPlayer() {
             className="flex min-h-0 animate-fade-in flex-col self-stretch [mask-image:linear-gradient(180deg,#000_calc(100%-80px),transparent)]"
             aria-label="Up Next"
           >
-            <UpNext />
+            <UpNext
+              onBackToLyrics={panelState.prev === 'lyrics' ? () => togglePanel('queue') : undefined}
+            />
           </section>
         )}
       </div>

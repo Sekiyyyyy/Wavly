@@ -25,6 +25,7 @@ interface PendingConfirm extends ConfirmDialogOptions {
 interface UiState {
   /** The right-hand glass panel (Up Next or Lyrics). */
   sidePanel: SidePanel;
+  prevSidePanel: Exclude<SidePanel, null> | null;
   toggleSidePanel: (panel: Exclude<SidePanel, null>) => void;
   closeSidePanel: () => void;
   /** The full-screen player: artwork, controls and lyrics over the living liquid backdrop. */
@@ -86,8 +87,26 @@ function writeBool(key: string, value: boolean): void {
 
 export const useUi = create<UiState>()((set, get) => ({
   sidePanel: null,
-  toggleSidePanel: (panel) => set((s) => ({ sidePanel: s.sidePanel === panel ? null : panel })),
-  closeSidePanel: () => set({ sidePanel: null }),
+  prevSidePanel: null,
+  toggleSidePanel: (panel) =>
+    set((s) => {
+      if (s.sidePanel === panel) {
+        if (panel === 'up-next' && s.prevSidePanel === 'lyrics') {
+          return { sidePanel: 'lyrics', prevSidePanel: null };
+        }
+        return { sidePanel: null, prevSidePanel: null };
+      }
+      return {
+        sidePanel: panel,
+        prevSidePanel: panel === 'up-next' && s.sidePanel === 'lyrics' ? 'lyrics' : null,
+      };
+    }),
+  closeSidePanel: () =>
+    set((s) =>
+      s.sidePanel === 'up-next' && s.prevSidePanel === 'lyrics'
+        ? { sidePanel: 'lyrics', prevSidePanel: null }
+        : { sidePanel: null, prevSidePanel: null },
+    ),
   fullScreen: false,
   setFullScreen: (fullScreen) => set({ fullScreen }),
   drawerOpen: false,

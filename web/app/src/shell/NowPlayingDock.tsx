@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   ChevronRight,
   Disc3,
   HardDriveDownload,
@@ -6,9 +7,10 @@ import {
   Maximize2,
   Music2,
   Play,
+  Share2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { Artwork } from '@/components/music/Artwork';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
@@ -69,10 +71,19 @@ function parseSyncedMiniLyrics(ttml: string | null | undefined): MiniLyricLine[]
   }
 }
 
+function formatLyricTs(ms: number | null): string | null {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return null;
+  const totalSec = Math.floor(ms / 1000);
+  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+}
+
 /**
- * Spotify-inspired Right Now-Playing Dock:
- * Artwork hero card, tactile actions (Like / Save Offline / Full Screen),
- * compact Lyrics + Indonesian translation card, Up Next preview, and Track Info.
+ * Characterful Right Now-Playing Dock:
+ * - Full-height dynamic cover wash (with tasteful saturation floor on monochrome covers)
+ * - Scroll-reactive sticky mini-header when track title scrolls out of view
+ * - One signature cover-tinted Live Lyrics hero card (hover shows seek timestamp)
+ * - Clean borderless Next in queue (breaks stacked-card monotony)
+ * - Upgraded Track Info footer with codec badge + Share Aesthetic Card action
  */
 export function NowPlayingDock() {
   const rightDockOpen = useUi((s) => s.rightDockOpen);
@@ -81,6 +92,11 @@ export function NowPlayingDock() {
   const toggleSidePanel = useUi((s) => s.toggleSidePanel);
   const fullScreen = useUi((s) => s.fullScreen);
   const setFullScreen = useUi((s) => s.setFullScreen);
+  const openShareMusicModal = useUi((s) => s.openShareMusicModal);
+
+  const dockScrollRef = useRef<HTMLDivElement>(null);
+  const dockTitleRef = useRef<HTMLDivElement>(null);
+  const [showMiniHeader, setShowMiniHeader] = useState(false);
 
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
@@ -158,15 +174,70 @@ export function NowPlayingDock() {
   const sourceTitle = currentEntry?.source?.title || 'Now Playing';
   const album = track?.album ?? null;
 
+  const handleDockScroll = () => {
+    const scroller = dockScrollRef.current;
+    const titleEl = dockTitleRef.current;
+    if (!scroller) return;
+    if (titleEl) {
+      const sRect = scroller.getBoundingClientRect();
+      const tRect = titleEl.getBoundingClientRect();
+      setShowMiniHeader(tRect.bottom <= sRect.top + 8);
+    } else {
+      setShowMiniHeader(scroller.scrollTop > 180);
+    }
+  };
+
+  const handleShareCurrent = () => {
+    const target =
+      track ??
+      (nowPlaying
+        ? {
+            videoId: nowPlaying.videoId,
+            title: nowPlaying.title,
+            artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
+            album: null,
+            durationSec: nowPlaying.durationSec || null,
+            explicit: false,
+            thumbnail: nowPlaying.artworkUrl,
+            index: null,
+            plays: null,
+          }
+        : null);
+    if (target) openShareMusicModal(target);
+  };
+
   return (
     <aside
       className="wavly-dock-wash absolute inset-y-(--shell-gap) right-(--shell-gap) z-[calc(var(--z-web-chrome)-2)] flex w-(--right-dock-width) flex-col overflow-hidden rounded-(--panel-radius) border border-(--panel-stroke) bg-(--panel-bg) transition-[background-color,border-color] duration-300 max-lg:hidden"
       aria-label="Now Playing"
     >
-      {/* Top dock header */}
-      <div className="flex h-[54px] flex-none items-center justify-between gap-2 px-4">
-        <span className="truncate type-body-emphasized text-primary">{sourceTitle}</span>
-        <div className="flex items-center gap-1">
+      {/* Scroll-reactive sticky top dock header */}
+      <div
+        className={`relative z-2 flex h-[54px] flex-none items-center justify-between gap-2 px-4 transition-[background-color,border-color] duration-200 ${
+          showMiniHeader && nowPlaying
+            ? 'border-b border-divider bg-header-material [backdrop-filter:saturate(150%)_blur(16px)]'
+            : 'border-b border-transparent'
+        }`}
+      >
+        {showMiniHeader && nowPlaying ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 animate-fade-in">
+            {nowPlaying.artworkUrl && (
+              <img
+                src={sizedArtwork(nowPlaying.artworkUrl, 96)}
+                alt=""
+                className="size-8 flex-none rounded-[6px] object-cover"
+                referrerPolicy="no-referrer"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-callout-emphasized leading-tight text-primary">{nowPlaying.title}</p>
+              <p className="truncate type-caption-2 text-secondary">{nowPlaying.artist || sourceTitle}</p>
+            </div>
+          </div>
+        ) : (
+          <span className="truncate type-body-emphasized text-primary">{sourceTitle}</span>
+        )}
+        <div className="flex flex-none items-center gap-1">
           {nowPlaying && (
             <button
               type="button"
@@ -191,11 +262,15 @@ export function NowPlayingDock() {
       </div>
 
       {/* Scrollable card stack */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-1 pb-5 [scrollbar-width:none]">
+      <div
+        ref={dockScrollRef}
+        onScroll={handleDockScroll}
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-none px-4 pt-1 pb-6 [scrollbar-width:none]"
+      >
         {nowPlaying ? (
           <>
             {/* 1. Artwork Hero Card */}
-            <div className="group/art relative mx-auto max-w-[260px] overflow-hidden rounded-[12px] bg-quinary shadow-[0_14px_32px_var(--glassMaterialShadowColor)]">
+            <div className="group/art relative mx-auto max-w-[258px] overflow-hidden rounded-[12px] bg-quinary shadow-[0_16px_36px_var(--glassMaterialShadowColor)]">
               <button
                 type="button"
                 onClick={() => setFullScreen(true)}
@@ -223,12 +298,12 @@ export function NowPlayingDock() {
                     className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-500 data-ready:opacity-100"
                   />
                 )}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-[linear-gradient(to_top,rgba(9,9,13,0.75),transparent)]" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-[linear-gradient(to_top,rgba(9,9,13,0.65),transparent)]" />
               </button>
             </div>
 
             {/* 2. Title + Actions */}
-            <div className="flex items-start justify-between gap-2.5">
+            <div ref={dockTitleRef} className="flex items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1">
                 <PageLink
                   className={`block truncate type-title-2-emphasized text-primary ${pageLink}`}
@@ -263,19 +338,20 @@ export function NowPlayingDock() {
               </div>
             </div>
 
-            {/* 3. Live Synced Lyrics Card (cover-tinted, click any line to seek) */}
+            {/* 3. Single Signature Hero Card: Live Synced Lyrics */}
             <section
-              className="overflow-hidden rounded-[13px] border border-(--panel-stroke) p-3.5 transition-[background] duration-500"
+              className="overflow-hidden rounded-[15px] border border-(--panel-stroke) p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_28px_rgba(0,0,0,0.2)] transition-[background] duration-500"
               style={{
                 background: tint?.rgb
-                  ? `linear-gradient(160deg, rgba(${tint.rgb[0]}, ${tint.rgb[1]}, ${tint.rgb[2]}, calc(var(--dock-wash) * 1.15 + 0.06)) 0%, var(--systemQuinary) 100%)`
+                  ? `linear-gradient(160deg, rgba(${tint.rgb[0]}, ${tint.rgb[1]}, ${tint.rgb[2]}, calc(var(--dock-wash) * 1.45 + 0.08)) 0%, rgba(${tint.rgb[0]}, ${tint.rgb[1]}, ${tint.rgb[2]}, calc(var(--dock-wash) * 0.55 + 0.04)) 100%)`
                   : 'var(--systemQuinary)',
               }}
               aria-label="Live lyrics preview"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="type-body-emphasized text-primary">
-                  {hasSync ? 'Live Lyrics' : 'Lyrics'}
+                <h3 className="inline-flex items-center gap-1.5 type-body-emphasized text-primary">
+                  {hasSync && <span className="size-1.5 rounded-full bg-key" aria-hidden="true" />}
+                  <span>{hasSync ? 'Live Lyrics' : 'Lyrics'}</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -304,11 +380,12 @@ export function NowPlayingDock() {
               </div>
 
               {visibleLines.length > 0 ? (
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-3 space-y-1.5">
                   {visibleLines.map((l, offset) => {
                     const absoluteIdx = windowStart + offset;
                     const isActive = hasSync ? absoluteIdx === activeIdx : offset === 0;
                     const clickable = l.startMs !== null;
+                    const ts = formatLyricTs(l.startMs);
                     return (
                       <button
                         key={`${absoluteIdx}-${l.text.slice(0, 12)}`}
@@ -317,27 +394,34 @@ export function NowPlayingDock() {
                         onClick={() => {
                           if (l.startMs !== null) seek(l.startMs / 1000);
                         }}
-                        className={`block w-full rounded-[7px] px-1 py-0.5 text-left transition-colors ${
+                        className={`group/ly flex w-full items-start justify-between gap-2 rounded-[8px] px-1.5 py-1 text-left transition-colors ${
                           clickable ? 'cursor-pointer hover:bg-quinary' : 'cursor-default'
                         }`}
                       >
-                        <p
-                          className={`leading-snug transition-colors duration-200 ${
-                            isActive
-                              ? 'type-body-emphasized text-[14px] text-primary'
-                              : 'type-body text-tertiary'
-                          }`}
-                        >
-                          {l.text}
-                        </p>
-                        {l.translation && (
+                        <div className="min-w-0 flex-1">
                           <p
-                            className={`mt-0.5 type-caption-2 transition-colors ${
-                              isActive ? 'text-secondary' : 'text-tertiary/80'
+                            className={`leading-snug transition-colors duration-200 ${
+                              isActive
+                                ? 'type-body-emphasized text-[14.5px] text-primary'
+                                : 'type-body text-tertiary group-hover/ly:text-secondary'
                             }`}
                           >
-                            {l.translation}
+                            {l.text}
                           </p>
+                          {l.translation && (
+                            <p
+                              className={`mt-0.5 type-caption-2 transition-colors ${
+                                isActive ? 'text-secondary' : 'text-tertiary/80'
+                              }`}
+                            >
+                              {l.translation}
+                            </p>
+                          )}
+                        </div>
+                        {ts && (
+                          <span className="flex-none pt-0.5 tabular-nums type-caption-2 text-secondary opacity-0 transition-opacity group-hover/ly:opacity-100">
+                            {ts}
+                          </span>
                         )}
                       </button>
                     );
@@ -350,33 +434,33 @@ export function NowPlayingDock() {
               )}
             </section>
 
-            {/* 4. Next in Queue Card */}
+            {/* 4. Clean Borderless Next in Queue (breaks stacked-card monotony) */}
             {upcoming.length > 0 && (
-              <section className="rounded-[16px] border border-divider bg-quinary p-3.5" aria-label="Next in queue">
-                <div className="mb-2.5 flex items-center justify-between">
+              <section className="px-0.5" aria-label="Next in queue">
+                <div className="mb-1.5 flex items-center justify-between px-1">
                   <h3 className="type-body-emphasized text-primary">Next in queue</h3>
                   <button
                     type="button"
                     onClick={() => toggleSidePanel('up-next')}
-                    className="type-callout-emphasized text-secondary transition-colors hover:text-primary"
+                    className="type-callout font-medium text-secondary transition-colors hover:text-primary"
                   >
                     Open queue
                   </button>
                 </div>
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-divider/60">
                   {upcoming.map(({ entry, at }) => (
                     <li key={entry.entryId}>
                       <button
                         type="button"
                         onClick={() => jumpTo(at)}
-                        className="group/q flex w-full items-center gap-2.5 rounded-[10px] p-1.5 text-left transition-colors hover:bg-quaternary"
+                        className="group/q flex w-full items-center gap-2.5 rounded-[9px] px-1.5 py-2 text-left transition-colors hover:bg-quinary"
                       >
-                        <div className="w-10 flex-none">
-                          <Artwork src={entry.track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
+                        <div className="w-[38px] flex-none">
+                          <Artwork src={entry.track.thumbnail} displayWidth={38} radius="var(--radius-artwork-small)" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate type-body text-primary">{entry.track.title}</p>
-                          <p className="truncate type-callout text-secondary">
+                          <p className="truncate type-body font-medium text-primary">{entry.track.title}</p>
+                          <p className="truncate type-caption-2 text-secondary">
                             {entry.track.artists.map((a) => a.name).join(', ')}
                           </p>
                         </div>
@@ -387,27 +471,34 @@ export function NowPlayingDock() {
               </section>
             )}
 
-            {/* 5. Track Info / Audio Engine Card */}
-            <section className="rounded-[16px] border border-divider bg-quinary p-3.5" aria-label="Track details">
-              <h3 className="type-body-emphasized text-primary">Track Info</h3>
-              <dl className="mt-2.5 space-y-2 type-callout">
-                {album?.name && (
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-secondary">Album</dt>
-                    <dd className="truncate font-medium text-primary">{album.name}</dd>
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-secondary">Stream</dt>
-                  <dd className="truncate font-medium text-primary">
-                    {nowPlaying.stream?.mode === 'offline'
-                      ? 'Offline (Saved on device)'
-                      : nowPlaying.stream?.codec
-                        ? `${nowPlaying.stream.codec}${nowPlaying.stream.bitrateKbps ? ` · ${nowPlaying.stream.bitrateKbps} kbps` : ''}`
-                        : 'Direct Stream'}
-                  </dd>
-                </div>
-              </dl>
+            {/* 5. Upgraded Track Info Footer (Codec badge + Share Aesthetic Card) */}
+            <section className="space-y-2.5 border-t border-divider pt-3.5" aria-label="Track details">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] border border-(--panel-stroke) bg-quinary px-2 type-caption-2 font-semibold uppercase tracking-[0.03em] text-secondary">
+                  <AudioLines size={11} />
+                  {nowPlaying.stream?.mode === 'offline'
+                    ? 'Offline'
+                    : nowPlaying.stream?.codec
+                      ? `${nowPlaying.stream.codec}${nowPlaying.stream.bitrateKbps ? ` · ${nowPlaying.stream.bitrateKbps} kbps` : ''}`
+                      : 'Direct Stream'}
+                </span>
+                <span className="type-caption-2 text-tertiary">
+                  {nowPlaying.stream?.mode === 'offline' ? 'Saved on device' : 'Direct'}
+                </span>
+              </div>
+              {album?.name && (
+                <p className="truncate type-callout text-secondary">
+                  From <span className="font-semibold text-primary">{album.name}</span>
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleShareCurrent}
+                className="flex h-[34px] w-full cursor-pointer items-center justify-center gap-2 rounded-[9px] border border-(--panel-stroke) bg-quinary type-callout-medium text-primary transition-colors hover:bg-quaternary"
+              >
+                <Share2 size={13} />
+                <span>Share Aesthetic Card</span>
+              </button>
             </section>
           </>
         ) : (

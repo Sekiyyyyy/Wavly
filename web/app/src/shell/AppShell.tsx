@@ -229,13 +229,23 @@ export function AppShell() {
         <main
           id="scrollable-page"
           data-dock-open={dockVisible ? 'true' : undefined}
-          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto transition-[left,right,background-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-[calc(var(--web-navigation-width)+var(--shell-gap)*2)] sm:right-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:[scrollbar-gutter:stable] lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2)] data-tint:bg-(--page-tint) data-tint:bg-none max-sm:pt-(--mobile-top-bar-height)"
+          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-none transition-[left,right,background-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-[calc(var(--web-navigation-width)+var(--shell-gap)*2)] sm:right-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:[scrollbar-gutter:stable] lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2)] data-tint:bg-(--page-tint) data-tint:bg-none max-sm:pt-(--mobile-top-bar-height)"
         >
           <TopBar />
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+44px)]">
             <Outlet />
           </div>
         </main>
+        {/* Subtle bottom fade scrim so colorful shelves melt gracefully behind PlayerBar */}
+        <div
+          data-dock-open={dockVisible ? 'true' : undefined}
+          className="pointer-events-none absolute right-[calc(var(--shell-gap)+1px)] bottom-[calc(var(--shell-gap)+1px)] left-[calc(var(--web-navigation-width)+var(--shell-gap)*2+1px)] z-[calc(var(--z-web-chrome)-3)] h-[108px] rounded-b-[calc(var(--panel-radius)-1px)] transition-[left,right] duration-250 ease-panel lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2+1px)] max-sm:hidden"
+          style={{
+            background:
+              'linear-gradient(to top, var(--panel-bg) 28%, color-mix(in srgb, var(--panel-bg) 74%, transparent) 64%, transparent 100%)',
+          }}
+          aria-hidden="true"
+        />
         <NowPlayingDock />
         <UpdateBanner />
         <PlayerBar />

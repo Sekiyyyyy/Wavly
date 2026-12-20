@@ -37,15 +37,15 @@ const PRIMARY: NavItem[] = [
 ];
 
 const itemExpanded =
-  'group relative flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[9px] type-body-reduced text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary aria-[current=page]:font-semibold before:pointer-events-none before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2.5px] before:rounded-full before:bg-key before:opacity-0 before:transition-opacity aria-[current=page]:before:opacity-100';
+  'group relative flex h-9 items-center gap-2.5 mb-0.5 px-2.5 rounded-[9px] type-body-reduced text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary aria-[current=page]:font-semibold';
 
 const itemCollapsed =
-  'group relative mx-auto mb-1 grid size-10 place-items-center rounded-[9px] text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary before:pointer-events-none before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[2.5px] before:rounded-full before:bg-key before:opacity-0 before:transition-opacity aria-[current=page]:before:opacity-100';
+  'group relative mx-auto mb-1 grid size-10 place-items-center rounded-[9px] text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary';
 
 const icon =
-  'inline-grid size-6 flex-none place-items-center text-secondary transition-colors group-hover:text-primary group-aria-[current=page]:text-key';
+  'inline-grid size-5 flex-none place-items-center text-secondary transition-colors group-hover:text-primary group-aria-[current=page]:text-key';
 const navLabel = 'min-w-0 truncate';
-const sectionHeader = 'mt-4 px-2.5 py-1 type-callout-emphasized text-tertiary uppercase tracking-[0.06em]';
+const sectionHeader = 'mt-5 mb-1 px-2.5 type-[600_10.5px/14px] text-tertiary uppercase tracking-[0.07em]';
 const list = 'flex flex-col';
 
 function NavList({
@@ -84,7 +84,10 @@ export function Sidebar() {
   const sidebarCollapsed = useUi((s) => s.sidebarCollapsed);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
-  const nowPlayingTitle = usePlayer((s) => s.nowPlaying?.title ?? null);
+  const activePlaylistId = usePlayer((s) => {
+    const src = s.queue[s.index]?.source;
+    return src?.type === 'playlist' ? src.id ?? null : null;
+  });
   const likedCount = useLocalLibrary((s) => s.liked.length);
   const offlineCount = useOfflineLibrary((s) => s.items.length);
   const playlists = useLocalLibrary((s) => s.playlists);
@@ -112,8 +115,8 @@ export function Sidebar() {
         aria-label="Main"
       >
         <div
-          className={`mt-2 flex items-center ${
-            collapsed ? 'flex-col justify-center gap-2 py-3' : 'h-16 justify-between px-4'
+          className={`flex items-center ${
+            collapsed ? 'flex-col justify-center gap-2 py-3' : 'h-[56px] justify-between px-4'
           }`}
         >
           <PrefetchLink
@@ -145,7 +148,7 @@ export function Sidebar() {
           </button>
         </div>
 
-        <div className={`min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${collapsed ? 'px-2' : 'px-3.5'}`}>
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-none [scrollbar-width:none] ${collapsed ? 'px-2' : 'px-3.5'}`}>
           <NavList items={PRIMARY} collapsed={collapsed} onNavigate={close} />
           <div className="mt-0.5">
             <PrefetchNavLink
@@ -304,64 +307,70 @@ export function Sidebar() {
               </li>
             )}
             {!collapsed &&
-              playlists.map((pl) => (
-                <li key={pl.id}>
-                  <PrefetchNavLink to={`/library/playlist/${encodeURIComponent(pl.id)}`} className={itemExpanded} onClick={close}>
-                    <PlaylistCover
-                      coverImage={pl.coverImage}
-                      tracks={pl.tracks}
-                      iconSize={12}
-                      className="size-5 flex-none rounded-[5px]"
-                    />
-                    <span className={navLabel}>{pl.name}</span>
-                    <span className="ml-auto tabular-nums type-caption-2 text-tertiary">{pl.tracks.length}</span>
-                  </PrefetchNavLink>
-                </li>
-              ))}
+              playlists.map((pl) => {
+                const isPlPlaying = playing && activePlaylistId === pl.id;
+                return (
+                  <li key={pl.id}>
+                    <PrefetchNavLink
+                      to={`/library/playlist/${encodeURIComponent(pl.id)}`}
+                      className="group relative mb-0.5 flex items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary"
+                      onClick={close}
+                    >
+                      <PlaylistCover
+                        coverImage={pl.coverImage}
+                        tracks={pl.tracks}
+                        iconSize={15}
+                        className="size-9 flex-none rounded-[6px]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className={`truncate type-body font-medium leading-tight ${isPlPlaying ? 'text-key' : 'text-primary'}`}>
+                          {pl.name}
+                        </p>
+                        <p className="mt-0.5 truncate type-caption-2 text-tertiary">
+                          Playlist · {pl.tracks.length}
+                        </p>
+                      </div>
+                      {isPlPlaying && <SonicEqualizerBars active />}
+                    </PrefetchNavLink>
+                  </li>
+                );
+              })}
           </ul>
         </div>
 
-        <div className={`flex flex-col gap-2 border-t border-divider pt-3 pb-4 ${collapsed ? 'items-center px-2' : 'px-3.5'}`}>
-          {playing && nowPlayingTitle && !collapsed && (
-            <div className="flex items-center gap-2 rounded-nav border border-key/20 bg-nav-selected px-2.5 py-1.5">
-              <SonicEqualizerBars active />
-              <span className="min-w-0 flex-1 truncate type-callout-medium text-primary">{nowPlayingTitle}</span>
-            </div>
-          )}
-          <div className={collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center justify-between pt-0.5'}>
-            {!nativeApp ? (
-              <PrefetchNavLink
-                className={
-                  collapsed
-                    ? 'grid size-9 place-items-center rounded-nav text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-key'
-                    : 'inline-flex items-center gap-1.5 rounded-nav px-2 py-1 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:font-semibold aria-[current=page]:text-key'
-                }
-                to="/download"
-                title={collapsed ? 'Download App' : undefined}
-                aria-label={collapsed ? 'Download App' : undefined}
-                onClick={close}
-              >
-                <Download size={15} strokeWidth={2.1} />
-                {!collapsed && <span>Download App</span>}
-              </PrefetchNavLink>
-            ) : !collapsed ? (
-              <span className="ps-1 type-caption-1 text-tertiary">{iosApp ? 'Wavly iOS' : 'Wavly Desktop'}</span>
-            ) : null}
+        <div className={`flex flex-none border-t border-divider/60 ${collapsed ? 'flex-col items-center gap-1 py-2.5 px-2' : 'h-[50px] items-center justify-between px-3.5'}`}>
+          {!nativeApp ? (
             <PrefetchNavLink
-              to="/settings"
               className={
                 collapsed
-                  ? 'grid size-9 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary'
-                  : 'grid size-7 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary'
+                  ? 'grid size-9 place-items-center rounded-[9px] text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary'
+                  : 'inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:font-semibold aria-[current=page]:text-primary'
               }
-              aria-label="Settings"
-              title="Settings"
+              to="/download"
+              title={collapsed ? 'Download App' : undefined}
+              aria-label={collapsed ? 'Download App' : undefined}
               onClick={close}
             >
+              <Download size={14} strokeWidth={2.1} />
+              {!collapsed && <span>Download App</span>}
+            </PrefetchNavLink>
+          ) : !collapsed ? (
+            <span className="ps-1 type-caption-2 text-tertiary">{iosApp ? 'Wavly iOS' : 'Wavly Desktop'}</span>
+          ) : null}
+          <PrefetchNavLink
+            to="/settings"
+            className={
+              collapsed
+                ? 'grid size-9 place-items-center rounded-[9px] text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary'
+                : 'grid size-7 place-items-center rounded-[8px] text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary'
+            }
+            aria-label="Settings"
+            title="Settings"
+            onClick={close}
+          >
               <Settings size={17} strokeWidth={1.9} />
             </PrefetchNavLink>
           </div>
-        </div>
       </nav>
       {drawerOpen && (
         <div

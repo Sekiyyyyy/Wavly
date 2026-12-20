@@ -46,13 +46,17 @@ async function measure(url: string): Promise<ArtworkColor> {
   const dark = luminance < 0.6;
   const k = dark ? Math.min(1, 0.55 / Math.max(luminance, 0.05)) * 0.6 : 1;
   const scale = (v: number) => Math.round(dark ? Math.min(v * k, 90) : v);
-  // Keep a gently saturated RGB triplet for ambient cover wash (clamped so whites/blacks stay tasteful).
+  // Keep a gently saturated RGB triplet for ambient cover wash (with tasteful floor for dark/grey covers).
   const avg = (r + g + b) / 3;
-  const boost = 1.28;
-  const clamp = (v: number) => Math.max(24, Math.min(198, Math.round(avg + (v - avg) * boost)));
-  const washR = clamp(r);
-  const washG = clamp(g);
-  const washB = clamp(b);
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const isNearNeutral = maxC - minC < 18;
+  const boost = 1.32;
+  const clamp = (v: number) => Math.max(28, Math.min(204, Math.round(avg + (v - avg) * boost)));
+  // Monochrome covers get a restrained slate tint rather than dead muddy grey.
+  const washR = isNearNeutral ? 68 : clamp(r);
+  const washG = isNearNeutral ? 82 : clamp(g);
+  const washB = isNearNeutral ? 104 : clamp(b);
   return { background: `rgb(${scale(r)}, ${scale(g)}, ${scale(b)})`, rgb: [washR, washG, washB], dark };
 }
 

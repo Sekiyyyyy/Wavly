@@ -1,5 +1,5 @@
 import { party, useParty } from '@/party/listenTogether';
-import { Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
+import { ArrowLeft, Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { Artwork } from '@/components/music/Artwork';
@@ -103,7 +103,7 @@ function Row({
 }
 
 /** Apple's Up Next (report §7), over the three-tier queue: what's next, then AutoPlay's section. */
-export function UpNext() {
+export function UpNext({ onBackToLyrics }: { onBackToLyrics?: () => void }) {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const localAutoplay = usePlayer((s) => s.autoplay);
@@ -146,6 +146,16 @@ export function UpNext() {
     <>
       <div className="flex items-center gap-1.5 px-5 pt-[23px] pb-3">
         <h3 className="flex-1 type-title-2-emphasized">Up Next</h3>
+        {onBackToLyrics && (
+          <button
+            type="button"
+            onClick={onBackToLyrics}
+            className="mr-1 inline-flex h-7 items-center gap-1 rounded-pill bg-quinary px-2.5 type-caption-1 font-semibold text-primary transition-colors hover:bg-quaternary"
+          >
+            <ArrowLeft size={13} />
+            <span>Lyrics</span>
+          </button>
+        )}
         {canClear && (
           <button className="mr-1 type-title-3 text-key" onClick={clearUpNext}>
             Clear
@@ -189,7 +199,7 @@ export function UpNext() {
           </p>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[120px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-none px-2 pb-[120px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <ol className={list}>{rows(beforeAutoplay)}</ol>
           {afterAutoplay.length > 0 && (
             <>

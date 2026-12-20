@@ -36,7 +36,7 @@ pub const WEBVIEW_BROWSER_ARGS: &str =
      --use-angle=d3d11 \
      --renderer-process-limit=1 \
      --disable-site-isolation-trials \
-     --disable-features=SkiaGraphite,UseSkiaGraphite,msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
+     --disable-features=SkiaGraphite,UseSkiaGraphite,ElasticOverscroll,OverscrollHistoryNavigation,msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter,SpareRendererForSitePerProcess,Translate,BackForwardCache,OptimizationHints,SitePerProcess,IsolateOrigins,AudioServiceOutOfProcess,InterestFeedContentSuggestions \
      --disable-background-timer-throttling \
      --disable-component-update \
      --disable-extensions \

@@ -284,13 +284,20 @@
   transition: background-color 0.35s ease;
 }
 
-/* Soft inset wash inside the right Now-Playing dock */
+/* Full-height soft ambient wash inside the right Now-Playing dock (never dies into a flat black slab) */
 @utility wavly-dock-wash {
-  background-image: linear-gradient(
-    180deg,
-    rgba(var(--cover-r), var(--cover-g), var(--cover-b), var(--dock-wash)) 0%,
-    transparent 340px
-  );
+  background-image:
+    radial-gradient(
+      ellipse 140% 420px at 50% -20px,
+      rgba(var(--cover-r), var(--cover-g), var(--cover-b), calc(var(--dock-wash) * 1.25)),
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(var(--cover-r), var(--cover-g), var(--cover-b), calc(var(--dock-wash) * 0.42)) 0%,
+      rgba(var(--cover-r), var(--cover-g), var(--cover-b), calc(var(--dock-wash) * 0.2)) 62%,
+      rgba(var(--cover-r), var(--cover-g), var(--cover-b), calc(var(--dock-wash) * 0.48)) 100%
+    );
   background-repeat: no-repeat;
 }
 
@@ -423,6 +430,8 @@
   body {
     margin: 0;
     height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 
   body {
@@ -439,6 +448,8 @@
 
   #root {
     height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 
   h1,

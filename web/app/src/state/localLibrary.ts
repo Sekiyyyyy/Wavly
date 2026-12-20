@@ -11,6 +11,7 @@ import {
   mergeRemoteListeningPeers,
 } from '@/state/listeningStats';
 import { usePlayer } from '@/state/player';
+import { useRecentContexts } from '@/state/recentContexts';
 import {
   completeSupabaseOAuthCallback,
   pullCloudLibrary,
@@ -725,5 +726,43 @@ export function startLocalHistoryTracking(): () => void {
             plays: null,
           };
     useLocalLibrary.getState().recordPlay(track);
+
+    // Track ONLY genuine played Playlists & Albums for Home Quick Access (never single songs).
+    const source = state.queue[state.index]?.source;
+    if (source?.id && (source.type === 'playlist' || source.type === 'album')) {
+      const localPl =
+        source.type === 'playlist'
+          ? useLocalLibrary.getState().playlists.find((p) => p.id === source.id)
+          : undefined;
+      if (localPl) {
+        useRecentContexts.getState().record({
+          kind: 'playlist',
+          id: localPl.id,
+          title: localPl.name,
+          subtitle: `Playlist · ${localPl.tracks.length} songs`,
+          href: `/library/playlist/${encodeURIComponent(localPl.id)}`,
+          artworkUrl: localPl.coverImage || localPl.tracks[0]?.thumbnail || np.artworkUrl || null,
+        });
+      } else if (source.type === 'playlist') {
+        useRecentContexts.getState().record({
+          kind: 'playlist',
+          id: source.id,
+          title: source.title || 'Playlist',
+          subtitle: 'Playlist',
+          href: `/playlist/${encodeURIComponent(source.id)}`,
+          artworkUrl: np.artworkUrl || track.thumbnail || null,
+        });
+      } else {
+        const artistText = np.artist || track.artists.map((a) => a.name).join(', ');
+        useRecentContexts.getState().record({
+          kind: 'album',
+          id: source.id,
+          title: source.title || track.album?.name || 'Album',
+          subtitle: artistText ? `Album · ${artistText}` : 'Album',
+          href: `/album/${encodeURIComponent(source.id)}`,
+          artworkUrl: np.artworkUrl || track.thumbnail || null,
+        });
+      }
+    }
   });
 }
