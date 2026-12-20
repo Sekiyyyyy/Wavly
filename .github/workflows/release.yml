@@ -280,84 +280,118 @@ jobs:
 
       - name: Alias Android release as latest v* tag for existing updaters
         if: github.event_name == 'push' && startsWith(github.ref_name, 'android-v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          SRC_TAG: ${{ github.ref_name }}
+        id: alias
         run: |
-          set -euo pipefail
-          DST_TAG="${SRC_TAG#android-}"
-          SRC_BODY=$(gh release view "$SRC_TAG" --json body -q .body || true)
+          DST_TAG="${GITHUB_REF_NAME#android-}"
+          echo "dst_tag=${DST_TAG}" >> "$GITHUB_OUTPUT"
           {
             echo "Android update release (${DST_TAG}) — published as latest so existing Wavly Android users (v1.16.3+) receive the in-app update prompt."
             echo ""
-            echo "For Windows Desktop and iOS, grab the latest per-platform build at https://wavly-web.vercel.app/download."
-            if [ -n "$SRC_BODY" ]; then
-              echo ""
-              echo "---"
-              echo "$SRC_BODY"
-            fi
+            echo "Downloads for every platform (including latest Windows Desktop & iOS): https://wavly-web.vercel.app/download"
           } > alias-notes.md
-          if gh release view "$DST_TAG" >/dev/null 2>&1; then
-            gh release upload "$DST_TAG" release-assets/*.apk --clobber
-            gh release edit "$DST_TAG" --title "Wavly ${DST_TAG}" --notes-file alias-notes.md --latest
-          else
-            gh release create "$DST_TAG" release-assets/*.apk \
-              --target "$GITHUB_SHA" \
-              --title "Wavly ${DST_TAG}" \
-              --notes-file alias-notes.md \
-              --latest
-          fi
+
+      - name: Publish latest v* alias for Android
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'android-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.alias.outputs.dst_tag }}
+          target_commitish: ${{ github.sha }}
+          name: Wavly ${{ steps.alias.outputs.dst_tag }}
+          body_path: alias-notes.md
+          make_latest: true
+          generate_release_notes: true
+          files: release-assets/*.apk
 
   promote-android-latest:
     name: Promote existing Android release to latest v*
     if: github.event_name == 'push' && startsWith(github.ref_name, 'promote-android-v')
     runs-on: ubuntu-latest
     steps:
-      - name: Copy APKs from android-v* release to v* (latest)
+      - name: Download APKs from existing android-v* release
+        id: prep
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
           TRIGGER_TAG: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          SRC_TAG="${TRIGGER_TAG#promote-}"
-          DST_TAG="${SRC_TAG#android-}"
-          echo "Promoting ${SRC_TAG} -> ${DST_TAG} (latest)"
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.request
 
-          TARGET_SHA=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${SRC_TAG}^{}" | awk '{print $1}')
-          if [ -z "$TARGET_SHA" ]; then
-            TARGET_SHA=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${SRC_TAG}" | awk '{print $1}')
-          fi
-          if [ -z "$TARGET_SHA" ]; then
-            echo "::error::Could not resolve commit SHA for tag ${SRC_TAG}"
-            exit 1
-          fi
-          echo "Target commit: ${TARGET_SHA}"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          trigger = os.environ["TRIGGER_TAG"]
+          src_tag = trigger.removeprefix("promote-")
+          dst_tag = src_tag.removeprefix("android-")
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "Wavly-Promote/1.0",
+          }
 
-          mkdir -p promote-assets
-          gh release download "$SRC_TAG" -p "*.apk" -D promote-assets
+          def api_get(url):
+              req = urllib.request.Request(url, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return json.loads(r.read().decode("utf-8"))
+              except urllib.error.HTTPError as e:
+                  detail = e.read().decode("utf-8", errors="replace")[:400]
+                  print(f"::error title=API GET failed::{url} -> HTTP {e.code} {detail}")
+                  sys.exit(1)
+
+          rel = api_get(f"https://api.github.com/repos/{repo}/releases/tags/{src_tag}")
+          ref = api_get(f"https://api.github.com/repos/{repo}/git/ref/tags/{src_tag}")
+          obj = ref.get("object", {})
+          target_sha = obj.get("sha", "")
+          if obj.get("type") == "tag":
+              tag_obj = api_get(obj["url"])
+              target_sha = tag_obj.get("object", {}).get("sha", target_sha)
+
+          if not target_sha:
+              print(f"::error::Empty target SHA for {src_tag}")
+              sys.exit(1)
+
+          os.makedirs("promote-assets", exist_ok=True)
+          apks = [a for a in rel.get("assets", []) if str(a.get("name", "")).lower().endswith(".apk")]
+          if not apks:
+              print(f"::error::No APK assets found on release {src_tag}")
+              sys.exit(1)
+
+          for asset in apks:
+              name = asset["name"]
+              dl_url = asset["browser_download_url"]
+              out = os.path.join("promote-assets", name)
+              print(f"Downloading {name} ({asset.get('size')} bytes)...")
+              req = urllib.request.Request(dl_url, headers={"User-Agent": "Wavly-Promote/1.0"})
+              with urllib.request.urlopen(req, timeout=180) as r, open(out, "wb") as f:
+                  while chunk := r.read(1024 * 1024):
+                      f.write(chunk)
+
+          body = (rel.get("body") or "").strip()
+          notes = (
+              f"Android update release ({dst_tag}) — promoted as latest so existing "
+              "Wavly Android users (v1.16.3+) immediately receive the in-app update prompt.\n\n"
+              "Downloads for every platform (including latest Windows Desktop & iOS): "
+              "https://wavly-web.vercel.app/download\n"
+          )
+          if body:
+              notes += f"\n---\n{body}\n"
+
+          with open("promote-notes.md", "w", encoding="utf-8") as f:
+              f.write(notes)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"src_tag={src_tag}\n")
+              out.write(f"dst_tag={dst_tag}\n")
+              out.write(f"target_sha={target_sha}\n")
+          print(f"Prepared {src_tag} -> {dst_tag} at {target_sha}")
+          PY
           ls -lh promote-assets/
 
-          SRC_BODY=$(gh release view "$SRC_TAG" --json body -q .body || true)
-          {
-            echo "Android update release (${DST_TAG}) — promoted as latest so existing Wavly Android users (v1.16.3+) immediately receive the in-app update prompt."
-            echo ""
-            echo "Downloads for every platform (including latest Windows Desktop & iOS): https://wavly-web.vercel.app/download"
-            if [ -n "$SRC_BODY" ]; then
-              echo ""
-              echo "---"
-              echo "$SRC_BODY"
-            fi
-          } > promote-notes.md
-
-          if gh release view "$DST_TAG" >/dev/null 2>&1; then
-            gh release upload "$DST_TAG" promote-assets/*.apk --clobber
-            gh release edit "$DST_TAG" --title "Wavly ${DST_TAG}" --notes-file promote-notes.md --latest
-          else
-            gh release create "$DST_TAG" promote-assets/*.apk \
-              --target "$TARGET_SHA" \
-              --title "Wavly ${DST_TAG}" \
-              --notes-file promote-notes.md \
-              --latest
-          fi
+      - name: Publish promoted v* release as latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.prep.outputs.dst_tag }}
+          target_commitish: ${{ steps.prep.outputs.target_sha }}
+          name: Wavly ${{ steps.prep.outputs.dst_tag }}
+          body_path: promote-notes.md
+          make_latest: true
+          files: promote-assets/*.apk
