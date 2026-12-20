@@ -431,6 +431,206 @@ export function hasLocalListeningData(): boolean {
   return Object.values(state.months).some((b) => bucketTotalMs(b) > 0);
 }
 
+export type ReplayPeriod = 'week' | 'month' | 'year' | 'all';
+
+export interface ReplaySong {
+  id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  albumId: string | null;
+  artistId: string | null;
+  art: string | null;
+  ms: number;
+  plays: number;
+}
+
+export interface ReplayArtist {
+  name: string;
+  art: string | null;
+  id: string | null;
+  ms: number;
+  plays: number;
+}
+
+export interface ReplaySummary {
+  period: ReplayPeriod;
+  hasData: boolean;
+  totalMs: number;
+  totalPlays: number;
+  desktopMs: number;
+  mobileMs: number;
+  deviceCount: number;
+  hours: number[];
+  peakHour: number | null;
+  topArtist: ReplayArtist | null;
+  topSongs: ReplaySong[];
+}
+
+function getLast7DayKeys(nowMs: number): Set<string> {
+  const keys = new Set<string>();
+  const dt = new Date(nowMs);
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - i);
+    keys.add(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`);
+  }
+  return keys;
+}
+
+function isMobilePeer(deviceId: string, name: string): boolean {
+  const sig = `${deviceId} ${name}`.toLowerCase();
+  return !(sig.includes('desktop') || sig.includes('web') || sig.includes('win') || sig.includes('mac') || sig.includes('linux'));
+}
+
+/**
+ * Computes real cross-device Replay stats by merging this device's buckets with
+ * all remote peers pulled from Supabase (Android / other Desktop / Web).
+ */
+export function computeReplaySummary(period: ReplayPeriod, nowMs = Date.now()): ReplaySummary {
+  const dt = new Date(nowMs);
+  const currentMonth = `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}`;
+  const currentYear = String(dt.getFullYear());
+  const weekDays = period === 'week' ? getLast7DayKeys(nowMs) : null;
+  const weekMonths = weekDays ? new Set([...weekDays].map((d) => d.slice(0, 7))) : null;
+
+  const hours = Array.from({ length: 24 }, () => 0);
+  const songs = new Map<string, ReplaySong>();
+  const artists = new Map<string, ReplayArtist>();
+  let totalMs = 0;
+  let totalPlays = 0;
+  let desktopMs = 0;
+  let mobileMs = 0;
+  const activeDevices = new Set<string>();
+
+  const peers = getCloudListeningPeersSnapshot();
+  for (const peer of Object.values(peers)) {
+    const mobile = isMobilePeer(peer.deviceId, peer.name);
+    let peerHadData = false;
+
+    for (const [mKey, bucket] of Object.entries(peer.months)) {
+      if (period === 'month' && mKey !== currentMonth) continue;
+      if (period === 'year' && !mKey.startsWith(`${currentYear}-`)) continue;
+      if (period === 'week' && weekMonths && !weekMonths.has(mKey)) continue;
+
+      let bucketMs = 0;
+      if (period !== 'week') {
+        if (Array.isArray(bucket.hours)) {
+          for (let h = 0; h < 24; h++) {
+            const val = Number(bucket.hours[h]) || 0;
+            hours[h] = (hours[h] ?? 0) + val;
+            bucketMs += val;
+          }
+        }
+      }
+
+      for (const tr of bucket.tracks) {
+        let ms = 0;
+        let plays = 0;
+        if (period === 'week' && weekDays) {
+          for (const [dKey, dStat] of Object.entries(tr.days ?? {})) {
+            if (!weekDays.has(dKey)) continue;
+            ms += Number(dStat.ms) || 0;
+            plays += Number(dStat.plays) || 0;
+          }
+        } else {
+          ms = Number(tr.ms) || 0;
+          plays = Number(tr.plays) || 0;
+        }
+        if (ms <= 0 && plays <= 0) continue;
+        if (period === 'week') bucketMs += ms;
+        totalPlays += plays;
+        const prev = songs.get(tr.id);
+        if (prev) {
+          prev.ms += ms;
+          prev.plays += plays;
+          if (!prev.art && tr.art) prev.art = tr.art;
+          if (!prev.album && tr.album) prev.album = tr.album;
+          if (!prev.albumId && tr.albumId) prev.albumId = tr.albumId;
+          if (!prev.artistId && tr.artistId) prev.artistId = tr.artistId;
+        } else {
+          songs.set(tr.id, {
+            id: tr.id,
+            title: tr.title,
+            artist: tr.artist,
+            album: tr.album ?? null,
+            albumId: tr.albumId ?? null,
+            artistId: tr.artistId ?? null,
+            art: tr.art ?? null,
+            ms,
+            plays,
+          });
+        }
+      }
+
+      for (const ar of bucket.artists) {
+        let ms = 0;
+        let plays = 0;
+        if (period === 'week' && weekDays) {
+          for (const [dKey, dStat] of Object.entries(ar.days ?? {})) {
+            if (!weekDays.has(dKey)) continue;
+            ms += Number(dStat.ms) || 0;
+            plays += Number(dStat.plays) || 0;
+          }
+        } else {
+          ms = Number(ar.ms) || 0;
+          plays = Number(ar.plays) || 0;
+        }
+        if (ms <= 0 && plays <= 0) continue;
+        const key = (ar.key ?? ar.name).toLowerCase();
+        const prev = artists.get(key);
+        if (prev) {
+          prev.ms += ms;
+          prev.plays += plays;
+          if (!prev.art && ar.art) prev.art = ar.art;
+          if (!prev.id && ar.id) prev.id = ar.id;
+        } else {
+          artists.set(key, { name: ar.name, art: ar.art ?? null, id: ar.id ?? null, ms, plays });
+        }
+      }
+
+      if (bucketMs > 0) {
+        peerHadData = true;
+        totalMs += bucketMs;
+        if (mobile) mobileMs += bucketMs;
+        else desktopMs += bucketMs;
+      }
+    }
+
+    if (peerHadData) activeDevices.add(peer.deviceId);
+  }
+
+  // Fallback: if track entries accumulated ms without hours populated
+  const songMsSum = [...songs.values()].reduce((acc, s) => acc + s.ms, 0);
+  if (totalMs === 0 && songMsSum > 0) totalMs = songMsSum;
+
+  let peakHour: number | null = null;
+  let peakVal = 0;
+  for (let h = 0; h < 24; h++) {
+    const v = hours[h] ?? 0;
+    if (v > peakVal) {
+      peakVal = v;
+      peakHour = h;
+    }
+  }
+
+  const topSongs = [...songs.values()].sort((a, b) => b.ms - a.ms || b.plays - a.plays).slice(0, 10);
+  const topArtist = [...artists.values()].sort((a, b) => b.ms - a.ms || b.plays - a.plays)[0] ?? null;
+
+  return {
+    period,
+    hasData: totalMs > 0 || totalPlays > 0,
+    totalMs,
+    totalPlays,
+    desktopMs,
+    mobileMs,
+    deviceCount: activeDevices.size,
+    hours,
+    peakHour,
+    topArtist,
+    topSongs,
+  };
+}
+
 /**
  * Starts wall-clock listening playtime sampling for Desktop & Web (identical semantics to
  * Android's `ListeningRecorder.kt`) and invokes `onFlushNeeded` to sync playtime to Supabase.

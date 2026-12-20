@@ -23,6 +23,8 @@ import { startOfflineLibraryInit } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 import { ensureMyProfile } from '@/state/social';
 import { completeSupabasePkceCode } from '@/state/supabaseSync';
+import { useArtworkColor } from '@/lib/artworkColor';
+import { applyDynamicCoverRgb, applyThemeToDom, useTheme } from '@/state/theme';
 import { useUi } from '@/state/ui';
 import { MobileTopBar } from './MobileTopBar';
 import { NowPlayingDock } from './NowPlayingDock';
@@ -32,6 +34,21 @@ import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { UpdateBanner } from './UpdateBanner';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
+
+/** Applies the persisted user theme and syncs dynamic cover-art RGB tokens on <html>. */
+function useDynamicCoverTheme() {
+  const theme = useTheme((s) => s.theme);
+  const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
+  const color = useArtworkColor(artworkUrl);
+
+  useEffect(() => {
+    applyThemeToDom(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    applyDynamicCoverRgb(color?.rgb ?? null);
+  }, [color?.rgb]);
+}
 
 const FullScreenPlayer = lazy(() => import('./FullScreenPlayer').then((m) => ({ default: m.FullScreenPlayer })));
 
@@ -139,6 +156,7 @@ function useDesktopMediaBridge() {
 export function AppShell() {
   useKeyboardShortcuts();
   useDesktopMediaBridge();
+  useDynamicCoverTheme();
 
   useEffect(() => {
     resumeSession();
@@ -202,19 +220,19 @@ export function AppShell() {
 
   return (
     <div
-      className="grid h-full grid-rows-[minmax(0,1fr)]"
+      className="grid h-full grid-rows-[minmax(0,1fr)] bg-(--frame-bg)"
       data-sidebar-collapsed={sidebarCollapsed ? 'true' : undefined}
     >
-      <div className="relative min-h-0 overflow-hidden">
+      <div className="relative min-h-0 overflow-hidden sm:p-(--shell-gap)">
         <Sidebar />
         <MobileTopBar />
         <main
           id="scrollable-page"
           data-dock-open={dockVisible ? 'true' : undefined}
-          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) transition-[padding] duration-250 ease-panel sm:[scrollbar-gutter:stable] lg:data-[dock-open=true]:pr-(--right-dock-width) data-tint:bg-(--page-tint) data-tint:bg-none data-tint:transition-[padding,background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
+          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto transition-[left,right,background-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-[calc(var(--web-navigation-width)+var(--shell-gap)*2)] sm:right-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:[scrollbar-gutter:stable] lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2)] data-tint:bg-(--page-tint) data-tint:bg-none max-sm:pt-(--mobile-top-bar-height)"
         >
           <TopBar />
-          <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">
+          <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+44px)]">
             <Outlet />
           </div>
         </main>

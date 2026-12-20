@@ -20,22 +20,24 @@ import { useTrackMotion } from '@/data/apple/motionArt';
 import { sizedArtwork } from '@/lib/artwork';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { useLyricsSettings } from '@/lyrics/settings';
+import { ttmlTime } from '@/lyrics/parse';
 import { translateTtmlToIndonesian, type TranslationOutcome } from '@/lyrics/translate';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
-import { usePlayer } from '@/state/player';
+import { getPlayhead, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { albumPageFor } from './nowPlayingLinks';
 
 interface MiniLyricLine {
   text: string;
+  startMs: number | null;
   translation?: string;
 }
 
-/** Lightweight TTML snippet parser for the right-dock Lyrics card (no heavy WebComponent overhead). */
-function parseMiniLyrics(ttml: string | null | undefined): MiniLyricLine[] {
+/** Timestamped TTML parser for the right-dock live synced Lyrics card (reuses ttmlTime, ~0 overhead). */
+function parseSyncedMiniLyrics(ttml: string | null | undefined): MiniLyricLine[] {
   if (!ttml) return [];
   try {
     const doc = new DOMParser().parseFromString(ttml, 'application/xml');
@@ -49,15 +51,17 @@ function parseMiniLyrics(ttml: string | null | undefined): MiniLyricLine[] {
     }
     const out: MiniLyricLine[] = [];
     for (const p of Array.from(doc.getElementsByTagName('p'))) {
+      // Skip translation nodes embedded inline
+      if (p.parentElement?.localName === 'translation') continue;
       const text = (p.textContent ?? '').replace(/\s+/g, ' ').trim();
       if (!text) continue;
+      const startMs = ttmlTime(p.getAttribute('begin'));
       const key =
         p.getAttributeNS('http://lrc.red/lyric-ttml-internal', 'key') ||
         p.getAttribute('itunes:key') ||
         p.getAttributeNS('http://music.apple.com/lyric-ttml-internal', 'key');
       const tr = key ? translations.get(key) : undefined;
-      out.push({ text, ...(tr && tr !== text ? { translation: tr } : {}) });
-      if (out.length >= 4) break;
+      out.push({ text, startMs, ...(tr && tr !== text ? { translation: tr } : {}) });
     }
     return out;
   } catch {
@@ -82,7 +86,7 @@ export function NowPlayingDock() {
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
-  const { jumpTo, playTracks } = usePlayer.getState();
+  const { jumpTo, playTracks, seek } = usePlayer.getState();
 
   const history = useLocalLibrary((s) => s.history);
   const offlineItems = useOfflineLibrary((s) => s.items);
@@ -113,7 +117,35 @@ export function NowPlayingDock() {
 
   const effectiveTtml =
     autoTranslateId && rawTtml && trState?.src === rawTtml && trState.out.translated ? trState.out.ttml : rawTtml;
-  const miniLines = useMemo(() => parseMiniLyrics(effectiveTtml), [effectiveTtml]);
+  const allLines = useMemo(() => parseSyncedMiniLyrics(effectiveTtml), [effectiveTtml]);
+  const hasSync = useMemo(() => allLines.some((l) => l.startMs !== null), [allLines]);
+
+  const [activeIdx, setActiveIdx] = useState(0);
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [nowPlaying?.videoId, allLines.length]);
+
+  useEffect(() => {
+    if (!rightDockOpen || !hasSync || allLines.length === 0 || fullScreen || sidePanel !== null) return;
+    const sync = () => {
+      const sec = getPlayhead()?.sec ?? 0;
+      const ms = sec * 1000 + 180;
+      let idx = 0;
+      for (let i = 0; i < allLines.length; i++) {
+        const s = allLines[i]?.startMs;
+        if (s !== null && s !== undefined && s <= ms) idx = i;
+        else if (s !== null && s !== undefined && s > ms) break;
+      }
+      setActiveIdx((prev) => (prev === idx ? prev : idx));
+    };
+    sync();
+    const id = window.setInterval(sync, 300);
+    return () => window.clearInterval(id);
+  }, [rightDockOpen, hasSync, allLines, fullScreen, sidePanel]);
+
+  const windowStart = Math.max(0, Math.min(activeIdx - 1, Math.max(0, allLines.length - 4)));
+  const visibleLines = allLines.slice(windowStart, windowStart + 4);
+
   const upcoming = useMemo(
     () => queue.map((entry, at) => ({ entry, at })).filter(({ at }) => at > index).slice(0, 3),
     [queue, index],
@@ -128,11 +160,11 @@ export function NowPlayingDock() {
 
   return (
     <aside
-      className="absolute inset-y-0 right-0 z-[calc(var(--z-web-chrome)-2)] flex w-(--right-dock-width) flex-col border-l border-divider bg-glass [backdrop-filter:var(--glassMaterialBackdropFilter)] max-lg:hidden"
+      className="wavly-dock-wash absolute inset-y-(--shell-gap) right-(--shell-gap) z-[calc(var(--z-web-chrome)-2)] flex w-(--right-dock-width) flex-col overflow-hidden rounded-(--panel-radius) border border-(--panel-stroke) bg-(--panel-bg) transition-[background-color,border-color] duration-300 max-lg:hidden"
       aria-label="Now Playing"
     >
       {/* Top dock header */}
-      <div className="flex h-[60px] flex-none items-center justify-between gap-2 border-b border-divider/70 px-4">
+      <div className="flex h-[54px] flex-none items-center justify-between gap-2 px-4">
         <span className="truncate type-body-emphasized text-primary">{sourceTitle}</span>
         <div className="flex items-center gap-1">
           {nowPlaying && (
@@ -159,11 +191,11 @@ export function NowPlayingDock() {
       </div>
 
       {/* Scrollable card stack */}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-4 pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+36px)]">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-1 pb-5 [scrollbar-width:none]">
         {nowPlaying ? (
           <>
             {/* 1. Artwork Hero Card */}
-            <div className="group/art relative overflow-hidden rounded-[16px] bg-quinary shadow-glass">
+            <div className="group/art relative mx-auto max-w-[260px] overflow-hidden rounded-[12px] bg-quinary shadow-[0_14px_32px_var(--glassMaterialShadowColor)]">
               <button
                 type="button"
                 onClick={() => setFullScreen(true)}
@@ -231,26 +263,28 @@ export function NowPlayingDock() {
               </div>
             </div>
 
-            {/* 3. Lyrics Preview Card (tinted subtly by album art) */}
+            {/* 3. Live Synced Lyrics Card (cover-tinted, click any line to seek) */}
             <section
-              className="overflow-hidden rounded-[16px] border border-divider p-4"
-              style={
-                tint?.background
-                  ? {
-                      background: `linear-gradient(160deg, color-mix(in srgb, ${tint.background} 58%, #101018) 0%, rgba(16,16,24,0.88) 100%)`,
-                    }
-                  : { background: 'var(--systemQuinary)' }
-              }
-              aria-label="Lyrics preview"
+              className="overflow-hidden rounded-[13px] border border-(--panel-stroke) p-3.5 transition-[background] duration-500"
+              style={{
+                background: tint?.rgb
+                  ? `linear-gradient(160deg, rgba(${tint.rgb[0]}, ${tint.rgb[1]}, ${tint.rgb[2]}, calc(var(--dock-wash) * 1.15 + 0.06)) 0%, var(--systemQuinary) 100%)`
+                  : 'var(--systemQuinary)',
+              }}
+              aria-label="Live lyrics preview"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="type-body-emphasized text-primary">Lyrics</h3>
+                <h3 className="type-body-emphasized text-primary">
+                  {hasSync ? 'Live Lyrics' : 'Lyrics'}
+                </h3>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setAutoTranslateId(!autoTranslateId)}
                     className={`inline-flex h-6 items-center gap-1 rounded-pill px-2 type-caption-2 font-semibold transition-colors ${
-                      autoTranslateId ? 'bg-white/20 text-white' : 'bg-white/8 text-secondary hover:text-primary'
+                      autoTranslateId
+                        ? 'bg-quaternary text-primary'
+                        : 'bg-quinary text-secondary hover:text-primary'
                     }`}
                     title="Auto-translate lyrics to Indonesian"
                     aria-pressed={autoTranslateId}
@@ -261,7 +295,7 @@ export function NowPlayingDock() {
                   <button
                     type="button"
                     onClick={() => toggleSidePanel('lyrics')}
-                    className="inline-flex h-6 items-center gap-0.5 rounded-pill bg-white/10 px-2.5 type-caption-2 font-semibold text-primary transition-colors hover:bg-white/20"
+                    className="inline-flex h-6 items-center gap-0.5 rounded-pill bg-quinary px-2.5 type-caption-2 font-semibold text-primary transition-colors hover:bg-quaternary"
                   >
                     <span>Expand</span>
                     <ChevronRight size={11} />
@@ -269,14 +303,45 @@ export function NowPlayingDock() {
                 </div>
               </div>
 
-              {miniLines.length > 0 ? (
-                <div className="mt-3 space-y-2.5">
-                  {miniLines.slice(0, 4).map((l, idx) => (
-                    <div key={idx} className={idx === 0 ? 'text-primary' : 'text-secondary'}>
-                      <p className="type-body-emphasized leading-snug">{l.text}</p>
-                      {l.translation && <p className="mt-0.5 type-callout text-secondary/85">{l.translation}</p>}
-                    </div>
-                  ))}
+              {visibleLines.length > 0 ? (
+                <div className="mt-2.5 space-y-2">
+                  {visibleLines.map((l, offset) => {
+                    const absoluteIdx = windowStart + offset;
+                    const isActive = hasSync ? absoluteIdx === activeIdx : offset === 0;
+                    const clickable = l.startMs !== null;
+                    return (
+                      <button
+                        key={`${absoluteIdx}-${l.text.slice(0, 12)}`}
+                        type="button"
+                        disabled={!clickable}
+                        onClick={() => {
+                          if (l.startMs !== null) seek(l.startMs / 1000);
+                        }}
+                        className={`block w-full rounded-[7px] px-1 py-0.5 text-left transition-colors ${
+                          clickable ? 'cursor-pointer hover:bg-quinary' : 'cursor-default'
+                        }`}
+                      >
+                        <p
+                          className={`leading-snug transition-colors duration-200 ${
+                            isActive
+                              ? 'type-body-emphasized text-[14px] text-primary'
+                              : 'type-body text-tertiary'
+                          }`}
+                        >
+                          {l.text}
+                        </p>
+                        {l.translation && (
+                          <p
+                            className={`mt-0.5 type-caption-2 transition-colors ${
+                              isActive ? 'text-secondary' : 'text-tertiary/80'
+                            }`}
+                          >
+                            {l.translation}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="mt-2.5 type-callout text-secondary">

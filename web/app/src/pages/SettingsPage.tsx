@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ImportPlaylistModal } from '@/components/ImportPlaylistModal';
+import { AppearanceSection, EqualizerSection } from '@/components/SettingsAppearance';
 import { PlatformMark } from '@/components/icons/PlatformIcons';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
@@ -58,7 +59,7 @@ function PlatformBadge({
       <img
         src={avatar}
         alt=""
-        className="size-8 flex-none rounded-full border border-white/[0.1] object-cover"
+        className="size-8 flex-none rounded-full border border-divider object-cover"
         referrerPolicy="no-referrer"
       />
     );
@@ -252,15 +253,15 @@ export default function SettingsPage() {
               <img
                 src={cloudSession.avatarUrl}
                 alt=""
-                className="size-9 flex-none rounded-full border border-white/[0.12] object-cover"
+                className="size-9 flex-none rounded-full border border-divider object-cover"
                 referrerPolicy="no-referrer"
               />
             ) : cloudSession?.name ? (
-              <span className="grid size-9 flex-none place-items-center rounded-full border border-white/[0.1] bg-white/[0.06] type-body-reduced font-semibold text-primary">
+              <span className="grid size-9 flex-none place-items-center rounded-full border border-divider bg-quinary type-body-reduced font-semibold text-primary">
                 {cloudSession.name.slice(0, 1).toUpperCase()}
               </span>
             ) : (
-              <span className="grid size-9 flex-none place-items-center rounded-full bg-white">
+              <span className="grid size-9 flex-none place-items-center rounded-full border border-divider bg-white">
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
                   <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
@@ -292,7 +293,7 @@ export default function SettingsPage() {
                 <>
                   <PrefetchLink
                     to="/profile"
-                    className="inline-flex h-8 cursor-pointer items-center rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                    className="inline-flex h-8 cursor-pointer items-center rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                   >
                     Profile
                   </PrefetchLink>
@@ -301,7 +302,7 @@ export default function SettingsPage() {
                     onClick={signOutWavlyGoogle}
                     title="Sign out"
                     aria-label="Sign out of Wavly Account"
-                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-quinary hover:text-primary"
                   >
                     <LogOut size={14} />
                   </button>
@@ -311,7 +312,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={cloudBusy}
                   onClick={() => void signInWavlyGoogle()}
-                  className="flex h-8 cursor-pointer items-center gap-1.5 rounded-pill bg-white px-3.5 type-caption-1 font-semibold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="flex h-8 cursor-pointer items-center gap-1.5 rounded-pill bg-pill-bg px-3.5 type-caption-1 font-semibold text-pill transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   {cloudBusy && <Loader2 size={12} className="animate-spin" />}
                   Continue with Google
@@ -320,9 +321,12 @@ export default function SettingsPage() {
             </div>
           </div>
           {cloudError && (
-            <p className="border-t border-white/[0.06] px-4 py-2 type-caption-1 text-key-color">{cloudError}</p>
+            <p className="border-t border-divider px-4 py-2 type-caption-1 text-key">{cloudError}</p>
           )}
         </section>
+
+        {/* ---- Appearance & Theme (exclusive to Settings — keeps Home & TopBar clean) ---- */}
+        <AppearanceSection />
 
         {/* ---- Connected Accounts ---- */}
         <h2 className={settingsUi.sectionHeader}>Accounts</h2>
@@ -351,7 +355,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setImportModalTab('accounts')}
-                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                    className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                   >
                     Playlists
                   </button>
@@ -360,7 +364,7 @@ export default function SettingsPage() {
                     onClick={() => void signOutYoutubeMusic()}
                     title="Sign out"
                     aria-label="Sign out of YouTube Music"
-                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-quinary hover:text-primary"
                   >
                     <LogOut size={14} />
                   </button>
@@ -370,7 +374,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={busyProvider === 'youtube-music'}
                   onClick={() => void handleYtmSignIn()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14] disabled:opacity-45"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary disabled:opacity-45"
                 >
                   {busyProvider === 'youtube-music' ? <Loader2 size={13} className="animate-spin" /> : 'Sign in'}
                 </button>
@@ -378,7 +382,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setImportModalTab('link')}
-                  className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                  className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                 >
                   Import
                 </button>
@@ -410,7 +414,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setImportModalTab('accounts')}
-                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                    className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                   >
                     Playlists
                   </button>
@@ -419,7 +423,7 @@ export default function SettingsPage() {
                     onClick={() => void signOutSpotify()}
                     title="Sign out"
                     aria-label="Sign out of Spotify"
-                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-quinary hover:text-primary"
                   >
                     <LogOut size={14} />
                   </button>
@@ -429,7 +433,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={busyProvider === 'spotify'}
                   onClick={() => void handleSpotifySignIn()}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14] disabled:opacity-45"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-divider bg-quinary px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary disabled:opacity-45"
                 >
                   {busyProvider === 'spotify' ? <Loader2 size={13} className="animate-spin" /> : 'Sign in'}
                 </button>
@@ -437,7 +441,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setImportModalTab('link')}
-                  className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                  className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                 >
                   Import
                 </button>
@@ -467,7 +471,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setImportModalTab('accounts')}
-                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                    className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                   >
                     Playlists
                   </button>
@@ -476,7 +480,7 @@ export default function SettingsPage() {
                     onClick={disconnectDeezer}
                     title="Disconnect"
                     aria-label="Disconnect Deezer"
-                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-quinary hover:text-primary"
                   >
                     <LogOut size={14} />
                   </button>
@@ -485,7 +489,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setEditingProvider(editingProvider === 'deezer' ? null : 'deezer')}
-                  className="h-8 cursor-pointer rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14]"
+                  className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                 >
                   {editingProvider === 'deezer' ? 'Cancel' : 'Connect'}
                 </button>
@@ -495,19 +499,19 @@ export default function SettingsPage() {
           {editingProvider === 'deezer' && (
             <form
               onSubmit={handleSaveDeezer}
-              className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-4 py-3"
+              className="flex flex-wrap items-center gap-2 border-t border-divider bg-quinary px-4 py-3"
             >
               <input
                 type="text"
                 value={deezerInput}
                 onChange={(e) => setDeezerInput(e.target.value)}
                 placeholder="Deezer User ID or profile URL (deezer.com/profile/123456)"
-                className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
+                className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-divider bg-page px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-key/50"
               />
               <button
                 type="submit"
                 disabled={busyProvider === 'deezer' || !deezerInput.trim()}
-                className="h-9 cursor-pointer rounded-[9px] bg-white px-4 type-caption-1 font-semibold text-[#0B0B10] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-9 cursor-pointer rounded-[9px] bg-pill-bg px-4 type-caption-1 font-semibold text-pill transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {busyProvider === 'deezer' ? 'Connecting…' : 'Connect'}
               </button>
@@ -540,7 +544,7 @@ export default function SettingsPage() {
                   onClick={disconnectListenBrainz}
                   title="Disconnect"
                   aria-label="Disconnect ListenBrainz"
-                  className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                  className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-quinary hover:text-primary"
                 >
                   <LogOut size={14} />
                 </button>
@@ -548,7 +552,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setEditingProvider(editingProvider === 'listenbrainz' ? null : 'listenbrainz')}
-                  className="h-8 cursor-pointer rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14]"
+                  className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                 >
                   {editingProvider === 'listenbrainz' ? 'Cancel' : 'Connect'}
                 </button>
@@ -566,26 +570,26 @@ export default function SettingsPage() {
           {editingProvider === 'listenbrainz' && (
             <form
               onSubmit={handleSaveListenBrainz}
-              className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-4 py-3"
+              className="flex flex-wrap items-center gap-2 border-t border-divider bg-quinary px-4 py-3"
             >
               <input
                 type="text"
                 value={lbUser}
                 onChange={(e) => setLbUser(e.target.value)}
                 placeholder="Username"
-                className="h-9 min-w-[140px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
+                className="h-9 min-w-[140px] flex-1 rounded-[9px] border border-divider bg-page px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-key/50"
               />
               <input
                 type="password"
                 value={lbToken}
                 onChange={(e) => setLbToken(e.target.value)}
                 placeholder="User Token (optional, enables scrobbling)"
-                className="h-9 min-w-[180px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
+                className="h-9 min-w-[180px] flex-1 rounded-[9px] border border-divider bg-page px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-key/50"
               />
               <button
                 type="submit"
                 disabled={busyProvider === 'listenbrainz' || !lbUser.trim()}
-                className="h-9 cursor-pointer rounded-[9px] bg-white px-4 type-caption-1 font-semibold text-[#0B0B10] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-9 cursor-pointer rounded-[9px] bg-pill-bg px-4 type-caption-1 font-semibold text-pill transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {busyProvider === 'listenbrainz' ? 'Connecting…' : 'Connect'}
               </button>
@@ -614,7 +618,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setImportModalTab('accounts')}
-                    className="h-8 cursor-pointer rounded-pill border border-white/[0.1] bg-white/[0.05] px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.11]"
+                    className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                   >
                     Loved
                   </button>
@@ -623,7 +627,7 @@ export default function SettingsPage() {
                     onClick={disconnectLastFm}
                     title="Disconnect"
                     aria-label="Disconnect Last.fm"
-                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                    className="grid size-8 cursor-pointer place-items-center rounded-full text-tertiary transition-colors hover:bg-quinary hover:text-primary"
                   >
                     <LogOut size={14} />
                   </button>
@@ -632,7 +636,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setEditingProvider(editingProvider === 'lastfm' ? null : 'lastfm')}
-                  className="h-8 cursor-pointer rounded-pill border border-white/[0.12] bg-white/[0.07] px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-white/[0.14]"
+                  className="h-8 cursor-pointer rounded-pill border border-divider bg-quinary px-3.5 type-caption-1 font-medium text-primary transition-colors hover:bg-quaternary"
                 >
                   {editingProvider === 'lastfm' ? 'Cancel' : 'Connect'}
                 </button>
@@ -642,19 +646,19 @@ export default function SettingsPage() {
           {editingProvider === 'lastfm' && (
             <form
               onSubmit={handleSaveLastFm}
-              className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-4 py-3"
+              className="flex flex-wrap items-center gap-2 border-t border-divider bg-quinary px-4 py-3"
             >
               <input
                 type="text"
                 value={lastFmUser}
                 onChange={(e) => setLastFmUser(e.target.value)}
                 placeholder="Last.fm username"
-                className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-white/30"
+                className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-divider bg-page px-3 type-callout text-primary placeholder:text-tertiary outline-none focus:border-key/50"
               />
               <button
                 type="submit"
                 disabled={busyProvider === 'lastfm' || !lastFmUser.trim()}
-                className="h-9 cursor-pointer rounded-[9px] bg-white px-4 type-caption-1 font-semibold text-[#0B0B10] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-9 cursor-pointer rounded-[9px] bg-pill-bg px-4 type-caption-1 font-semibold text-pill transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {busyProvider === 'lastfm' ? 'Connecting…' : 'Connect'}
               </button>
@@ -827,6 +831,9 @@ export default function SettingsPage() {
           </p>
         )}
 
+        {/* ---- 10-Band Audio Equalizer ---- */}
+        <EqualizerSection />
+
         {/* ---- Lyrics ---- */}
         <h2 className={settingsUi.sectionHeader}>Lyrics</h2>
         <section className={settingsUi.group}>
@@ -883,7 +890,7 @@ export default function SettingsPage() {
           )}
         </section>
         <p className={settingsUi.footer}>
-          Wavly — Obsidian &amp; Sonic Glass Music Player · Open-source under GPLv3.
+          Wavly — Music, effortlessly fluid. Open-source under GPLv3.
         </p>
       </div>
       {lyrics && (

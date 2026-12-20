@@ -33,15 +33,31 @@
   --footnote: 400 11px / 14px var(--font-family);
 
   /* ---- Layout ------------------------------------------------------------ */
-  --web-navigation-width: 264px;
+  --web-navigation-width: 248px;
   --web-navigation-collapsed-width: 72px;
-  --body-gutter: 25px;
-  --player-pill-height: 62px;
-  --player-bottom-offset: 20px;
+  --body-gutter: 24px;
+  --shell-gap: 8px;
+  --panel-radius: 14px;
+  --player-pill-height: 60px;
+  --player-bottom-offset: 18px;
   --side-panel-width: 312px;
-  --right-dock-width: 316px;
+  --right-dock-width: 308px;
   --mobile-top-bar-height: 54px;
   --mini-player-height: 54px;
+
+  /* Dynamic cover RGB defaults (updated live by useDynamicCoverTheme) */
+  --cover-r: 62;
+  --cover-g: 106;
+  --cover-b: 152;
+  --frame-bg: #070709;
+  --panel-bg: #111115;
+  --panel-elev: #18181e;
+  --panel-stroke: rgba(255, 255, 255, 0.07);
+  --wash-strength: 0.34;
+  --dock-wash: 0.24;
+  --popover-bg: rgba(20, 20, 26, 0.96);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
 
   /* ---- Radii ------------------------------------------------------------- */
   --radius-artwork-small: 7px;
@@ -281,4 +297,234 @@
   --systemTertiary: var(--systemTertiary-onDark);
   --systemQuaternary: rgba(255, 255, 255, 0.18);
   --systemQuinary: rgba(255, 255, 255, 0.10);
+}
+
+/* ---- User-selectable Wavly Themes (applied on <html> via Settings) ---- */
+
+html[data-theme='dynamic'] {
+  color-scheme: dark;
+
+  --frame-bg: #060608;
+  --panel-bg: #111115;
+  --panel-elev: #18181f;
+  --panel-stroke: rgba(255, 255, 255, 0.07);
+  --wash-strength: 0.36;
+  --dock-wash: 0.26;
+  --popover-bg: rgba(20, 20, 26, 0.96);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
+
+  --pageBG: #111115;
+  --pageBG-rgb: 17, 17, 21;
+
+  --systemPrimary: #f5f5f9f2;
+  --systemSecondary: #d0d0e0a8;
+  --systemTertiary: #9d9db478;
+  --systemQuaternary: rgba(255, 255, 255, 0.11);
+  --systemQuinary: rgba(255, 255, 255, 0.055);
+
+  --keyColor: #fa2d55;
+  --keyColor-rgb: 250, 45, 85;
+  --keyColor-rollover: #ff4d7d;
+  --keyColor-pressed: #e11d48;
+  --keyColorBG: #fa2d55;
+  --selectionColor: #fa2d55;
+
+  --labelDivider: rgba(255, 255, 255, 0.08);
+  --vibrantDivider: rgba(220, 220, 245, 0.16);
+  --glassMaterialBackground: rgba(17, 17, 21, 0.88);
+  --glassMaterialShadowColor: rgba(0, 0, 0, 0.48);
+  --glassMaterialInnerStroke: #ffffff;
+  --glassMaterialInnerStrokeAlpha: 0.12;
+  --systemStandardThinMaterialSover: rgba(24, 24, 30, 0.72);
+  --systemStandardThickMaterialSover: rgba(22, 22, 28, 0.92);
+  --systemHeaderMaterialSover: rgba(17, 17, 21, 0.76);
+  --navSidebarSelectedState: rgba(255, 255, 255, 0.09);
+  --tracklistHoverColor: rgba(255, 255, 255, 0.058);
+  --shelfBG: rgba(255, 255, 255, 0.045);
+  --opaqueShelfBG: #18181f;
+  --footerBg: #0d0d11;
+  --genericJoeColor: #191922;
+  --searchBarBorderColor: rgba(255, 255, 255, 0.1);
+  --segmentedControlBG: rgba(255, 255, 255, 0.08);
+  --segmentedControlSelectedBG: #ffffff;
+  --button-pill-color: #0b0b0f;
+  --button-pill-background-color: #ffffff;
+  --radiosityShadowColor: rgba(0, 0, 0, 0.42);
+  --dialogShadowColor: rgba(0, 0, 0, 0.68);
+  --containerInnerStroke: #ffffff;
+  --containerInnerStrokeAlpha: 0.12;
+  --skeleton-fill: rgba(255, 255, 255, 0.06);
+  --skeleton-shimmer: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme='obsidian'] {
+  color-scheme: dark;
+
+  --frame-bg: #000000;
+  --panel-bg: #0c0c0f;
+  --panel-elev: #15151a;
+  --panel-stroke: rgba(255, 255, 255, 0.075);
+  --wash-strength: 0;
+  --dock-wash: 0;
+  --popover-bg: rgba(15, 15, 19, 0.97);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.13);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+
+  --pageBG: #0c0c0f;
+  --pageBG-rgb: 12, 12, 15;
+
+  --systemPrimary: #f7f7faf5;
+  --systemSecondary: #c8c8d8a6;
+  --systemTertiary: #8e8ea475;
+  --systemQuaternary: rgba(255, 255, 255, 0.105);
+  --systemQuinary: rgba(255, 255, 255, 0.05);
+
+  --keyColor: #fa2d55;
+  --keyColor-rgb: 250, 45, 85;
+  --keyColor-rollover: #ff4d7d;
+  --keyColor-pressed: #e11d48;
+  --keyColorBG: #fa2d55;
+  --selectionColor: #fa2d55;
+
+  --labelDivider: rgba(255, 255, 255, 0.08);
+  --vibrantDivider: rgba(220, 220, 245, 0.16);
+  --glassMaterialBackground: rgba(12, 12, 15, 0.9);
+  --glassMaterialShadowColor: rgba(0, 0, 0, 0.6);
+  --glassMaterialInnerStroke: #ffffff;
+  --glassMaterialInnerStrokeAlpha: 0.12;
+  --systemStandardThinMaterialSover: rgba(20, 20, 25, 0.78);
+  --systemStandardThickMaterialSover: rgba(18, 18, 22, 0.94);
+  --systemHeaderMaterialSover: rgba(12, 12, 15, 0.8);
+  --navSidebarSelectedState: rgba(255, 255, 255, 0.095);
+  --tracklistHoverColor: rgba(255, 255, 255, 0.055);
+  --shelfBG: rgba(255, 255, 255, 0.04);
+  --opaqueShelfBG: #15151a;
+  --footerBg: #060608;
+  --genericJoeColor: #16161b;
+  --searchBarBorderColor: rgba(255, 255, 255, 0.1);
+  --segmentedControlBG: rgba(255, 255, 255, 0.08);
+  --segmentedControlSelectedBG: #ffffff;
+  --button-pill-color: #09090d;
+  --button-pill-background-color: #ffffff;
+  --radiosityShadowColor: rgba(0, 0, 0, 0.5);
+  --dialogShadowColor: rgba(0, 0, 0, 0.75);
+  --containerInnerStroke: #ffffff;
+  --containerInnerStrokeAlpha: 0.12;
+  --skeleton-fill: rgba(255, 255, 255, 0.055);
+  --skeleton-shimmer: rgba(255, 255, 255, 0.07);
+}
+
+html[data-theme='vinyl'] {
+  color-scheme: dark;
+
+  --frame-bg: #0e0b09;
+  --panel-bg: #171310;
+  --panel-elev: #211b16;
+  --panel-stroke: rgba(244, 235, 220, 0.075);
+  --wash-strength: 0.2;
+  --dock-wash: 0.15;
+  --popover-bg: rgba(28, 22, 18, 0.96);
+  --scrollbar-thumb: rgba(244, 235, 220, 0.16);
+  --scrollbar-thumb-hover: rgba(244, 235, 220, 0.32);
+
+  --pageBG: #171310;
+  --pageBG-rgb: 23, 19, 16;
+
+  --systemPrimary: #f5efe4f5;
+  --systemSecondary: #e4d4bca8;
+  --systemTertiary: #c7b19478;
+  --systemQuaternary: rgba(244, 235, 220, 0.11);
+  --systemQuinary: rgba(244, 235, 220, 0.055);
+
+  --keyColor: #e5a96a;
+  --keyColor-rgb: 229, 169, 106;
+  --keyColor-rollover: #f0bc82;
+  --keyColor-pressed: #c98a4a;
+  --keyColorBG: #d99456;
+  --selectionColor: #e5a96a;
+
+  --labelDivider: rgba(244, 235, 220, 0.085);
+  --vibrantDivider: rgba(244, 235, 220, 0.16);
+  --glassMaterialBackground: rgba(23, 19, 16, 0.88);
+  --glassMaterialShadowColor: rgba(0, 0, 0, 0.5);
+  --glassMaterialInnerStroke: #f5efe4;
+  --glassMaterialInnerStrokeAlpha: 0.12;
+  --systemStandardThinMaterialSover: rgba(33, 27, 22, 0.78);
+  --systemStandardThickMaterialSover: rgba(28, 22, 18, 0.94);
+  --systemHeaderMaterialSover: rgba(23, 19, 16, 0.78);
+  --navSidebarSelectedState: rgba(229, 169, 106, 0.16);
+  --tracklistHoverColor: rgba(244, 235, 220, 0.06);
+  --shelfBG: rgba(244, 235, 220, 0.045);
+  --opaqueShelfBG: #211b16;
+  --footerBg: #120e0b;
+  --genericJoeColor: #241d17;
+  --searchBarBorderColor: rgba(244, 235, 220, 0.11);
+  --segmentedControlBG: rgba(244, 235, 220, 0.09);
+  --segmentedControlSelectedBG: #e5a96a;
+  --button-pill-color: #17110a;
+  --button-pill-background-color: #e5a96a;
+  --radiosityShadowColor: rgba(0, 0, 0, 0.45);
+  --dialogShadowColor: rgba(0, 0, 0, 0.7);
+  --containerInnerStroke: #f5efe4;
+  --containerInnerStrokeAlpha: 0.12;
+  --skeleton-fill: rgba(244, 235, 220, 0.06);
+  --skeleton-shimmer: rgba(229, 169, 106, 0.08);
+}
+
+html[data-theme='pearl'] {
+  color-scheme: light;
+
+  --frame-bg: #e7e5e0;
+  --panel-bg: #faf9f6;
+  --panel-elev: #ffffff;
+  --panel-stroke: rgba(20, 20, 24, 0.08);
+  --wash-strength: 0.12;
+  --dock-wash: 0.09;
+  --popover-bg: rgba(255, 255, 255, 0.97);
+  --scrollbar-thumb: rgba(20, 20, 24, 0.18);
+  --scrollbar-thumb-hover: rgba(20, 20, 24, 0.34);
+
+  --pageBG: #faf9f6;
+  --pageBG-rgb: 250, 249, 246;
+
+  --systemPrimary: #141418eb;
+  --systemSecondary: #14141894;
+  --systemTertiary: #14141866;
+  --systemQuaternary: rgba(20, 20, 24, 0.09);
+  --systemQuinary: rgba(20, 20, 24, 0.048);
+
+  --keyColor: #c82348;
+  --keyColor-rgb: 200, 35, 72;
+  --keyColor-rollover: #a91c3c;
+  --keyColor-pressed: #8c1732;
+  --keyColorBG: #c82348;
+  --selectionColor: #c82348;
+
+  --labelDivider: rgba(20, 20, 24, 0.085);
+  --vibrantDivider: rgba(20, 20, 24, 0.16);
+  --glassMaterialBackground: rgba(250, 249, 246, 0.9);
+  --glassMaterialShadowColor: rgba(20, 20, 24, 0.12);
+  --glassMaterialInnerStroke: #141418;
+  --glassMaterialInnerStrokeAlpha: 0.08;
+  --systemStandardThinMaterialSover: rgba(255, 255, 255, 0.78);
+  --systemStandardThickMaterialSover: rgba(255, 255, 255, 0.94);
+  --systemHeaderMaterialSover: rgba(250, 249, 246, 0.82);
+  --navSidebarSelectedState: rgba(20, 20, 24, 0.075);
+  --tracklistHoverColor: rgba(20, 20, 24, 0.05);
+  --shelfBG: rgba(20, 20, 24, 0.04);
+  --opaqueShelfBG: #ffffff;
+  --footerBg: #eeece6;
+  --genericJoeColor: #eceae4;
+  --searchBarBorderColor: rgba(20, 20, 24, 0.12);
+  --segmentedControlBG: rgba(20, 20, 24, 0.07);
+  --segmentedControlSelectedBG: #141418;
+  --button-pill-color: #faf9f6;
+  --button-pill-background-color: #141418;
+  --radiosityShadowColor: rgba(20, 20, 24, 0.12);
+  --dialogShadowColor: rgba(20, 20, 24, 0.22);
+  --containerInnerStroke: #141418;
+  --containerInnerStrokeAlpha: 0.08;
+  --skeleton-fill: rgba(20, 20, 24, 0.06);
+  --skeleton-shimmer: rgba(255, 255, 255, 0.75);
 }

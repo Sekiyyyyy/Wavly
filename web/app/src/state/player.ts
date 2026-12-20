@@ -25,6 +25,7 @@ import {
   type QueueSource,
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
+import { isEqFlat, registerEqListener, useAudioEq } from '@/playback/audioEq';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
@@ -274,6 +275,8 @@ function getDecks(): Promise<Deck[]> {
       return deck;
     });
     applyVolumes();
+    const eqState = useAudioEq.getState();
+    if (eqState.enabled && !isEqFlat(eqState.gains)) void ensureAutomix();
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
     return decks;
@@ -360,12 +363,29 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
       (snap) => usePlayer.setState({ automixState: snap }),
     );
     graph = built;
+    const eqState = useAudioEq.getState();
+    built.eq.apply(eqState.enabled, eqState.gains);
     applyVolumes();
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
   });
   return graphPromise;
 }
+
+registerEqListener((enabled, gains) => {
+  if (graph) {
+    void graph.ctx.resume();
+    graph.eq.apply(enabled, gains);
+    return;
+  }
+  if (enabled && !isEqFlat(gains) && decks) {
+    void ensureAutomix().then((g) => {
+      if (!g) return;
+      void g.ctx.resume();
+      g.eq.apply(enabled, gains);
+    });
+  }
+});
 
 function queued(entry: QueueEntry) {
   return { videoId: entry.track.videoId, title: entry.track.title, artist: artistNames(entry.track) };

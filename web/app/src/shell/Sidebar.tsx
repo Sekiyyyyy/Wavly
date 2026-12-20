@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Clock,
   Download,
   HardDriveDownload,
@@ -36,10 +37,10 @@ const PRIMARY: NavItem[] = [
 ];
 
 const itemExpanded =
-  'group relative flex h-9 items-center gap-2.5 mb-1 px-2.5 py-1 rounded-nav type-body-reduced text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary aria-[current=page]:font-semibold before:pointer-events-none before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:opacity-0 before:transition-opacity before:wavly-gradient-bg aria-[current=page]:before:opacity-100';
+  'group relative flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[9px] type-body-reduced text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary aria-[current=page]:font-semibold before:pointer-events-none before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2.5px] before:rounded-full before:bg-key before:opacity-0 before:transition-opacity aria-[current=page]:before:opacity-100';
 
 const itemCollapsed =
-  'group relative mx-auto mb-1 grid size-10 place-items-center rounded-nav text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary before:pointer-events-none before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:opacity-0 before:transition-opacity before:wavly-gradient-bg aria-[current=page]:before:opacity-100';
+  'group relative mx-auto mb-1 grid size-10 place-items-center rounded-[9px] text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary before:pointer-events-none before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[2.5px] before:rounded-full before:bg-key before:opacity-0 before:transition-opacity aria-[current=page]:before:opacity-100';
 
 const icon =
   'inline-grid size-6 flex-none place-items-center text-secondary transition-colors group-hover:text-primary group-aria-[current=page]:text-key';
@@ -105,7 +106,7 @@ export function Sidebar() {
   return (
     <>
       <nav
-        className="absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col glass-material transition-[width] duration-250 ease-panel max-sm:w-[min(300px,82vw)] max-sm:-translate-x-full max-sm:shadow-glass max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:data-[open=true]:translate-none"
+        className="absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col transition-[width,background-color,border-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:bg-(--panel-bg) max-sm:glass-material max-sm:w-[min(300px,82vw)] max-sm:-translate-x-full max-sm:shadow-glass max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:data-[open=true]:translate-none"
         data-open={drawerOpen}
         data-collapsed={collapsed ? 'true' : undefined}
         aria-label="Main"
@@ -146,6 +147,20 @@ export function Sidebar() {
 
         <div className={`min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${collapsed ? 'px-2' : 'px-3.5'}`}>
           <NavList items={PRIMARY} collapsed={collapsed} onNavigate={close} />
+          <div className="mt-0.5">
+            <PrefetchNavLink
+              to="/replay"
+              className={navItemClass}
+              title={collapsed ? 'Replay' : undefined}
+              aria-label={collapsed ? 'Replay' : undefined}
+              onClick={close}
+            >
+              <span className={icon}>
+                <BarChart3 size={18} strokeWidth={2} />
+              </span>
+              {!collapsed && <span className={navLabel}>Replay</span>}
+            </PrefetchNavLink>
+          </div>
           <div className="mt-0.5">
             <PrefetchNavLink
               to="/listen-together"

@@ -8,7 +8,7 @@ import { useSupabaseAuth } from '@/state/supabaseSync';
 import { useUi } from '@/state/ui';
 
 const ghostBtn =
-  'grid size-8 flex-none cursor-pointer place-items-center rounded-full text-secondary transition-colors hover:bg-white/[0.08] hover:text-primary';
+  'grid size-8 flex-none cursor-pointer place-items-center rounded-full text-secondary transition-colors hover:bg-quinary hover:text-primary';
 
 /**
  * Calm, zero-duplication top bar:
@@ -89,7 +89,7 @@ export function TopBar() {
         <button
           type="button"
           onClick={toggleRightDock}
-          className={`${ghostBtn} ${rightDockOpen ? 'bg-white/[0.08] text-primary' : ''}`}
+          className={`${ghostBtn} ${rightDockOpen ? 'bg-quinary text-primary' : ''}`}
           aria-label={rightDockOpen ? 'Hide Now Playing panel' : 'Show Now Playing panel'}
           aria-pressed={rightDockOpen}
           title={rightDockOpen ? 'Hide Now Playing panel' : 'Show Now Playing panel'}
@@ -102,7 +102,7 @@ export function TopBar() {
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
-              className="grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full ring-1 ring-white/[0.14] transition-opacity hover:opacity-90"
+              className="grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full ring-1 ring-divider transition-opacity hover:opacity-90"
               aria-label="Account menu"
               aria-expanded={menuOpen}
               title={displayName || 'Wavly Account'}
@@ -115,23 +115,23 @@ export function TopBar() {
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <span className="grid size-full place-items-center bg-white/[0.12] text-[12px] font-semibold text-primary">
+                <span className="grid size-full place-items-center bg-quaternary text-[12px] font-semibold text-primary">
                   {(displayName[0] || 'W').toUpperCase()}
                 </span>
               )}
             </button>
 
             {menuOpen && (
-              <div className="absolute right-0 mt-2 w-[224px] overflow-hidden rounded-[14px] border border-white/[0.1] bg-[#16161c]/95 p-1.5 shadow-[0_20px_56px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
+              <div className="absolute right-0 mt-2 w-[224px] overflow-hidden rounded-[14px] border border-divider bg-(--popover-bg) p-1.5 shadow-[0_20px_56px_var(--dialogShadowColor)] backdrop-blur-2xl">
                 <div className="px-2.5 py-2">
                   <div className="truncate type-callout-emphasized text-primary">{displayName || 'Wavly User'}</div>
                   {handle && <div className="truncate type-caption-2 text-tertiary">{handle}</div>}
                 </div>
-                <div className="my-1 h-px bg-white/[0.07]" />
+                <div className="my-1 h-px bg-divider" />
                 <PrefetchLink
                   to="/profile"
                   onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                  className="flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary"
                 >
                   <User size={15} />
                   <span>Profile</span>
@@ -139,12 +139,12 @@ export function TopBar() {
                 <PrefetchLink
                   to="/settings"
                   onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-white/[0.07] hover:text-primary"
+                  className="flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary"
                 >
                   <Settings size={15} />
                   <span>Settings</span>
                 </PrefetchLink>
-                <div className="my-1 h-px bg-white/[0.07]" />
+                <div className="my-1 h-px bg-divider" />
                 <button
                   type="button"
                   onClick={() => {
@@ -163,7 +163,7 @@ export function TopBar() {
         ) : (
           <PrefetchLink
             to="/profile"
-            className="inline-flex h-8 flex-none items-center rounded-pill bg-white/[0.1] px-3.5 type-callout-medium text-primary transition-colors hover:bg-white/[0.16]"
+            className="inline-flex h-8 flex-none items-center rounded-pill bg-quaternary px-3.5 type-callout-medium text-primary transition-colors hover:bg-tracklist-hover"
           >
             Sign In
           </PrefetchLink>

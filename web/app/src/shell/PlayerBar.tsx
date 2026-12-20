@@ -161,7 +161,7 @@ export function PlayerBar() {
   return (
     <>
       <div
-        className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[left,padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] lg:data-[dock-open=true]:pe-[calc(var(--right-dock-width)+20px)] max-sm:hidden"
+        className="pointer-events-none absolute right-(--shell-gap) bottom-[calc(var(--player-bottom-offset)+var(--shell-gap))] left-[calc(var(--web-navigation-width)+var(--shell-gap)*2)] z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[left,right] duration-(--duration-panel) ease-panel data-[panel-open=true]:right-[calc(var(--side-panel-width)+var(--shell-gap)*2)] lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2)] max-sm:hidden"
         data-panel-open={sidePanel !== null}
         data-dock-open={sidePanel === null && rightDockOpen}
       >
@@ -180,7 +180,7 @@ export function PlayerBar() {
                 <BackwardIcon size={26} />
               </button>
               <button
-                className="grid size-9 place-items-center rounded-full wavly-gradient-bg text-white shadow-[0_4px_16px_rgba(250,45,85,0.38)] transition-transform duration-150 hover:scale-105 active:scale-95 disabled:opacity-40 disabled:shadow-none"
+                className="grid size-9 place-items-center rounded-full bg-pill-bg text-pill shadow-[0_4px_14px_var(--glassMaterialShadowColor)] transition-transform duration-150 hover:scale-105 active:scale-95 disabled:opacity-40 disabled:shadow-none"
                 disabled={!hasTrack}
                 aria-label={playing ? 'Pause' : 'Play'}
                 onClick={togglePlay}

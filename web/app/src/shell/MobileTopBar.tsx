@@ -21,7 +21,7 @@ export function MobileTopBar() {
     <header className="hidden max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-[calc(var(--z-web-chrome)-2)] max-sm:flex max-sm:h-(--mobile-top-bar-height) max-sm:items-center max-sm:justify-between max-sm:px-3 max-sm:glass-material">
       <button
         type="button"
-        className="grid size-10 cursor-pointer place-items-center rounded-full text-primary transition-colors hover:bg-white/[0.07]"
+        className="grid size-10 cursor-pointer place-items-center rounded-full text-primary transition-colors hover:bg-quinary"
         aria-label="Open menu"
         onClick={() => setDrawerOpen(true)}
       >
@@ -41,7 +41,7 @@ export function MobileTopBar() {
       <div className="flex items-center gap-1.5">
         <PrefetchLink
           to="/search"
-          className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:bg-white/[0.07] hover:text-primary"
+          className="grid size-9 place-items-center rounded-full text-secondary transition-colors hover:bg-quinary hover:text-primary"
           aria-label="Search"
           title="Search"
         >
@@ -58,11 +58,11 @@ export function MobileTopBar() {
               <img
                 src={avatarUrl}
                 alt={displayName || 'Profile'}
-                className="size-7 rounded-full object-cover ring-1 ring-white/[0.14]"
+                className="size-7 rounded-full object-cover ring-1 ring-divider"
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <span className="grid size-7 place-items-center rounded-full bg-white/[0.12] text-[11px] font-semibold text-primary ring-1 ring-white/[0.14]">
+              <span className="grid size-7 place-items-center rounded-full bg-quaternary text-[11px] font-semibold text-primary ring-1 ring-divider">
                 {(displayName[0] || 'W').toUpperCase()}
               </span>
             )

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import {
+  computeReplaySummary,
   getCloudListeningPeersSnapshot,
   mergeRemoteListeningPeers,
   recordListeningSample,
@@ -76,5 +77,17 @@ describe('listeningStats (Android Replay StoredBucket interop)', () => {
     const peers = getCloudListeningPeersSnapshot();
     expect(peers.android_deadbeef?.name).toBe('Pixel 9');
     expect(peers.android_deadbeef?.months['2026-12']?.hours[10]).toBe(180_000);
+  });
+
+  it('merges local and remote Android peer buckets in computeReplaySummary', () => {
+    const fixedNow = new Date(2026, 11, 12, 16, 0, 0).getTime();
+    const summary = computeReplaySummary('month', fixedNow);
+    expect(summary.hasData).toBe(true);
+    expect(summary.desktopMs).toBeGreaterThanOrEqual(15_000);
+    expect(summary.mobileMs).toBeGreaterThanOrEqual(180_000);
+    expect(summary.totalPlays).toBeGreaterThanOrEqual(2);
+    expect(summary.peakHour).toBe(10);
+    expect(summary.topSongs.some((s) => s.id === 'vid_phone1')).toBe(true);
+    expect(summary.topSongs.some((s) => s.id === 'vid_abc12345')).toBe(true);
   });
 });

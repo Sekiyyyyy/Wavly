@@ -4,6 +4,8 @@ import { artworkAtPixels } from './artwork';
 export interface ArtworkColor {
   /** The background colour behind the page ("joe colour", report §3). */
   background: string;
+  /** RGB triplet (balanced for ambient wash without muddying contrast). */
+  rgb?: [number, number, number];
   /** Whether text on it should be light (a dark colour) or dark. */
   dark: boolean;
 }
@@ -44,7 +46,14 @@ async function measure(url: string): Promise<ArtworkColor> {
   const dark = luminance < 0.6;
   const k = dark ? Math.min(1, 0.55 / Math.max(luminance, 0.05)) * 0.6 : 1;
   const scale = (v: number) => Math.round(dark ? Math.min(v * k, 90) : v);
-  return { background: `rgb(${scale(r)}, ${scale(g)}, ${scale(b)})`, dark };
+  // Keep a gently saturated RGB triplet for ambient cover wash (clamped so whites/blacks stay tasteful).
+  const avg = (r + g + b) / 3;
+  const boost = 1.28;
+  const clamp = (v: number) => Math.max(24, Math.min(198, Math.round(avg + (v - avg) * boost)));
+  const washR = clamp(r);
+  const washG = clamp(g);
+  const washB = clamp(b);
+  return { background: `rgb(${scale(r)}, ${scale(g)}, ${scale(b)})`, rgb: [washR, washG, washB], dark };
 }
 
 export function useArtworkColor(url: string | null | undefined): ArtworkColor | null {
