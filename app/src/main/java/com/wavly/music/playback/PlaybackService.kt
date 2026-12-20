@@ -160,6 +160,7 @@ import com.wavly.music.playback.smart.VersionAudioAligner
 import com.wavly.music.ui.player.discardBlockedAutoMixAmbient
 import com.wavly.music.ui.player.prefetchAutoMixArtwork
 import com.wavly.music.widget.MediaWidget
+import com.wavly.music.widget.MediaWidgetRecent
 import com.wavly.music.widget.MediaWidgetSnapshot
 import com.wavly.music.wear.WearBridge
 import kotlinx.coroutines.CompletableDeferred
@@ -229,6 +230,10 @@ const val ACTION_TOGGLE_FAVORITE = "com.wavly.music.action.TOGGLE_FAVORITE"
 
 /** Session command used by the media notification's and the 4×1 widget's Shuffle button. */
 const val ACTION_TOGGLE_SHUFFLE = "com.wavly.music.action.TOGGLE_SHUFFLE"
+
+/** Session command used by the Recently Played widget to jump straight into a track. */
+const val ACTION_PLAY_SONG_ID = "com.wavly.music.action.PLAY_SONG_ID"
+const val EXTRA_SONG_VIDEO_ID = "video_id"
 
 /** Session actions exposed to Android Auto for the track that is playing. */
 const val ACTION_START_STATION = "com.wavly.music.action.START_STATION"
@@ -858,6 +863,7 @@ class PlaybackService : MediaLibraryService() {
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+    private val playSongIdCommand = SessionCommand(ACTION_PLAY_SONG_ID, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     private val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
@@ -1118,6 +1124,7 @@ class PlaybackService : MediaLibraryService() {
                 invalidateQueueUndo()
                 lastSeekAt = SystemClock.elapsedRealtime()
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
+                publishWidgetState()
                 updateLyricSubtitle()
                 // The watch extrapolates its progress ring from the last
                 // position it was given, the same way Discord does.
@@ -1211,6 +1218,7 @@ class PlaybackService : MediaLibraryService() {
             val exoPlayer = player ?: return
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
+                publishWidgetState(playing = false)
                 // The queue ran dry, so no transition will ever close the last
                 // track out. Without this its history entry keeps whatever
                 // watchtime the 30-second sampler happened to have reported and
@@ -1296,6 +1304,7 @@ class PlaybackService : MediaLibraryService() {
                 speakers.onLocalQueueChanged()
                 saveQueueSnapshot(exoPlayer)
                 refreshCustomLayouts()
+                publishWidgetState()
                 // Queue edits can remove AutoPlay's whole tail while leaving
                 // its old seed memoized. Detect that state at its source and
                 // make the current track eligible for a fresh load.
@@ -1512,6 +1521,29 @@ class PlaybackService : MediaLibraryService() {
                 .collectLatest {
                     refreshCustomLayouts()
                     publishWidgetState()
+                }
+        }
+        // Wavly/Supabase account likes synced from cloud or toggled in-app.
+        scope.launch {
+            com.wavly.music.data.WavlyAccountLibrary.likedSongs
+                .map { songs ->
+                    val id = player?.currentMediaItem?.mediaId ?: return@map null
+                    songs.any { it.videoId == id }
+                }
+                .distinctUntilChanged()
+                .collectLatest {
+                    refreshCustomLayouts()
+                    publishWidgetState()
+                }
+        }
+        // Keep the Recently Played widget fresh whenever listening history changes.
+        scope.launch {
+            com.wavly.music.data.WavlyAccountLibrary.history
+                .map { songs -> songs.take(4).map { it.videoId } }
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest {
+                    MediaWidgetRecent.refresh(this@PlaybackService)
                 }
         }
 
@@ -4185,6 +4217,7 @@ class PlaybackService : MediaLibraryService() {
                 liked = target == LikeStatus.LIKE,
                 fallbackSong = currentSong,
             )
+            publishWidgetState()
             return
         }
         favoriteActionJob = scope.launch {
@@ -7051,6 +7084,7 @@ class PlaybackService : MediaLibraryService() {
             // Clearing the queue is a real state: do not leave the launcher
             // and the watch showing the last track's controls forever.
             MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
+            MediaWidget.refresh(this)
             return
         }
         // LikeState only knows ratings this process has seen: a fresh service
@@ -7059,6 +7093,11 @@ class PlaybackService : MediaLibraryService() {
         // this same track rather than emptying a heart that was right.
         val liked = (if (song.localUri != null) OfflinePlaylists.isLiked(song) else null)
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
+            ?: (if (!com.wavly.music.auth.AuthStore(this).hasYoutubeSession) {
+                com.wavly.music.data.WavlyAccountLibrary.isLiked(song.videoId)
+            } else {
+                null
+            })
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
         val reported: Player = mediaSession?.player ?: exoPlayer
@@ -7076,6 +7115,8 @@ class PlaybackService : MediaLibraryService() {
             isLiked = liked,
             canLike = canLike(exoPlayer.currentMediaItem),
             shuffleEnabled = QueueShuffle.enabled.value,
+            positionMs = reported.currentPosition.coerceAtLeast(0L),
+            durationMs = reported.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
         )
         MediaWidgetSnapshot.save(this, snapshot)
         MediaWidget.refresh(this)
@@ -8695,6 +8736,7 @@ class PlaybackService : MediaLibraryService() {
         // swipe-away, so a widget left on the home screen would sit there with a
         // pause glyph on a service that no longer exists.
         publishWidgetState(playing = false)
+        MediaWidget.refreshNow(this)
         lyricsTickerJob?.cancel()
         lyricsTickerJob = null
         serviceLyricsJob?.cancel()
@@ -9549,6 +9591,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(clearBoundedContextCommand)
                 .add(autoplayCommand)
                 .add(shuffleCommand)
+                .add(playSongIdCommand)
                 .add(startStationCommand)
                 .add(revertToOriginalCommand)
                 .add(swapToVersionCommand)
@@ -9632,6 +9675,29 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
+                ACTION_PLAY_SONG_ID -> {
+                    val videoId = args.getString(EXTRA_SONG_VIDEO_ID)?.takeIf { it.isNotBlank() }
+                    val exoPlayer = player
+                    if (videoId != null && exoPlayer != null) {
+                        val existingIdx = (0 until exoPlayer.mediaItemCount).firstOrNull {
+                            exoPlayer.getMediaItemAt(it).mediaId == videoId
+                        }
+                        if (existingIdx != null) {
+                            exoPlayer.seekToDefaultPosition(existingIdx)
+                            exoPlayer.prepare()
+                            exoPlayer.play()
+                        } else {
+                            val recent = com.wavly.music.data.WavlyAccountLibrary.history.value
+                                .ifEmpty { LastPlayed.load()?.songs.orEmpty() }
+                            val targetIdx = recent.indexOfFirst { it.videoId == videoId }
+                            if (targetIdx >= 0) {
+                                exoPlayer.setMediaItems(recent.take(20).map { it.toMediaItem() }, targetIdx.coerceAtMost(19), 0L)
+                                exoPlayer.prepare()
+                                exoPlayer.play()
+                            }
+                        }
+                    }
+                }
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)

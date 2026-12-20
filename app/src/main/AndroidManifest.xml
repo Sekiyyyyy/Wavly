@@ -759,6 +759,42 @@
                 android:resource="@xml/widget_media_pill" />
         </receiver>
 
+        <receiver
+            android:name=".widget.MediaWidgetPoster"
+            android:exported="false"
+            android:label="@string/widget_poster_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_media_poster" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.MediaWidgetRecent"
+            android:exported="false"
+            android:label="@string/widget_recent_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_media_recent" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.MediaWidgetStats"
+            android:exported="false"
+            android:label="@string/widget_stats_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_media_stats" />
+        </receiver>
+
         <!-- Quick Settings tile: play or pause the last queue. See PlaybackTile. -->
         <service
             android:name=".widget.PlaybackTile"

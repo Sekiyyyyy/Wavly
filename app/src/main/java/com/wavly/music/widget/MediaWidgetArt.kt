@@ -111,13 +111,7 @@ internal object MediaWidgetArt {
         val canvas = Canvas(composed)
         if (cover != null) canvas.fillCentreCropped(cover) else canvas.fillPlaceholder()
 
-        // Taller than the band, so the ramp has room to start invisibly above
-        // it — but never taller than the widget. On two cells the band is more
-        // than half the height and this clamp binds, which is fine: the ramp's
-        // first stop is a quarter of the way down and the artwork above it is
-        // untouched.
-        val blurRegion = (bandPx * BLUR_REGION_SCALE).coerceIn(1, heightPx)
-        canvas.blurBottom(composed, blurRegion, bandPx)
+        // Clean gentle bottom gradient scrim so the real album cover stays sharp & vibrant.
         canvas.scrimBottom(bandPx)
 
         val rounded = composed.withRoundedCorners(cornerRadiusPx)
@@ -140,15 +134,16 @@ internal object MediaWidgetArt {
         key?.let { composites[cacheKey(it, widthPx, heightPx, bandPx)] }?.takeIf { !it.isRecycled }
 
     /**
-     * The cover cut to a [sizePx] circle, for the 4×1 widget.
-     *
-     * Cut here rather than by the host, because clipping a RemoteViews image to
-     * its outline only exists from API 31. Null when there is no picture to
-     * draw, so the layout's own placeholder disc shows instead. Shares the
-     * failure cool-off and the cache with [render], under a key of its own.
+     * Crisp rounded-square cover art with a delicate hairline border for the 4×1 and 4×2 widgets.
      */
-    suspend fun circle(context: Context, artworkUrl: String?, sizePx: Int, key: String): Bitmap? {
-        peekCircle(key, sizePx)?.let { return it }
+    suspend fun roundedSquare(
+        context: Context,
+        artworkUrl: String?,
+        sizePx: Int,
+        radiusPx: Float,
+        key: String,
+    ): Bitmap? {
+        peekRoundedSquare(key, sizePx, radiusPx)?.let { return it }
         if (isCoolingOff(key)) return null
         val cover = loadArtwork(context, artworkUrl, sizePx)
         if (cover == null) {
@@ -157,66 +152,141 @@ internal object MediaWidgetArt {
         }
         val square = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         Canvas(square).fillCentreCropped(cover)
-        val round = square.withRoundedCorners(sizePx / 2f)
+        val round = square.withRoundedCorners(radiusPx)
         square.recycle()
-        composites.put(circleKey(key, sizePx), round)
+        composites.put(squareKey(key, sizePx, radiusPx), round)
         return round
     }
 
-    /** [circle]'s result if it has already been drawn. @see peek */
-    fun peekCircle(key: String, sizePx: Int): Bitmap? =
-        composites[circleKey(key, sizePx)]?.takeIf { !it.isRecycled }
+    fun peekRoundedSquare(key: String, sizePx: Int, radiusPx: Float): Bitmap? =
+        composites[squareKey(key, sizePx, radiusPx)]?.takeIf { !it.isRecycled }
 
-    private fun circleKey(key: String, sizePx: Int) = "circle|$key|$sizePx"
+    private fun squareKey(key: String, sizePx: Int, radiusPx: Float) =
+        "sq|$key|$sizePx|${radiusPx.roundToInt()}"
 
     /**
-     * The 4×1 widget's body: the cover filling a [widthPx] × [heightPx] capsule,
-     * blurred until only its colours are left and darkened just enough for white
-     * text — the backdrop the player's lyrics and queue stand on
-     * ([ArtworkMeshBackdrop][com.wavly.music.ui.player.ArtworkMeshBackdrop]),
-     * cut to the widget's shape.
-     *
-     * The blur runs on a working image a few dozen pixels across and is drawn
-     * back up. That is the soft-rectangle trap [blurBottom] warns about only
-     * when the working image still has detail finer than its pixels; blurred
-     * this hard it has none, so sampling it up is invisible. Null key or a
-     * failed cover gives the placeholder gradient, uncached.
+     * Rich dominant album-color tonal card backdrop (Spotify / Apple Music style):
+     * extracts the real prominent hue from the cover art and builds a smooth, clean,
+     * high-contrast surface without muddy blur or fake glass borders.
      */
-    suspend fun pill(context: Context, artworkUrl: String?, widthPx: Int, heightPx: Int, key: String?): Bitmap {
-        key?.let { peekPill(it, widthPx, heightPx) }?.let { return it }
+    suspend fun blurredCard(
+        context: Context,
+        artworkUrl: String?,
+        widthPx: Int,
+        heightPx: Int,
+        radiusPx: Float,
+        key: String?,
+    ): Bitmap {
+        key?.let { peekBlurredCard(it, widthPx, heightPx, radiusPx) }?.let { return it }
         val cover = if (key == null || isCoolingOff(key)) null else loadArtwork(context, artworkUrl, ROW_ART_PX)
         val failed = cover == null && !artworkUrl.isNullOrBlank()
         if (failed && key != null) failures[key] = SystemClock.elapsedRealtime()
 
         val composed = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(composed)
-        if (cover == null) {
-            canvas.fillPlaceholder()
+        val (topColor, bottomColor) = if (cover != null) {
+            extractDominantPalette(cover)
         } else {
-            val workW = PILL_WORKING_WIDTH_PX
-            val workH = (workW * heightPx / widthPx.coerceAtLeast(1)).coerceAtLeast(4)
-            // Cropped at 4× the working size and halved down, so the reduction
-            // averages the whole cover rather than sampling a sparse grid of it.
-            val crop = Bitmap.createBitmap(workW * 4, workH * 4, Bitmap.Config.ARGB_8888)
-            Canvas(crop).fillCentreCropped(cover)
-            val small = crop.halvedTo(workH.toFloat())
-            if (small !== crop) crop.recycle()
-            val w = small.width
-            val h = small.height
-            val pixels = IntArray(w * h)
-            small.getPixels(pixels, 0, w, 0, 0, w, h)
-            blurInPlace(pixels, IntArray(pixels.size), w, h, (w * PILL_BLUR_FRACTION).roundToInt().coerceAtLeast(1))
-            small.setPixels(pixels, 0, w, 0, 0, w, h)
-            canvas.drawBitmap(
-                small,
-                Rect(0, 0, w, h),
-                Rect(0, 0, widthPx, heightPx),
-                Paint().apply { isFilterBitmap = true },
-            )
-            small.recycle()
+            0xFF24262E.toInt() to 0xFF16181E.toInt()
         }
-        // Heavier than the player's 6–30%: that backdrop carries large type,
-        // this one a 16sp title and thin glyphs, over sleeves that can be white.
+        canvas.drawRect(
+            0f,
+            0f,
+            widthPx.toFloat(),
+            heightPx.toFloat(),
+            Paint().apply {
+                shader = LinearGradient(
+                    0f, 0f, widthPx * 0.85f, heightPx.toFloat(),
+                    topColor, bottomColor, Shader.TileMode.CLAMP,
+                )
+            },
+        )
+
+        val rounded = composed.withRoundedCorners(radiusPx)
+        composed.recycle()
+        if (!failed && key != null) composites.put(cardKey(key, widthPx, heightPx, radiusPx), rounded)
+        return rounded
+    }
+
+    /**
+     * Extracts a tasteful top/bottom tonal gradient matching the cover photo's real hue
+     * while guaranteeing strong contrast for white typography & controls.
+     */
+    private fun extractDominantPalette(cover: Bitmap): Pair<Int, Int> {
+        val sample = Bitmap.createScaledBitmap(cover, 24, 24, true)
+        val pixels = IntArray(24 * 24)
+        sample.getPixels(pixels, 0, 24, 0, 0, 24, 24)
+        if (sample !== cover) sample.recycle()
+
+        val buckets = FloatArray(36)
+        val rSum = FloatArray(36)
+        val gSum = FloatArray(36)
+        val bSum = FloatArray(36)
+        val hsv = FloatArray(3)
+        for (px in pixels) {
+            Color.colorToHSV(px, hsv)
+            val s = hsv[1]
+            val v = hsv[2]
+            if (v < 0.12f || (v > 0.94f && s < 0.12f) || s < 0.10f) continue
+            val bin = ((hsv[0] / 10f).toInt()).coerceIn(0, 35)
+            val weight = 0.25f + s * s * (1f - kotlin.math.abs(v - 0.5f) * 0.7f)
+            buckets[bin] += weight
+            rSum[bin] += Color.red(px) * weight
+            gSum[bin] += Color.green(px) * weight
+            bSum[bin] += Color.blue(px) * weight
+        }
+        var bestBin = -1
+        var bestScore = 0f
+        for (i in buckets.indices) {
+            if (buckets[i] > bestScore) {
+                bestScore = buckets[i]
+                bestBin = i
+            }
+        }
+        if (bestBin < 0 || bestScore < 1.2f) {
+            return 0xFF262830.toInt() to 0xFF17191F.toInt()
+        }
+        val avgR = (rSum[bestBin] / bestScore).roundToInt().coerceIn(0, 255)
+        val avgG = (gSum[bestBin] / bestScore).roundToInt().coerceIn(0, 255)
+        val avgB = (bSum[bestBin] / bestScore).roundToInt().coerceIn(0, 255)
+        Color.RGBToHSV(avgR, avgG, avgB, hsv)
+        val hue = hsv[0]
+        val baseSat = hsv[1].coerceIn(0.24f, 0.56f)
+        val top = Color.HSVToColor(floatArrayOf(hue, baseSat * 0.92f, 0.42f))
+        val bottom = Color.HSVToColor(floatArrayOf(hue, (baseSat * 1.04f).coerceAtMost(0.62f), 0.24f))
+        return top to bottom
+    }
+
+    fun peekBlurredCard(key: String, widthPx: Int, heightPx: Int, radiusPx: Float): Bitmap? =
+        composites[cardKey(key, widthPx, heightPx, radiusPx)]?.takeIf { !it.isRecycled }
+
+    private fun cardKey(key: String, widthPx: Int, heightPx: Int, radiusPx: Float) =
+        "card|$key|$widthPx|$heightPx|${radiusPx.roundToInt()}"
+
+    /**
+     * Editorial 4×3 poster backdrop: sharp album photography across the top seamlessly
+     * dissolving into the cover's real dominant color underneath for crisp controls.
+     */
+    suspend fun posterBackdrop(
+        context: Context,
+        artworkUrl: String?,
+        widthPx: Int,
+        heightPx: Int,
+        radiusPx: Float,
+        key: String?,
+    ): Bitmap {
+        key?.let { peekPosterBackdrop(it, widthPx, heightPx, radiusPx) }?.let { return it }
+        val cover = if (key == null || isCoolingOff(key)) null else loadArtwork(context, artworkUrl, maxOf(widthPx, heightPx))
+        val failed = cover == null && !artworkUrl.isNullOrBlank()
+        if (failed && key != null) failures[key] = SystemClock.elapsedRealtime()
+
+        val composed = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(composed)
+        val (topColor, bottomColor) = if (cover != null) {
+            extractDominantPalette(cover)
+        } else {
+            0xFF24262E.toInt() to 0xFF14151B.toInt()
+        }
         canvas.drawRect(
             0f,
             0f,
@@ -225,24 +295,57 @@ internal object MediaWidgetArt {
             Paint().apply {
                 shader = LinearGradient(
                     0f, 0f, 0f, heightPx.toFloat(),
-                    0x40000000, 0x70000000, Shader.TileMode.CLAMP,
+                    topColor, bottomColor, Shader.TileMode.CLAMP,
                 )
             },
         )
+        if (cover != null) {
+            val photoH = (heightPx * 0.72f).roundToInt().coerceAtLeast(1)
+            val scale = maxOf(widthPx.toFloat() / cover.width, photoH.toFloat() / cover.height)
+            val sampleW = (widthPx / scale).coerceAtMost(cover.width.toFloat())
+            val sampleH = (photoH / scale).coerceAtMost(cover.height.toFloat())
+            val left = (cover.width - sampleW) / 2f
+            val top = ((cover.height - sampleH) * 0.25f).coerceAtLeast(0f)
+            canvas.drawBitmap(
+                cover,
+                Rect(left.toInt(), top.toInt(), (left + sampleW).toInt(), (top + sampleH).toInt()),
+                Rect(0, 0, widthPx, photoH),
+                Paint().apply { isFilterBitmap = true },
+            )
+            // Seamless fade from photo directly into the dominant album color (no muddy blur).
+            val fadeStart = heightPx * 0.28f
+            canvas.drawRect(
+                0f,
+                fadeStart,
+                widthPx.toFloat(),
+                heightPx.toFloat(),
+                Paint().apply {
+                    shader = LinearGradient(
+                        0f, fadeStart, 0f, heightPx.toFloat(),
+                        intArrayOf(
+                            Color.TRANSPARENT,
+                            (topColor and 0x00FFFFFF) or 0xCC000000.toInt(),
+                            topColor,
+                            bottomColor,
+                        ),
+                        floatArrayOf(0f, 0.42f, 0.62f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+        }
 
-        // A little of the wallpaper through it too, so the capsule sits on
-        // the home screen rather than being pasted over it.
-        val rounded = composed.withRoundedCorners(heightPx / 2f, PILL_ALPHA)
+        val rounded = composed.withRoundedCorners(radiusPx)
         composed.recycle()
-        if (!failed && key != null) composites.put(pillKey(key, widthPx, heightPx), rounded)
+        if (!failed && key != null) composites.put(posterKey(key, widthPx, heightPx, radiusPx), rounded)
         return rounded
     }
 
-    /** [pill]'s result if it has already been drawn. @see peek */
-    fun peekPill(key: String, widthPx: Int, heightPx: Int): Bitmap? =
-        composites[pillKey(key, widthPx, heightPx)]?.takeIf { !it.isRecycled }
+    fun peekPosterBackdrop(key: String, widthPx: Int, heightPx: Int, radiusPx: Float): Bitmap? =
+        composites[posterKey(key, widthPx, heightPx, radiusPx)]?.takeIf { !it.isRecycled }
 
-    private fun pillKey(key: String, widthPx: Int, heightPx: Int) = "pill|$key|$widthPx|$heightPx"
+    private fun posterKey(key: String, widthPx: Int, heightPx: Int, radiusPx: Float) =
+        "poster|$key|$widthPx|$heightPx|${radiusPx.roundToInt()}"
 
     /** Drops every remembered composite — the last widget has just been removed. */
     fun clear() {
@@ -594,7 +697,7 @@ internal object MediaWidgetArt {
      * as much of its own brightness as it can.
      */
     private fun Canvas.scrimBottom(bandPx: Int) {
-        val top = (height - bandPx * SCRIM_SCALE).coerceAtLeast(0f)
+        val top = (height - bandPx * 1.45f).coerceAtLeast(0f)
         drawRect(
             0f,
             top,
@@ -603,8 +706,8 @@ internal object MediaWidgetArt {
             Paint().apply {
                 shader = LinearGradient(
                     0f, top, 0f, height.toFloat(),
-                    intArrayOf(Color.TRANSPARENT, 0x40000000, 0xB8000000.toInt()),
-                    floatArrayOf(0f, 0.45f, 1f),
+                    intArrayOf(Color.TRANSPARENT, 0x38000000, 0xC4000000.toInt()),
+                    floatArrayOf(0f, 0.48f, 1f),
                     Shader.TileMode.CLAMP,
                 )
             },
@@ -620,11 +723,17 @@ internal object MediaWidgetArt {
      * arc. Drawn through a shader instead, the round rect's own antialiasing
      * does the work.
      */
-    private fun Bitmap.withRoundedCorners(radiusPx: Float, alpha: Int = 255): Bitmap {
-        if (radiusPx <= 0f && alpha == 255) return this
+    private fun Bitmap.withRoundedCorners(
+        radiusPx: Float,
+        alpha: Int = 255,
+        border: Boolean = false,
+    ): Bitmap {
+        if (radiusPx <= 0f && alpha == 255 && !border) return this
         val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawRoundRect(
-            RectF(0f, 0f, width.toFloat(), height.toFloat()),
+        val canvas = Canvas(out)
+        val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.drawRoundRect(
+            rect,
             radiusPx,
             radiusPx,
             Paint().apply {
@@ -633,6 +742,21 @@ internal object MediaWidgetArt {
                 shader = BitmapShader(this@withRoundedCorners, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             },
         )
+        if (border) {
+            val strokeW = (minOf(width, height) * 0.008f).coerceIn(1.5f, 3f)
+            val inset = strokeW / 2f
+            canvas.drawRoundRect(
+                RectF(inset, inset, width - inset, height - inset),
+                (radiusPx - inset).coerceAtLeast(0f),
+                (radiusPx - inset).coerceAtLeast(0f),
+                Paint().apply {
+                    isAntiAlias = true
+                    style = Paint.Style.STROKE
+                    strokeWidth = strokeW
+                    color = 0x2BFFFFFF
+                },
+            )
+        }
         return out
     }
 
@@ -701,18 +825,14 @@ internal object MediaWidgetArt {
     /** How far below its stop a level takes to arrive in full. */
     private const val STOP_FEATHER = 0.26f
 
-    /** [pill]'s opacity: mostly the blurred cover, with some wallpaper through it. */
-    private const val PILL_ALPHA = 210
+    /** [blurredCard]'s opacity: deep atmospheric Obsidian glass. */
+    private const val CARD_ALPHA = 238
 
-    /** Width of the working image [pill] blurs on. Height follows the capsule. */
-    private const val PILL_WORKING_WIDTH_PX = 64
+    /** Width of the working image [blurredCard] blurs on. */
+    private const val CARD_WORKING_WIDTH_PX = 64
 
-    /**
-     * [pill]'s box radius as a fraction of the working width. At a tenth, three
-     * passes spread each colour across about a third of the capsule — the sleeve
-     * reads as its colours, not as a picture, like the player's backdrop.
-     */
-    private const val PILL_BLUR_FRACTION = 0.1f
+    /** Box radius fraction for [blurredCard]. */
+    private const val CARD_BLUR_FRACTION = 0.12f
 
     /** How far above the band the scrim starts, in bands. */
     private const val SCRIM_SCALE = 1.2f

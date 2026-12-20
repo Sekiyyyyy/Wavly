@@ -139,6 +139,16 @@
     <string name="widget_pill_label">Sedang diputar 4×1</string>
     <string name="widget_pill_description">Lagu dengan Suka, Acak, dan kontrol pemutaran dalam satu baris.</string>
     <string name="widget_preview_pill">Judul lagu - Artis</string>
+    <string name="widget_poster_label">Sedang diputar 4×3</string>
+    <string name="widget_poster_description">Sampul penuh menyatu dengan warna album, progres lagu, dan kontrol lengkap.</string>
+    <string name="widget_recent_label">Baru diputar 4×2</string>
+    <string name="widget_recent_description">Ketuk salah satu dari 4 lagu terakhir untuk langsung memutar.</string>
+    <string name="widget_recent_header">Baru diputar</string>
+    <string name="widget_recent_empty">Putar musik untuk mengisi daftar lagu terbaru.</string>
+    <string name="widget_stats_label">Statistik Replay 2×2</string>
+    <string name="widget_stats_description">Waktu dengar lintas perangkat, jumlah putar, dan artis teratas bulan ini.</string>
+    <string name="widget_stats_header">Bulan ini</string>
+    <string name="widget_stats_empty">Terus dengarkan</string>
     <string name="download_quality">Kualitas unduhan</string>
     <string name="download_wifi_only">Unduh hanya lewat Wi-Fi</string>
     <string name="spatial_audio">Audio spasial</string>

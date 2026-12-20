@@ -1,18 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Play. Rounded rather than sharp, to sit alongside the Icons.Rounded glyphs the
-  mini player and the full player use.
-
-  The rounding is a round-joined stroke of the fill's own colour laid over an
-  inset triangle, rather than arcs written by hand: the stroke extends half its
-  width past the path and caps every corner with a radius of exactly that half,
-  so insetting the triangle by the same amount lands the finished glyph back on
-  the bounds Material's own play_arrow occupies. Hand-authored arcs would give
-  the same picture with three more chances to get a control point wrong.
-
-  White, not tinted: this only ever draws over darkened album art, so there is
-  no theme for it to follow.
--->
+<!-- Clean filled rounded Play glyph (SF Symbols / Apple Music weight, centered on y=12). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -20,9 +7,5 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M8.4,6.4L8.4,17.6L17.6,12Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.6" />
+        android:pathData="M7.5,6.3C7.5,5.45 8.42,4.92 9.16,5.35L19.1,11.05C19.83,11.47 19.83,12.53 19.1,12.95L9.16,18.65C8.42,19.08 7.5,18.55 7.5,17.7Z" />
 </vector>

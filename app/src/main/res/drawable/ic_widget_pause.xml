@@ -1,23 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Pause. Two bars drawn as round-capped lines rather than as rounded rectangles:
-  a line of stroke width w with a round cap *is* a bar w wide with fully rounded
-  ends, which is what the rounded icon set's pause looks like, and it needs four
-  numbers instead of a dozen. See ic_widget_play for why the glyphs are white.
--->
+<!-- Clean filled rounded Pause bars (SF Symbols / Apple Music weight). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M8.2,6.8L8.2,17.2"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.6" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7.2,5.5L9.6,5.5C10.37,5.5 11,6.13 11,6.9L11,17.1C11,17.87 10.37,18.5 9.6,18.5L7.2,18.5C6.43,18.5 5.8,17.87 5.8,17.1L5.8,6.9C5.8,6.13 6.43,5.5 7.2,5.5Z" />
     <path
-        android:pathData="M15.8,6.8L15.8,17.2"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.6" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14.4,5.5L16.8,5.5C17.57,5.5 18.2,6.13 18.2,6.9L18.2,17.1C18.2,17.87 17.57,18.5 16.8,18.5L14.4,18.5C13.63,18.5 13,17.87 13,17.1L13,6.9C13,6.13 13.63,5.5 14.4,5.5Z" />
 </vector>

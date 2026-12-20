@@ -5,6 +5,7 @@ on:
     tags:
       - 'v*'
       - 'win-v*'
+      - 'android-v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -28,7 +29,7 @@ permissions:
 jobs:
   build-windows:
     name: Build Windows Rust (.exe)
-    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'android-')) || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -156,7 +157,7 @@ jobs:
 
   build-ios:
     name: Build iOS (.ipa)
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-')) || inputs.platform == 'all' || inputs.platform == 'ios'
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-') && !startsWith(github.ref_name, 'android-')) || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -247,6 +248,11 @@ jobs:
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "title=Wavly Desktop ${VER}" >> "$GITHUB_OUTPUT"
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/android-* ]]; then
+            VER="${GITHUB_REF_NAME#android-}"
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "title=Wavly Android ${VER}" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "title=Wavly ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
@@ -255,7 +261,7 @@ jobs:
             TAG="${{ inputs.tag || 'v1.16.3' }}"
             echo "name=${TAG}" >> "$GITHUB_OUTPUT"
             echo "title=Wavly ${TAG}" >> "$GITHUB_OUTPUT"
-            if [[ "${{ inputs.platform }}" == "windows" ]]; then
+            if [[ "${{ inputs.platform }}" == "windows" || "${{ inputs.platform }}" == "android" ]]; then
               echo "make_latest=false" >> "$GITHUB_OUTPUT"
             else
               echo "make_latest=true" >> "$GITHUB_OUTPUT"

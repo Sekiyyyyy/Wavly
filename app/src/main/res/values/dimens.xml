@@ -1,40 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!--
-      The radius the launcher itself rounds a widget to. Overridden on API 31+
-      with the platform's own value (values-v31), so the corners baked into the
-      artwork bitmap land exactly where the host's clip does instead of leaving
-      a sliver of square image outside a rounder mask. 16dp is the pre-31
-      stand-in, where hosts don't clip at all and the baked corners are the only
-      ones there are.
-    -->
+    <!-- Clean modern rounded-square radius (no 28dp balloon or 200dp capsule). -->
     <dimen name="widget_corner_radius">16dp</dimen>
+    <dimen name="widget_outer_inset">2dp</dimen>
 
-    <!--
-      The strip at the foot of the widget the track and transport sit in, and so
-      exactly how much of the artwork the blur has to cover. Read by both the
-      layout and the compositor — see MediaWidgetArt — because the two have to
-      agree: a band taller than the blur puts buttons on sharp artwork, and a
-      blur taller than the band puts a smudge above them with nothing on it.
-
-      The compact one is the taller of the two despite being the smaller widget:
-      it stacks the title over the buttons, where the wide one has the room to
-      set them side by side.
-    -->
-    <dimen name="widget_band_compact">66dp</dimen>
+    <!-- Scrim height for the 2×2 full-bleed cover card. -->
+    <dimen name="widget_band_compact">56dp</dimen>
     <dimen name="widget_band_wide">60dp</dimen>
+    <dimen name="widget_band_padding">10dp</dimen>
 
-    <!-- Inset of the transport from the widget's edges. -->
-    <dimen name="widget_band_padding">8dp</dimen>
+    <!-- 4×2 wide card album art. -->
+    <dimen name="widget_wide_art">82dp</dimen>
+    <dimen name="widget_wide_art_radius">10dp</dimen>
 
-    <!-- Touch target and glyph size for one transport button. -->
-    <dimen name="widget_button_compact">40dp</dimen>
-    <dimen name="widget_button_wide">44dp</dimen>
-    <dimen name="widget_glyph_compact">22dp</dimen>
-    <dimen name="widget_glyph_wide">24dp</dimen>
+    <!-- 4×1 bar: height & album cover matching Wavly MiniPlayer proportions. -->
+    <dimen name="widget_pill_height">64dp</dimen>
+    <dimen name="widget_pill_art">48dp</dimen>
+    <dimen name="widget_pill_art_radius">8dp</dimen>
 
-    <!-- The 4×1 capsule: its height, round cover, and its row of five buttons. -->
-    <dimen name="widget_pill_height">78dp</dimen>
-    <dimen name="widget_pill_art">64dp</dimen>
-    <dimen name="widget_button_pill">38dp</dimen>
+    <!-- New widgets: Recently Played grid & Replay Stats card. -->
+    <dimen name="widget_recent_art">60dp</dimen>
+    <dimen name="widget_recent_art_radius">9dp</dimen>
+    <dimen name="widget_stats_art">32dp</dimen>
+
+    <!-- Legacy names kept for cleanliness if referenced elsewhere. -->
+    <dimen name="widget_button_compact">32dp</dimen>
+    <dimen name="widget_button_wide">36dp</dimen>
+    <dimen name="widget_glyph_compact">18dp</dimen>
+    <dimen name="widget_glyph_wide">20dp</dimen>
+    <dimen name="widget_button_pill">36dp</dimen>
 </resources>

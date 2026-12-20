@@ -13,82 +13,136 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.wavly.music.MainActivity
+import com.wavly.music.playback.ACTION_PLAY_SONG_ID
 import com.wavly.music.playback.ACTION_TOGGLE_FAVORITE
 import com.wavly.music.playback.ACTION_TOGGLE_SHUFFLE
+import com.wavly.music.playback.EXTRA_SONG_VIDEO_ID
 import com.wavly.music.playback.PlaybackService
+import com.wavly.music.playback.PlayerDeepLink
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The widget's transport buttons.
+ * Handles widget transport/like/shuffle taps reliably even from a cold process.
  *
- * Playback is reached by **binding** the session, never by starting it. That is
- * the whole reason this is possible at all: `startService` and
- * `startForegroundService` are refused from the background on API 26+ and 31+,
- * and a tap on a home-screen widget is the background — but `bindService` is not
- * restricted, and a `MediaController` binds. Same handshake the app itself uses,
- * from [rememberMediaController][com.wavly.music.playback.rememberMediaController].
- *
- * Binding also creates [PlaybackService] when needed; its bounded persisted
- * queue is restored before the controller connects, so widget playback works
- * after process death without serializing the full live queue on progress ticks.
+ * Updates [MediaWidgetSnapshot] and pushes cached artwork immediately on tap
+ * so the launcher reflects intent in one frame, then binds [PlaybackService]
+ * via [MediaController] (allowed from the background on API 26–36).
  */
 class MediaWidgetActions : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action?.takeIf { it in ACTIONS } ?: return
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID)
         val app = context.applicationContext
 
-        // Held open across the connect: a controller that arrives after the
-        // broadcast has returned arrives in a process that may already be gone.
+        // Optimistic instant visual feedback before the service finishes binding / resolving.
+        applyOptimisticSnapshot(app, action)
+
         val pending = goAsync()
         val handler = Handler(Looper.getMainLooper())
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val future = MediaController.Builder(app, token).buildAsync()
 
         val done = AtomicBoolean(false)
+        var attachedController: MediaController? = null
+        var stateListener: Player.Listener? = null
+
         fun release() {
             if (!done.compareAndSet(false, true)) return
+            stateListener?.let { listener ->
+                runCatching { attachedController?.removeListener(listener) }
+            }
+            stateListener = null
+            attachedController = null
             MediaController.releaseFuture(future)
             runCatching { pending.finish() }
         }
 
         future.addListener(
             {
-                runCatching { future.get() }.getOrNull()?.let { controller ->
-                    runCatching { controller.execute(action) }
+                val controller = runCatching { future.get() }.getOrNull()
+                if (controller == null) {
+                    if (action in OPEN_FALLBACK_ACTIONS) openPlayerFallback(app)
+                    release()
+                    return@addListener
                 }
-                // Not released on the spot. The command has been sent, but the
-                // service still has a stream to resolve before it goes foreground
-                // and can hold itself up; dropping the last binding inside that
-                // window is how a tap on play ends with a service that shut down
-                // instead of one that started playing.
-                handler.postDelayed(::release, SETTLE_MS)
+                attachedController = controller
+                val needsPlaySettle = action == ACTION_PLAY_RECENT || (action == ACTION_TOGGLE && !controller.playWhenReady)
+                val executed = runCatching { controller.execute(app, action, videoId) }.getOrDefault(false)
+                if (!executed) {
+                    release()
+                    return@addListener
+                }
+                if (needsPlaySettle) {
+                    // Release early once playback actually starts, or wait long enough
+                    // for stream resolution so the OS does not kill the service mid-resolve.
+                    val listener = object : Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            if (isPlaying) handler.postDelayed(::release, EARLY_RELEASE_MS)
+                        }
+
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            if (playbackState == Player.STATE_READY && controller.playWhenReady) {
+                                handler.postDelayed(::release, EARLY_RELEASE_MS)
+                            }
+                        }
+                    }
+                    stateListener = listener
+                    controller.addListener(listener)
+                    handler.postDelayed(::release, PLAY_SETTLE_MS)
+                } else {
+                    handler.postDelayed(::release, SETTLE_MS)
+                }
             },
             ContextCompat.getMainExecutor(app),
         )
-        // If the service never comes up, nothing above ever runs — and a
-        // PendingResult that is never finished is a broadcast the system waits out
-        // and then reports as not responding.
         handler.postDelayed(::release, GIVE_UP_MS)
     }
 
-    private fun MediaController.execute(action: String) {
-        // No live or restored queue means the buttons have nothing to control.
-        if (mediaItemCount == 0) return
+    private fun applyOptimisticSnapshot(context: Context, action: String) {
+        val current = MediaWidgetSnapshot.load(context)
+        if (!current.hasTrack) return
+        val next = when (action) {
+            ACTION_TOGGLE -> current.copy(isPlaying = !current.isPlaying)
+            ACTION_LIKE -> if (current.canLike) current.copy(isLiked = !current.isLiked) else current
+            ACTION_SHUFFLE -> current.copy(shuffleEnabled = !current.shuffleEnabled)
+            else -> return
+        }
+        if (next != current) {
+            MediaWidgetSnapshot.save(context, next)
+            MediaWidget.refreshNow(context)
+        }
+    }
+
+    private fun MediaController.execute(context: Context, action: String, videoId: String?): Boolean {
+        if (action == ACTION_PLAY_RECENT) {
+            if (videoId.isNullOrBlank()) {
+                openPlayerFallback(context)
+                return false
+            }
+            sendCustomCommand(
+                SessionCommand(ACTION_PLAY_SONG_ID, Bundle.EMPTY),
+                Bundle().apply { putString(EXTRA_SONG_VIDEO_ID, videoId) },
+            )
+            return true
+        }
+        if (mediaItemCount == 0) {
+            // Queue is empty even though the widget showed a stale track — sync to empty
+            // and open the app on transport taps instead of silently ignoring the user.
+            MediaWidgetSnapshot.save(context, MediaWidgetSnapshot.EMPTY)
+            MediaWidget.refreshNow(context)
+            if (action in OPEN_FALLBACK_ACTIONS) openPlayerFallback(context)
+            return false
+        }
         when (action) {
             ACTION_TOGGLE -> if (playWhenReady) {
                 pause()
             } else {
-                // Sitting at the end of the queue, play() alone would set
-                // playWhenReady on a player with nowhere left to go.
                 if (playbackState == Player.STATE_ENDED) seekTo(0L)
                 prepareIfIdle()
                 play()
             }
-            // Skipping does not start anything that wasn't already started —
-            // skipping while paused leaves you paused, here as everywhere else.
-            // The prepare is so the new track actually loads, and so the session
-            // reports it and the widget follows.
             ACTION_NEXT -> {
                 seekToNextMediaItem()
                 prepareIfIdle()
@@ -97,10 +151,6 @@ class MediaWidgetActions : BroadcastReceiver() {
                 seekToPreviousMediaItem()
                 prepareIfIdle()
             }
-            // The same session commands the notification's Favorite and Shuffle
-            // send, so the service does the work — optimistic like with a
-            // YouTube write behind it, shuffle as one queue transaction — and
-            // republishes the widget state when it has.
             ACTION_LIKE -> sendCustomCommand(
                 SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY),
                 Bundle.EMPTY,
@@ -110,11 +160,18 @@ class MediaWidgetActions : BroadcastReceiver() {
                 Bundle.EMPTY,
             )
         }
+        return true
     }
 
-    /** An idle player ignores transport commands until it is prepared. */
     private fun MediaController.prepareIfIdle() {
         if (playbackState == Player.STATE_IDLE) prepare()
+    }
+
+    private fun openPlayerFallback(context: Context) {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true)
+        runCatching { context.startActivity(intent) }
     }
 
     companion object {
@@ -124,27 +181,47 @@ class MediaWidgetActions : BroadcastReceiver() {
         const val ACTION_PREVIOUS = "com.wavly.music.widget.PREVIOUS"
         const val ACTION_LIKE = "com.wavly.music.widget.LIKE"
         const val ACTION_SHUFFLE = "com.wavly.music.widget.SHUFFLE"
+        const val ACTION_PLAY_RECENT = "com.wavly.music.widget.PLAY_RECENT"
+        const val EXTRA_VIDEO_ID = "video_id"
 
         fun pendingIntent(context: Context, action: String): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
-                // Distinct per action, so the buttons cannot collapse into
-                // one PendingIntent — extras are ignored when they are compared,
-                // and only the request code and the action tell them apart.
                 REQUEST_BASE + ACTIONS.indexOf(action),
-                Intent(context, MediaWidgetActions::class.java).setAction(action),
+                Intent(context, MediaWidgetActions::class.java)
+                    .setAction(action)
+                    .setPackage(context.packageName),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-        private val ACTIONS =
-            listOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_LIKE, ACTION_SHUFFLE)
+        fun recentPendingIntent(context: Context, slot: Int, videoId: String): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                REQUEST_RECENT_BASE + slot,
+                Intent(context, MediaWidgetActions::class.java)
+                    .setAction(ACTION_PLAY_RECENT)
+                    .setPackage(context.packageName)
+                    .putExtra(EXTRA_VIDEO_ID, videoId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+        private val ACTIONS = listOf(
+            ACTION_TOGGLE,
+            ACTION_NEXT,
+            ACTION_PREVIOUS,
+            ACTION_LIKE,
+            ACTION_SHUFFLE,
+            ACTION_PLAY_RECENT,
+        )
+
+        private val OPEN_FALLBACK_ACTIONS = setOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_PLAY_RECENT)
 
         private const val REQUEST_BASE = 100
+        private const val REQUEST_RECENT_BASE = 200
 
-        /** How long the binding is kept after the command, so the service can settle. */
-        private const val SETTLE_MS = 2_000L
-
-        /** Backstop for a session that never connects. Inside the broadcast window. */
-        private const val GIVE_UP_MS = 7_000L
+        private const val SETTLE_MS = 1_500L
+        private const val EARLY_RELEASE_MS = 600L
+        private const val PLAY_SETTLE_MS = 5_000L
+        private const val GIVE_UP_MS = 8_000L
     }
 }
