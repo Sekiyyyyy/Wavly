@@ -229,7 +229,7 @@ export function AppShell() {
         <main
           id="scrollable-page"
           data-dock-open={dockVisible ? 'true' : undefined}
-          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-none transition-[left,right,background-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-[calc(var(--web-navigation-width)+var(--shell-gap)*2)] sm:right-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:[scrollbar-gutter:stable] lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2)] data-tint:bg-(--page-tint) data-tint:bg-none max-sm:pt-(--mobile-top-bar-height)"
+          className="wavly-ambient-stage absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-none transition-[left,right,background-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-[calc(var(--web-navigation-width)+var(--shell-gap)*2)] sm:right-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) lg:data-[dock-open=true]:right-[calc(var(--right-dock-width)+var(--shell-gap)*2)] data-tint:bg-(--page-tint) data-tint:bg-none max-sm:pt-(--mobile-top-bar-height)"
         >
           <TopBar />
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+44px)]">

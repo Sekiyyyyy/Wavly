@@ -10,7 +10,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { Artwork } from '@/components/music/Artwork';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
@@ -137,15 +137,20 @@ export function NowPlayingDock() {
   const hasSync = useMemo(() => allLines.some((l) => l.startMs !== null), [allLines]);
 
   const [activeIdx, setActiveIdx] = useState(0);
+  const lyricsTrackRef = useRef<HTMLDivElement>(null);
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const [lyricsOffset, setLyricsOffset] = useState(0);
+
   useEffect(() => {
     setActiveIdx(0);
+    setLyricsOffset(0);
   }, [nowPlaying?.videoId, allLines.length]);
 
   useEffect(() => {
     if (!rightDockOpen || !hasSync || allLines.length === 0 || fullScreen || sidePanel !== null) return;
     const sync = () => {
       const sec = getPlayhead()?.sec ?? 0;
-      const ms = sec * 1000 + 180;
+      const ms = sec * 1000 + 200;
       let idx = 0;
       for (let i = 0; i < allLines.length; i++) {
         const s = allLines[i]?.startMs;
@@ -155,12 +160,20 @@ export function NowPlayingDock() {
       setActiveIdx((prev) => (prev === idx ? prev : idx));
     };
     sync();
-    const id = window.setInterval(sync, 300);
+    const id = window.setInterval(sync, 250);
     return () => window.clearInterval(id);
   }, [rightDockOpen, hasSync, allLines, fullScreen, sidePanel]);
 
-  const windowStart = Math.max(0, Math.min(activeIdx - 1, Math.max(0, allLines.length - 4)));
-  const visibleLines = allLines.slice(windowStart, windowStart + 4);
+  useLayoutEffect(() => {
+    const activeEl = activeLineRef.current;
+    if (!activeEl || !hasSync) {
+      setLyricsOffset(0);
+      return;
+    }
+    // Keep active line smoothly positioned near the focal upper-middle slot of the viewport.
+    const focalY = 44;
+    setLyricsOffset(Math.max(0, activeEl.offsetTop - focalY));
+  }, [activeIdx, allLines, hasSync, autoTranslateId]);
 
   const upcoming = useMemo(
     () => queue.map((entry, at) => ({ entry, at })).filter(({ at }) => at > index).slice(0, 3),
@@ -349,10 +362,7 @@ export function NowPlayingDock() {
               aria-label="Live lyrics preview"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="inline-flex items-center gap-1.5 type-body-emphasized text-primary">
-                  {hasSync && <span className="size-1.5 rounded-full bg-key" aria-hidden="true" />}
-                  <span>{hasSync ? 'Live Lyrics' : 'Lyrics'}</span>
-                </h3>
+                <h3 className="type-body-emphasized text-primary">Lyrics</h3>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -379,53 +389,69 @@ export function NowPlayingDock() {
                 </div>
               </div>
 
-              {visibleLines.length > 0 ? (
-                <div className="mt-3 space-y-1.5">
-                  {visibleLines.map((l, offset) => {
-                    const absoluteIdx = windowStart + offset;
-                    const isActive = hasSync ? absoluteIdx === activeIdx : offset === 0;
-                    const clickable = l.startMs !== null;
-                    const ts = formatLyricTs(l.startMs);
-                    return (
-                      <button
-                        key={`${absoluteIdx}-${l.text.slice(0, 12)}`}
-                        type="button"
-                        disabled={!clickable}
-                        onClick={() => {
-                          if (l.startMs !== null) seek(l.startMs / 1000);
-                        }}
-                        className={`group/ly flex w-full items-start justify-between gap-2 rounded-[8px] px-1.5 py-1 text-left transition-colors ${
-                          clickable ? 'cursor-pointer hover:bg-quinary' : 'cursor-default'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className={`leading-snug transition-colors duration-200 ${
-                              isActive
-                                ? 'type-body-emphasized text-[14.5px] text-primary'
-                                : 'type-body text-tertiary group-hover/ly:text-secondary'
-                            }`}
-                          >
-                            {l.text}
-                          </p>
-                          {l.translation && (
+              {allLines.length > 0 ? (
+                <div
+                  className="relative mt-2.5 h-[204px] overflow-hidden"
+                  style={{
+                    maskImage: 'linear-gradient(180deg, transparent 0%, #000 16%, #000 80%, transparent 100%)',
+                    WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 16%, #000 80%, transparent 100%)',
+                  }}
+                >
+                  <div
+                    ref={lyricsTrackRef}
+                    className="flex flex-col gap-1.5 py-2 will-change-transform"
+                    style={{
+                      transform: `translate3d(0, -${lyricsOffset}px, 0)`,
+                      transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                  >
+                    {allLines.map((l, idx) => {
+                      const isActive = hasSync ? idx === activeIdx : idx === 0;
+                      const isPast = hasSync && idx < activeIdx;
+                      const clickable = l.startMs !== null;
+                      const ts = formatLyricTs(l.startMs);
+                      return (
+                        <button
+                          key={`${idx}-${l.text.slice(0, 12)}`}
+                          ref={isActive ? activeLineRef : null}
+                          type="button"
+                          disabled={!clickable}
+                          onClick={() => {
+                            if (l.startMs !== null) seek(l.startMs / 1000);
+                          }}
+                          className={`group/ly flex w-full origin-left items-start justify-between gap-2 rounded-[8px] px-1.5 py-1 text-left transition-[background-color,opacity,transform] duration-350 ease-out ${
+                            clickable ? 'cursor-pointer hover:bg-quinary' : 'cursor-default'
+                          } ${isActive ? 'opacity-100 scale-100' : isPast ? 'opacity-45 scale-[0.985]' : 'opacity-60 scale-[0.985]'}`}
+                        >
+                          <div className="min-w-0 flex-1">
                             <p
-                              className={`mt-0.5 type-caption-2 transition-colors ${
-                                isActive ? 'text-secondary' : 'text-tertiary/80'
+                              className={`leading-snug transition-colors duration-350 ${
+                                isActive
+                                  ? 'type-body-emphasized text-[14.5px] text-primary'
+                                  : 'type-body text-secondary group-hover/ly:text-primary'
                               }`}
                             >
-                              {l.translation}
+                              {l.text}
                             </p>
+                            {l.translation && (
+                              <p
+                                className={`mt-0.5 type-caption-2 transition-colors duration-350 ${
+                                  isActive ? 'text-secondary' : 'text-tertiary'
+                                }`}
+                              >
+                                {l.translation}
+                              </p>
+                            )}
+                          </div>
+                          {ts && (
+                            <span className="flex-none pt-0.5 tabular-nums type-caption-2 text-secondary opacity-0 transition-opacity duration-150 group-hover/ly:opacity-100">
+                              {ts}
+                            </span>
                           )}
-                        </div>
-                        {ts && (
-                          <span className="flex-none pt-0.5 tabular-nums type-caption-2 text-secondary opacity-0 transition-opacity group-hover/ly:opacity-100">
-                            {ts}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 <p className="mt-2.5 type-callout text-secondary">

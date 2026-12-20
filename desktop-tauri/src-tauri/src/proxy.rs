@@ -463,7 +463,7 @@ async fn handle_rpc(
             let res = state
                 .http
                 .get("https://wavly-web.vercel.app/api/download?info=1")
-                .header("user-agent", "Wavly-Desktop-Rust/1.16.5")
+                .header("user-agent", "Wavly-Desktop-Rust/1.16.6")
                 .header("accept", "application/json")
                 .send()
                 .await;
