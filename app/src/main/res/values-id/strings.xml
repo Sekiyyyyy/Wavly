@@ -140,7 +140,7 @@
     <string name="widget_pill_description">Lagu dengan Suka, Acak, dan kontrol pemutaran dalam satu baris.</string>
     <string name="widget_preview_pill">Judul lagu - Artis</string>
     <string name="widget_poster_label">Sedang diputar 4×3</string>
-    <string name="widget_poster_description">Sampul penuh menyatu dengan warna album, progres lagu, dan kontrol lengkap.</string>
+    <string name="widget_poster_description">Sampul penuh dengan progres lagu dan kontrol lengkap.</string>
     <string name="widget_recent_label">Baru diputar 4×2</string>
     <string name="widget_recent_description">Ketuk salah satu dari 4 lagu terakhir untuk langsung memutar.</string>
     <string name="widget_recent_header">Baru diputar</string>

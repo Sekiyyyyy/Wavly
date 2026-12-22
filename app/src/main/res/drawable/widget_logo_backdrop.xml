@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shows through the full-bleed covers when there is no cover, above the text block. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="72dp"
+        android:height="47dp"
+        android:bottom="96dp"
+        android:drawable="@drawable/ic_logo"
+        android:gravity="center" />
+</layer-list>
