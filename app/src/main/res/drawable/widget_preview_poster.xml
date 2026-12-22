@@ -1,24 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Picker image for launchers that cannot show widget_media_poster_preview. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="250dp"
-    android:height="180dp"
-    android:viewportWidth="250"
-    android:viewportHeight="180">
+    android:width="344dp"
+    android:height="338dp"
+    android:viewportWidth="344"
+    android:viewportHeight="338">
 
-    <path android:pathData="M16,0 L234,0 A16,16 0 0 1 250,16 L250,164 A16,16 0 0 1 234,180 L16,180 A16,16 0 0 1 0,164 L0,16 A16,16 0 0 1 16,0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:endX="0" android:endY="180" android:startX="0" android:startY="0" android:type="linear">
-                <item android:color="#FF3E536B" android:offset="0" />
-                <item android:color="#FF202E3D" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M18,108L142,108" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeWidth="7" />
-    <path android:pathData="M18,124L98,124" android:strokeColor="#B3FFFFFF" android:strokeLineCap="round" android:strokeWidth="5" />
-    <path android:pathData="M18,139L232,139" android:strokeColor="#3DFFFFFF" android:strokeLineCap="round" android:strokeWidth="3" />
-    <path android:pathData="M18,139L112,139" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeWidth="3" />
-    <group android:translateX="114" android:translateY="148" android:scaleX="0.96" android:scaleY="0.96">
+    <path android:fillColor="@color/widget_surface" android:pathData="M28,0h288a28,28 0 0 1 28,28v282a28,28 0 0 1 -28,28h-288a28,28 0 0 1 -28,-28v-282a28,28 0 0 1 28,-28z" />
+    <path android:fillColor="@color/widget_raised" android:pathData="M28,0h288a28,28 0 0 1 28,28v282a28,28 0 0 1 -28,28h-288a28,28 0 0 1 -28,-28v-282a28,28 0 0 1 28,-28z" />
+    <path android:fillColor="@color/widget_surface" android:pathData="M28,170h288a28,28 0 0 1 28,28v112a28,28 0 0 1 -28,28h-288a28,28 0 0 1 -28,-28v-112a28,28 0 0 1 28,-28z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M25.0,188h176.0a7.0,7.0 0 0 1 7.0,7.0v0.0a7.0,7.0 0 0 1 -7.0,7.0h-176.0a7.0,7.0 0 0 1 -7.0,-7.0v-0.0a7.0,7.0 0 0 1 7.0,-7.0z" />
+    <path android:fillColor="#8CFFFFFF" android:pathData="M22.5,213h103.0a4.5,4.5 0 0 1 4.5,4.5v0.0a4.5,4.5 0 0 1 -4.5,4.5h-103.0a4.5,4.5 0 0 1 -4.5,-4.5v-0.0a4.5,4.5 0 0 1 4.5,-4.5z" />
+    <path android:fillColor="#38FFFFFF" android:pathData="M20.5,240h303.0a2.5,2.5 0 0 1 2.5,2.5v0.0a2.5,2.5 0 0 1 -2.5,2.5h-303.0a2.5,2.5 0 0 1 -2.5,-2.5v-0.0a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M20.5,240h125.0a2.5,2.5 0 0 1 2.5,2.5v0.0a2.5,2.5 0 0 1 -2.5,2.5h-125.0a2.5,2.5 0 0 1 -2.5,-2.5v-0.0a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <group android:scaleX="1.33" android:scaleY="1.33" android:translateX="81" android:translateY="277">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M20.8,7.2C20.8,6.55 20.08,6.15 19.52,6.49L12.4,10.85L12.4,7.2C12.4,6.55 11.68,6.15 11.12,6.49L3.5,11.16C2.98,11.48 2.98,12.22 3.5,12.54L11.12,17.21C11.68,17.55 12.4,17.15 12.4,16.5L12.4,12.85L19.52,17.21C20.08,17.55 20.8,17.15 20.8,16.5Z" />
+    </group>
+    <path android:fillColor="@color/widget_accent" android:pathData="M155.0,264.0h34.0a29.0,29.0 0 0 1 29.0,29.0v0.0a29.0,29.0 0 0 1 -29.0,29.0h-34.0a29.0,29.0 0 0 1 -29.0,-29.0v-0.0a29.0,29.0 0 0 1 29.0,-29.0z" />
+    <group android:scaleX="1.33" android:scaleY="1.33" android:translateX="156.05" android:translateY="277.05">
         <path android:fillColor="#FFFFFFFF" android:pathData="M7.5,6.3C7.5,5.45 8.42,4.92 9.16,5.35L19.1,11.05C19.83,11.47 19.83,12.53 19.1,12.95L9.16,18.65C8.42,19.08 7.5,18.55 7.5,17.7Z" />
+    </group>
+    <group android:scaleX="1.33" android:scaleY="1.33" android:translateX="231" android:translateY="277">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M3.2,7.2C3.2,6.55 3.92,6.15 4.48,6.49L11.6,10.85L11.6,7.2C11.6,6.55 12.32,6.15 12.88,6.49L20.5,11.16C21.02,11.48 21.02,12.22 20.5,12.54L12.88,17.21C12.32,17.55 11.6,17.15 11.6,16.5L11.6,12.85L4.48,17.21C3.92,17.55 3.2,17.15 3.2,16.5Z" />
+    </group>
+    <group android:scaleX="0.917" android:scaleY="0.917" android:translateX="28" android:translateY="282">
+        <path android:strokeColor="#8CFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="1.8" android:pathData="M4,7.5L7.4,7.5L16.4,16.5L20,16.5M17.8,14.3L20,16.5L17.8,18.7M4,16.5L7.4,16.5L10,13.9M14,9.9L16.4,7.5L20,7.5M17.8,5.3L20,7.5L17.8,9.7" />
+    </group>
+    <group android:scaleX="0.917" android:scaleY="0.917" android:translateX="294" android:translateY="282">
+        <path android:fillColor="@color/widget_accent" android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z" />
     </group>
 </vector>

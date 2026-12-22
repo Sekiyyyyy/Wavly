@@ -1,32 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Clean modern rounded-square radius (no 28dp balloon or 200dp capsule). -->
-    <dimen name="widget_corner_radius">16dp</dimen>
-    <dimen name="widget_outer_inset">2dp</dimen>
-
-    <!-- Scrim height for the 2×2 full-bleed cover card. -->
-    <dimen name="widget_band_compact">62dp</dimen>
-    <dimen name="widget_band_wide">60dp</dimen>
-    <dimen name="widget_band_padding">10dp</dimen>
-
-    <!-- 4×2 wide card album art. -->
-    <dimen name="widget_wide_art">82dp</dimen>
-    <dimen name="widget_wide_art_radius">10dp</dimen>
-
-    <!-- 4×1 bar: height & album cover matching Wavly MiniPlayer proportions. -->
-    <dimen name="widget_pill_height">64dp</dimen>
-    <dimen name="widget_pill_art">48dp</dimen>
-    <dimen name="widget_pill_art_radius">8dp</dimen>
-
-    <!-- New widgets: Recently Played grid & Replay Stats card. -->
-    <dimen name="widget_recent_art">60dp</dimen>
-    <dimen name="widget_recent_art_radius">9dp</dimen>
-    <dimen name="widget_stats_art">32dp</dimen>
-
-    <!-- Legacy names kept for cleanliness if referenced elsewhere. -->
-    <dimen name="widget_button_compact">32dp</dimen>
-    <dimen name="widget_button_wide">36dp</dimen>
-    <dimen name="widget_glyph_compact">18dp</dimen>
-    <dimen name="widget_glyph_wide">20dp</dimen>
-    <dimen name="widget_button_pill">36dp</dimen>
+    <!-- The launcher clips widgets to at most 16dp, so 28dp is never cut a second time. -->
+    <dimen name="widget_corner_radius">28dp</dimen>
 </resources>

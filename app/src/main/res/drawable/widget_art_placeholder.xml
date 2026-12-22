@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stands in for a cover that is missing or still loading. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="126dp" android:height="126dp" />
+            <corners android:radius="16dp" />
+            <solid android:color="@color/widget_raised" />
+        </shape>
+    </item>
+    <item
+        android:width="58dp"
+        android:height="38dp"
+        android:drawable="@drawable/ic_logo"
+        android:gravity="center" />
+</layer-list>

@@ -1,428 +1,293 @@
 package com.wavly.music.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.os.Bundle
-import android.os.SystemClock
+import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
-import com.wavly.music.MainActivity
+import androidx.annotation.LayoutRes
+import androidx.core.content.ContextCompat
 import com.wavly.music.R
-import com.wavly.music.playback.PlayerDeepLink
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 /**
- * Home-screen widgets for Wavly (2×2 full-bleed cover card & 4×2 album-matched player).
+ * The now-playing widgets. All of them draw the same state onto the same Obsidian surface; only
+ * the layout differs, and it follows the size the launcher gives the widget ([WidgetLayout])
+ * rather than the entry it was picked from.
  */
-abstract class MediaWidget : AppWidgetProvider() {
+abstract class MediaWidget internal constructor(
+    /** Used until the launcher reports a real size. */
+    private val fallback: WidgetCell,
+    private val poster: Boolean = false,
+) : WavlyWidget() {
 
-    protected abstract val fallbackWidthDp: Int
-
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val snapshot = MediaWidgetSnapshot.load(context)
-        for (id in ids) {
-            val size = measure(context, manager, id, fallbackWidthDp)
-            manager.push(id, views(context, snapshot, size, lastArt[id].alive(), lastCardBg[id].alive()))
-        }
-        renderAsync(context, ids)
+    override fun onDeleted(context: Context, ids: IntArray) {
+        for (id in ids) lastArt.remove(id)
     }
 
-    override fun onAppWidgetOptionsChanged(
+    override fun onDisabled(context: Context) = MediaWidgetArt.clear()
+
+    override suspend fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val url = MediaWidgetSnapshot.load(context).artworkUrl
+        for (id in ids) {
+            val sizes = sizes(context, manager, id)
+            show(context, manager, id, sizes)
+            if (url == null || sizes.all { MediaWidgetArt.peek(url, it.cover) != null }) continue
+            withTimeoutOrNull(COVER_TIMEOUT_MS) {
+                for (size in sizes) MediaWidgetArt.cover(context, url, size.cover)
+            }
+            show(context, manager, id, sizes, settledUrl = url)
+        }
+    }
+
+    /**
+     * Pushes the current state with whatever cover is already drawn. Always reads the snapshot
+     * itself, so a tap that lands while a cover is loading is not undone when the load ends.
+     *
+     * Until the cover at [settledUrl] has been tried, the previous one stays up instead of
+     * blinking to the placeholder.
+     */
+    private fun show(
         context: Context,
         manager: AppWidgetManager,
         id: Int,
-        newOptions: Bundle?,
+        sizes: List<Size>,
+        settledUrl: String? = null,
     ) {
-        renderAsync(context, intArrayOf(id))
-    }
-
-    override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) {
-            lastArt.remove(id)
-            lastCardBg.remove(id)
-        }
-    }
-
-    override fun onDisabled(context: Context) {
-        MediaWidgetArt.clear()
-        lastArt.clear()
-        lastCardBg.clear()
-    }
-
-    private fun renderAsync(context: Context, ids: IntArray) {
-        val pending = goAsync()
-        val app = context.applicationContext
-        val fallback = fallbackWidthDp
-        scope.launch {
-            try {
-                render(app, ids, fallback, SystemClock.elapsedRealtime() + BROADCAST_BUDGET_MS)
-            } finally {
-                runCatching { pending.finish() }
+        val snapshot = MediaWidgetSnapshot.load(context)
+        val url = snapshot.artworkUrl
+        val views = sizes.map { size ->
+            val art = url?.let {
+                MediaWidgetArt.peek(it, size.cover)
+                    ?: lastArt[id]?.takeIf { last -> url != settledUrl && last.layout == size.layout }?.bitmap
             }
+            if (size === sizes.last()) {
+                if (art != null) lastArt[id] = Drawn(size.layout, art) else lastArt.remove(id)
+            }
+            views(context, snapshot, size, art)
         }
+        manager.push(id, if (views.size == 2) RemoteViews(views[0], views[1]) else views[0])
     }
+
+    private fun views(context: Context, snapshot: MediaWidgetSnapshot, size: Size, art: Bitmap?): RemoteViews {
+        // Not every layout has every view. RemoteViews skips an id it cannot find.
+        val views = RemoteViews(context.packageName, size.layout.res)
+        val fullBleed = size.cover.fadePx > 0
+        when {
+            art != null -> views.setImageViewBitmap(R.id.widget_art, art)
+            fullBleed -> views.setImageViewResource(R.id.widget_art, 0)
+            else -> views.setImageViewResource(R.id.widget_art, R.drawable.widget_art_placeholder)
+        }
+        // A cover to the edge brings its own rounded corners; the surface under it would show as a rim.
+        views.setInt(
+            R.id.widget_root,
+            "setBackgroundResource",
+            if (fullBleed && art != null) 0 else R.drawable.widget_surface,
+        )
+
+        views.setTextViewText(
+            R.id.widget_title,
+            if (snapshot.hasTrack) snapshot.title else context.getString(R.string.widget_nothing_played),
+        )
+        views.setTextViewText(R.id.widget_artist, snapshot.artist)
+        views.visible(R.id.widget_artist, snapshot.hasTrack && snapshot.artist.isNotBlank())
+
+        val seconds = (snapshot.durationMs / 1_000L).toInt()
+        views.visible(R.id.widget_progress_row, snapshot.hasTrack && seconds > 0)
+        views.setProgressBar(R.id.widget_progress, seconds, (snapshot.positionMs / 1_000L).toInt(), false)
+        views.setTextViewText(R.id.widget_pos_text, clock(snapshot.positionMs))
+        views.setTextViewText(R.id.widget_dur_text, clock(snapshot.durationMs))
+
+        views.setImageViewResource(
+            R.id.widget_toggle,
+            if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
+        )
+        views.setContentDescription(
+            R.id.widget_toggle,
+            context.getString(if (snapshot.isPlaying) R.string.widget_pause else R.string.widget_play),
+        )
+        views.setImageViewResource(
+            R.id.widget_like,
+            if (snapshot.isLiked) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart,
+        )
+        views.setContentDescription(
+            R.id.widget_like,
+            context.getString(if (snapshot.isLiked) R.string.remove_from_liked else R.string.like),
+        )
+        views.setContentDescription(
+            R.id.widget_shuffle,
+            context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
+        )
+
+        val accent = ContextCompat.getColor(context, R.color.widget_accent)
+        views.glyph(R.id.widget_previous, if (snapshot.hasPrevious) ALPHA_ON else ALPHA_DISABLED)
+        views.glyph(R.id.widget_next, if (snapshot.hasNext) ALPHA_ON else ALPHA_DISABLED)
+        if (snapshot.shuffleEnabled) {
+            views.glyph(R.id.widget_shuffle, ALPHA_ON, accent)
+        } else {
+            views.glyph(R.id.widget_shuffle, if (snapshot.hasTrack) ALPHA_OFF else ALPHA_DISABLED)
+        }
+        views.glyph(R.id.widget_like, if (snapshot.isLiked) ALPHA_ON else ALPHA_OFF, if (snapshot.isLiked) accent else Color.WHITE)
+        // Invisible rather than gone: the play button stays in the middle.
+        views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.INVISIBLE)
+
+        // Narrow single rows keep play and next, then previous, then shuffle.
+        if (size.layout == WidgetLayout.PILL || size.layout == WidgetLayout.ROW) {
+            val previous = size.widthDp >= if (size.layout == WidgetLayout.PILL) 256f else 300f
+            views.visible(R.id.widget_previous, previous)
+            views.visible(R.id.widget_shuffle, size.widthDp >= 300f)
+            // The previous glyph has air around it that lines it up with the title above; play has none.
+            val start = if (previous || size.layout == WidgetLayout.ROW) 0f else 10f * context.resources.displayMetrics.density
+            views.setViewPadding(R.id.widget_controls, start.roundToInt(), 0, 0, 0)
+        }
+
+        val open = openApp(context, REQUEST_OPEN_PLAYER, player = true)
+        views.setOnClickPendingIntent(R.id.widget_root, open)
+        for ((button, action) in BUTTONS) {
+            views.setOnClickPendingIntent(
+                button,
+                if (snapshot.hasTrack) MediaWidgetActions.pendingIntent(context, action) else open,
+            )
+        }
+        return views
+    }
+
+    private fun RemoteViews.visible(id: Int, visible: Boolean) =
+        setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
+
+    private fun RemoteViews.glyph(id: Int, alpha: Int, color: Int = Color.WHITE) {
+        setInt(id, "setColorFilter", color)
+        setInt(id, "setImageAlpha", alpha)
+    }
+
+    private fun clock(ms: Long): String {
+        val seconds = ms / 1_000L
+        return String.format(Locale.US, "%d:%02d", seconds / 60L, seconds % 60L)
+    }
+
+    private class Size(val layout: WidgetLayout, val widthDp: Float, val cover: MediaWidgetArt.Cover)
+
+    /**
+     * One size, or landscape then portrait on tablets and unfolded phones: their home screens
+     * rotate, and a launcher swaps to the matching views by itself without asking for new ones.
+     */
+    private fun sizes(context: Context, manager: AppWidgetManager, id: Int): List<Size> {
+        val rotates = context.resources.configuration.smallestScreenWidthDp >= TABLET_MIN_DP
+        if (!rotates) return listOf(size(context, cell(context, manager, id, fallback)))
+        return listOf(true, false).map { size(context, cell(context, manager, id, fallback, landscape = it)) }
+    }
+
+    private fun size(context: Context, cell: WidgetCell): Size {
+        val (w, h) = cell.widthDp to cell.heightDp
+        val config: Configuration = context.resources.configuration
+        val density = context.resources.displayMetrics.density
+        val layout = WidgetLayout.of(w, h, config.fontScale, poster)
+        // How far up from the bottom the text and controls reach, so the fade always covers them.
+        val contentDp = when (layout) {
+            WidgetLayout.COMPACT -> 68f + 36f * config.fontScale
+            WidgetLayout.POSTER -> 100f + 66f * config.fontScale
+            else -> 0f
+        }
+        val cover = if (contentDp > 0f) {
+            val scale = minOf(density, MAX_BITMAP_PX / maxOf(w, h))
+            MediaWidgetArt.Cover(
+                widthPx = (w * scale).roundToInt(),
+                heightPx = (h * scale).roundToInt(),
+                radiusPx = context.resources.getDimension(R.dimen.widget_corner_radius) / density * scale,
+                fadePx = (contentDp * scale).roundToInt(),
+            )
+        } else {
+            MediaWidgetArt.Cover.square(layout.coverDp(w, h), density)
+        }
+        return Size(layout, w, cover)
+    }
+
+    private class Drawn(val layout: WidgetLayout, val bitmap: Bitmap)
 
     companion object {
 
-        const val WIDE_LAYOUT_MIN_DP = 215
-
+        /** Redraws every widget for the current playback state, loading the cover if needed. */
         fun refresh(context: Context) {
-            val app = context.applicationContext
-            MediaWidgetPill.refresh(app)
-            MediaWidgetPoster.refresh(app)
-            MediaWidgetRecent.refresh(app)
-            MediaWidgetStats.refresh(app)
-            scope.launch {
-                val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@launch
-                for ((provider, fallbackWidthDp) in PROVIDERS) {
-                    val ids = runCatching {
-                        manager.getAppWidgetIds(ComponentName(app, provider))
-                    }.getOrNull()
-                    if (ids == null || ids.isEmpty()) continue
-                    render(app, ids, fallbackWidthDp, deadline = null)
-                }
-            }
+            for (widget in NOW_PLAYING) widget.redraw(context)
+            MediaWidgetRecent.refresh(context)
+            MediaWidgetStats().redraw(context)
         }
 
+        /** Redraws the now-playing widgets before returning, with covers that are already drawn. */
         fun refreshNow(context: Context) {
             val app = context.applicationContext
             val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return
-            val snapshot = MediaWidgetSnapshot.load(app)
-            val key = snapshot.artworkUrl
-            for ((provider, fallbackWidthDp) in PROVIDERS) {
-                val ids = runCatching {
-                    manager.getAppWidgetIds(ComponentName(app, provider))
-                }.getOrNull() ?: continue
-                for (id in ids) {
-                    val size = measure(app, manager, id, fallbackWidthDp)
-                    val art = if (size.wide) {
-                        key?.let { MediaWidgetArt.peekRoundedSquare(it, size.wideArtPx, size.wideArtRadiusPx) }
-                            ?: lastArt[id].alive()
-                    } else {
-                        MediaWidgetArt.peek(key ?: KEY_NO_ARTWORK, size.widthPx, size.heightPx, size.bandPx)
-                            ?: lastArt[id].alive()
-                    }
-                    val bg = if (size.wide) {
-                        key?.let { MediaWidgetArt.peekBlurredCard(it, size.widthPx, size.heightPx, size.cornerRadiusPx) }
-                            ?: lastCardBg[id].alive()
-                    } else null
-                    manager.push(id, views(app, snapshot, size, art, bg))
-                }
-            }
-            MediaWidgetPill.refreshNow(app)
-            MediaWidgetPoster.refreshNow(app)
-        }
-
-        private suspend fun render(
-            context: Context,
-            ids: IntArray,
-            fallbackWidthDp: Int,
-            deadline: Long?,
-        ) {
-            val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
-            val snapshot = MediaWidgetSnapshot.load(context)
-            val key = snapshot.artworkUrl ?: KEY_NO_ARTWORK
-            for (id in ids) {
-                val budget = when (deadline) {
-                    null -> RENDER_TIMEOUT_MS
-                    else -> minOf(RENDER_TIMEOUT_MS, deadline - SystemClock.elapsedRealtime())
-                }
-                if (budget <= 0L) return
-                withTimeoutOrNull(budget) { render(context, manager, id, snapshot, key, fallbackWidthDp) }
+            for (widget in NOW_PLAYING) {
+                for (id in widget.placed(app, manager)) widget.show(app, manager, id, widget.sizes(app, manager, id))
             }
         }
 
-        private suspend fun render(
-            context: Context,
-            manager: AppWidgetManager,
-            id: Int,
-            snapshot: MediaWidgetSnapshot,
-            key: String,
-            fallbackWidthDp: Int,
-        ) {
-            val size = measure(context, manager, id, fallbackWidthDp)
-            if (size.wide) {
-                val urlKey = snapshot.artworkUrl
-                val cachedThumb = urlKey?.let {
-                    MediaWidgetArt.peekRoundedSquare(it, size.wideArtPx, size.wideArtRadiusPx)
-                }
-                val cachedBg = urlKey?.let {
-                    MediaWidgetArt.peekBlurredCard(it, size.widthPx, size.heightPx, size.cornerRadiusPx)
-                }
-                if (cachedThumb == null || cachedBg == null) {
-                    manager.push(
-                        id,
-                        views(
-                            context,
-                            snapshot,
-                            size,
-                            cachedThumb ?: lastArt[id].alive(),
-                            cachedBg ?: lastCardBg[id].alive(),
-                        ),
-                    )
-                }
-                val thumb = cachedThumb ?: urlKey?.let {
-                    MediaWidgetArt.roundedSquare(context, snapshot.artworkUrl, size.wideArtPx, size.wideArtRadiusPx, it)
-                }
-                val bg = cachedBg ?: MediaWidgetArt.blurredCard(
-                    context = context,
-                    artworkUrl = snapshot.artworkUrl,
-                    widthPx = size.widthPx,
-                    heightPx = size.heightPx,
-                    radiusPx = size.cornerRadiusPx,
-                    key = urlKey,
-                )
-                if (thumb != null) lastArt[id] = thumb else lastArt.remove(id)
-                lastCardBg[id] = bg
-                manager.push(id, views(context, snapshot, size, thumb, bg))
-            } else {
-                val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
-                if (cached == null) {
-                    manager.push(id, views(context, snapshot, size, lastArt[id].alive(), null))
-                }
-                val art = cached ?: MediaWidgetArt.render(
-                    context = context,
-                    artworkUrl = snapshot.artworkUrl,
-                    widthPx = size.widthPx,
-                    heightPx = size.heightPx,
-                    bandPx = size.bandPx,
-                    key = key,
-                    cornerRadiusPx = size.cornerRadiusPx,
-                )
-                lastArt[id] = art
-                lastCardBg.remove(id)
-                manager.push(id, views(context, snapshot, size, art, null))
-            }
+        /** Lazy, because the subclasses cannot be initialised while this class still is. */
+        private val NOW_PLAYING by lazy {
+            listOf(MediaWidgetSquare(), MediaWidgetWide(), MediaWidgetPill(), MediaWidgetPoster())
         }
 
-        private fun views(
-            context: Context,
-            snapshot: MediaWidgetSnapshot,
-            size: WidgetSize,
-            art: Bitmap?,
-            cardBg: Bitmap?,
-        ): RemoteViews {
-            val layout =
-                if (size.wide) R.layout.widget_media_wide else R.layout.widget_media_compact
-            val views = RemoteViews(context.packageName, layout)
-
-            if (size.wide) {
-                cardBg?.let {
-                    views.setImageViewBitmap(R.id.widget_card_bg, it)
-                    views.setInt(R.id.widget_root, "setBackgroundResource", 0)
-                }
-                if (art != null) {
-                    views.setImageViewBitmap(R.id.widget_art, art)
-                    views.setInt(R.id.widget_art, "setBackgroundResource", 0)
-                } else {
-                    views.setImageViewResource(R.id.widget_art, R.drawable.widget_wide_art_placeholder)
-                }
-            } else {
-                art?.let { views.setImageViewBitmap(R.id.widget_art, it) }
-            }
-
-            views.setTextViewText(
-                R.id.widget_title,
-                if (snapshot.hasTrack) snapshot.title else context.getString(R.string.widget_nothing_played),
-            )
-            if (size.wide) {
-                views.setTextViewText(R.id.widget_artist, snapshot.artist)
-                views.setViewVisibility(
-                    R.id.widget_artist,
-                    if (!snapshot.hasTrack || snapshot.artist.isBlank()) View.GONE else View.VISIBLE,
-                )
-            }
-
-            views.setImageViewResource(
-                R.id.widget_toggle,
-                if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
-            )
-            views.setContentDescription(
-                R.id.widget_toggle,
-                context.getString(if (snapshot.isPlaying) R.string.widget_pause else R.string.widget_play),
-            )
-
-            if (size.wide) {
-                views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.GONE)
-                views.setImageViewResource(
-                    R.id.widget_like,
-                    if (snapshot.isLiked) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart,
-                )
-                views.setContentDescription(
-                    R.id.widget_like,
-                    context.getString(if (snapshot.isLiked) R.string.remove_from_liked else R.string.like),
-                )
-                views.setImageAlpha(R.id.widget_shuffle, if (snapshot.shuffleEnabled) ALPHA_ENABLED else ALPHA_MUTED)
-                views.setContentDescription(
-                    R.id.widget_shuffle,
-                    context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
-                )
-            }
-
-            val open = openPlayer(context)
-            views.setOnClickPendingIntent(R.id.widget_root, open)
-
-            if (snapshot.hasTrack) {
-                views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
-                views.setImageAlpha(
-                    R.id.widget_previous,
-                    if (snapshot.hasPrevious) ALPHA_ENABLED else ALPHA_DISABLED,
-                )
-                views.setImageAlpha(
-                    R.id.widget_next,
-                    if (snapshot.hasNext) ALPHA_ENABLED else ALPHA_DISABLED,
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_toggle,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_TOGGLE),
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_previous,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS),
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_next,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
-                )
-                if (size.wide) {
-                    views.setImageAlpha(R.id.widget_like, ALPHA_ENABLED)
-                    views.setOnClickPendingIntent(
-                        R.id.widget_like,
-                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_LIKE),
-                    )
-                    views.setOnClickPendingIntent(
-                        R.id.widget_shuffle,
-                        MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_SHUFFLE),
-                    )
-                }
-            } else {
-                views.setImageAlpha(R.id.widget_toggle, ALPHA_DISABLED)
-                views.setImageAlpha(R.id.widget_previous, ALPHA_DISABLED)
-                views.setImageAlpha(R.id.widget_next, ALPHA_DISABLED)
-                views.setOnClickPendingIntent(R.id.widget_toggle, open)
-                views.setOnClickPendingIntent(R.id.widget_previous, open)
-                views.setOnClickPendingIntent(R.id.widget_next, open)
-                if (size.wide) {
-                    views.setImageAlpha(R.id.widget_like, ALPHA_DISABLED)
-                    views.setImageAlpha(R.id.widget_shuffle, ALPHA_DISABLED)
-                    views.setOnClickPendingIntent(R.id.widget_like, open)
-                    views.setOnClickPendingIntent(R.id.widget_shuffle, open)
-                }
-            }
-            return views
-        }
-
-        private fun Bitmap?.alive(): Bitmap? = this?.takeIf { !it.isRecycled }
-
-        private fun RemoteViews.setImageAlpha(viewId: Int, alpha: Int) =
-            setInt(viewId, "setImageAlpha", alpha)
-
-        private fun openPlayer(context: Context): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true)
-            return PendingIntent.getActivity(
-                context,
-                REQUEST_OPEN_PLAYER,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
-
-        private fun AppWidgetManager.push(id: Int, views: RemoteViews) {
-            runCatching { updateAppWidget(id, views) }
-        }
-
-        private class WidgetSize(
-            val wide: Boolean,
-            val widthPx: Int,
-            val heightPx: Int,
-            val bandPx: Int,
-            val cornerRadiusPx: Float,
-            val wideArtPx: Int,
-            val wideArtRadiusPx: Float,
+        private val BUTTONS = listOf(
+            R.id.widget_shuffle to MediaWidgetActions.ACTION_SHUFFLE,
+            R.id.widget_previous to MediaWidgetActions.ACTION_PREVIOUS,
+            R.id.widget_toggle to MediaWidgetActions.ACTION_TOGGLE,
+            R.id.widget_next to MediaWidgetActions.ACTION_NEXT,
+            R.id.widget_like to MediaWidgetActions.ACTION_LIKE,
         )
 
-        private fun measure(
-            context: Context,
-            manager: AppWidgetManager,
-            id: Int,
-            fallbackWidthDp: Int,
-        ): WidgetSize {
-            val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
-            val landscape =
-                context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val outerWidthDp = options?.getInt(
-                if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
-            )?.takeIf { it > 0 } ?: fallbackWidthDp
-            val outerHeightDp = options?.getInt(
-                if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
-            )?.takeIf { it > 0 } ?: FALLBACK_HEIGHT_DP
+        /** The cover each widget is showing, kept up while the next one loads. */
+        private val lastArt = ConcurrentHashMap<Int, Drawn>()
 
-            val resources = context.resources
-            val density = resources.displayMetrics.density
-            val insetDp = resources.getDimension(R.dimen.widget_outer_inset) / density
-            val widthDp = (outerWidthDp - insetDp * 2f).coerceAtLeast(80f)
-            val heightDp = (outerHeightDp - insetDp * 2f).coerceAtLeast(80f)
-
-            val wide = outerWidthDp >= WIDE_LAYOUT_MIN_DP
-            val rawWidth = widthDp * density
-            val rawHeight = heightDp * density
-            val longest = maxOf(rawWidth, rawHeight)
-            val scale = if (longest > MAX_BITMAP_PX) MAX_BITMAP_PX / longest else 1f
-            val band = resources.getDimensionPixelSize(
-                if (wide) R.dimen.widget_band_wide else R.dimen.widget_band_compact,
-            )
-            return WidgetSize(
-                wide = wide,
-                widthPx = (rawWidth * scale).roundToInt().coerceAtLeast(1),
-                heightPx = (rawHeight * scale).roundToInt().coerceAtLeast(1),
-                bandPx = (band * scale).roundToInt().coerceAtLeast(1),
-                cornerRadiusPx = resources.getDimension(R.dimen.widget_corner_radius) * scale,
-                wideArtPx = resources.getDimensionPixelSize(R.dimen.widget_wide_art),
-                wideArtRadiusPx = resources.getDimension(R.dimen.widget_wide_art_radius),
-            )
-        }
-
-        private val PROVIDERS = listOf(
-            MediaWidgetSquare::class.java to SQUARE_WIDTH_DP,
-            MediaWidgetWide::class.java to WIDE_WIDTH_DP,
-        )
-
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        private const val RENDER_TIMEOUT_MS = 8_000L
-        private const val BROADCAST_BUDGET_MS = 8_000L
-        private val lastArt = ConcurrentHashMap<Int, Bitmap>()
-        private val lastCardBg = ConcurrentHashMap<Int, Bitmap>()
+        private const val TABLET_MIN_DP = 600
         private const val MAX_BITMAP_PX = 1_200f
-        private const val ALPHA_ENABLED = 255
-        private const val ALPHA_MUTED = 120
-        private const val ALPHA_DISABLED = 95
-        private const val KEY_NO_ARTWORK = "no-artwork"
+        private const val ALPHA_ON = 255
+        private const val ALPHA_OFF = 150
+        private const val ALPHA_DISABLED = 80
         private const val REQUEST_OPEN_PLAYER = 0
     }
 }
 
-private const val SQUARE_WIDTH_DP = 110
-private const val WIDE_WIDTH_DP = 250
-private const val FALLBACK_HEIGHT_DP = 110
+/** The layout a now-playing widget gets for the size it has. */
+internal enum class WidgetLayout(@LayoutRes val res: Int) {
+    ROW(R.layout.widget_media_row),
+    PILL(R.layout.widget_media_pill),
+    WIDE(R.layout.widget_media_wide),
+    COMPACT(R.layout.widget_media_compact),
+    POSTER(R.layout.widget_media_poster);
 
-class MediaWidgetSquare : MediaWidget() {
-    override val fallbackWidthDp = SQUARE_WIDTH_DP
+    /** Side of the square cover: the height left beside or above the controls, capped so the text keeps its room. */
+    fun coverDp(widthDp: Float, heightDp: Float): Float = when (this) {
+        ROW -> minOf(heightDp - 16f, widthDp * 0.2f)
+        PILL -> minOf(heightDp - 20f, widthDp * 0.3f)
+        WIDE -> minOf(heightDp - 94f, widthDp * 0.42f)
+        COMPACT, POSTER -> 0f
+    }.coerceAtLeast(0f)
+
+    companion object {
+        /** The cut-offs are the heights each layout's own controls, text and padding add up to. */
+        fun of(widthDp: Float, heightDp: Float, fontScale: Float, poster: Boolean): WidgetLayout = when {
+            widthDp < 215f && widthDp < heightDp * 1.5f -> COMPACT
+            heightDp < 60f + 36f * fontScale -> ROW
+            poster && heightDp >= 100f + 90f * fontScale -> POSTER
+            heightDp < 172f -> PILL
+            else -> WIDE
+        }
+    }
 }
 
-class MediaWidgetWide : MediaWidget() {
-    override val fallbackWidthDp = WIDE_WIDTH_DP
-}
+/** 2×2. */
+class MediaWidgetSquare : MediaWidget(WidgetCell(164f, 220f))
+
+/** 4×2. */
+class MediaWidgetWide : MediaWidget(WidgetCell(344f, 220f))
+
+/** 4×1. */
+class MediaWidgetPill : MediaWidget(WidgetCell(344f, 102f))
+
+/** 4×3. */
+class MediaWidgetPoster : MediaWidget(WidgetCell(344f, 338f), poster = true)

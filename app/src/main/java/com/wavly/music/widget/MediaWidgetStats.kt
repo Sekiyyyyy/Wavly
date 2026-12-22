@@ -1,173 +1,91 @@
 package com.wavly.music.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.RemoteViews
-import com.wavly.music.MainActivity
 import com.wavly.music.R
 import com.wavly.music.data.stats.ListeningStats
+import com.wavly.music.data.stats.RankedEntry
 import com.wavly.music.data.stats.ReplayPeriod
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.wavly.music.ui.replay.grouped
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.roundToInt
 
-/**
- * 2×2 Replay Stats widget: real cross-device listening time, total plays, and your
- * top artist this month on a dominant-color card dyed from your top artist's artwork.
- */
-class MediaWidgetStats : AppWidgetProvider() {
+/** 2×2: listening time this month, with the top artist and how often they were played. */
+class MediaWidgetStats : WavlyWidget() {
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        renderAsync(context, ids)
-    }
-
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        manager: AppWidgetManager,
-        id: Int,
-        newOptions: Bundle?,
-    ) {
-        renderAsync(context, intArrayOf(id))
-    }
-
-    override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastBg.remove(id)
-    }
-
-    private fun renderAsync(context: Context, ids: IntArray) {
-        val pending = goAsync()
-        val app = context.applicationContext
-        scope.launch {
-            try {
-                render(app, ids)
-            } finally {
-                runCatching { pending.finish() }
-            }
+    override suspend fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val summary = runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()
+        val artist = summary?.artists?.firstOrNull()
+        val artUrl = artist?.artworkUrl ?: summary?.songs?.firstOrNull()?.song?.thumbnailUrl
+        val cover = MediaWidgetArt.Cover.square(ART_DP, context.resources.displayMetrics.density)
+        val art = withTimeoutOrNull(COVER_TIMEOUT_MS) { MediaWidgetArt.cover(context, artUrl, cover) }
+        for (id in ids) {
+            val cell = cell(context, manager, id, fallback = WidgetCell(164f, 220f))
+            manager.push(id, views(context, cell, summary?.totalMs ?: 0L, artist, art))
         }
     }
 
-    companion object {
+    private fun views(context: Context, cell: WidgetCell, totalMs: Long, artist: RankedEntry?, art: Bitmap?): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_media_stats)
+        val time = listeningTime(context, totalMs, twoLines = cell.widthDp < cell.heightDp * 1.5f)
+        views.setTextViewText(R.id.widget_stats_time, time)
+        // The text grows to fill the cell. Without this, "40m" alone would grow until it wrapped.
+        views.setInt(R.id.widget_stats_time, "setMaxLines", time.count { it == '\n' } + 1)
 
-        internal fun refresh(context: Context) {
-            val app = context.applicationContext
-            scope.launch {
-                val manager = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return@launch
-                val ids = runCatching {
-                    manager.getAppWidgetIds(ComponentName(app, MediaWidgetStats::class.java))
-                }.getOrNull()
-                if (ids == null || ids.isEmpty()) return@launch
-                render(app, ids)
-            }
-        }
-
-        private suspend fun render(context: Context, ids: IntArray) {
-            val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
-            val summary = runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()
-            val totalMs = summary?.totalMs ?: 0L
-            val totalPlays = summary?.totalPlays ?: 0
-            val topArtist = summary?.artists?.firstOrNull()
-            val artUrl = topArtist?.artworkUrl ?: summary?.songs?.firstOrNull()?.song?.thumbnailUrl
-            val artPx = context.resources.getDimensionPixelSize(R.dimen.widget_stats_art)
-            val artRadius = context.resources.getDimension(R.dimen.widget_pill_art_radius)
-            val cornerRadius = context.resources.getDimension(R.dimen.widget_corner_radius)
-            val thumb = artUrl?.let { url ->
-                withTimeoutOrNull(COVER_TIMEOUT_MS) {
-                    MediaWidgetArt.roundedSquare(context, url, artPx, artRadius, url)
-                }
-            }
-            for (id in ids) {
-                val (w, h) = measure(context, manager, id)
-                val bg = withTimeoutOrNull(COVER_TIMEOUT_MS) {
-                    MediaWidgetArt.blurredCard(context, artUrl, w, h, cornerRadius, artUrl)
-                } ?: lastBg[id]?.takeIf { !it.isRecycled }
-                if (bg != null) lastBg[id] = bg
-                manager.push(
-                    id,
-                    views(context, totalMs, totalPlays, topArtist?.title, thumb, bg),
-                )
-            }
-        }
-
-        private fun measure(context: Context, manager: AppWidgetManager, id: Int): Pair<Int, Int> {
-            val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
-            val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val outerW = options?.getInt(
-                if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
-            )?.takeIf { it > 0 } ?: 110
-            val outerH = options?.getInt(
-                if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
-            )?.takeIf { it > 0 } ?: 110
-            val density = context.resources.displayMetrics.density
-            val insetDp = context.resources.getDimension(R.dimen.widget_outer_inset) / density
-            return ((outerW - insetDp * 2f).coerceAtLeast(80f) * density).roundToInt() to
-                ((outerH - insetDp * 2f).coerceAtLeast(80f) * density).roundToInt()
-        }
-
-        private fun views(
-            context: Context,
-            totalMs: Long,
-            totalPlays: Int,
-            topArtist: String?,
-            thumb: Bitmap?,
-            bg: Bitmap?,
-        ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_media_stats)
-            bg?.let {
-                views.setImageViewBitmap(R.id.widget_stats_bg, it)
-                views.setInt(R.id.widget_stats_root, "setBackgroundResource", 0)
-            }
-            if (thumb != null) {
-                views.setImageViewBitmap(R.id.widget_stats_art, thumb)
-                views.setInt(R.id.widget_stats_art, "setBackgroundResource", 0)
-            } else {
-                views.setViewVisibility(R.id.widget_stats_art, View.GONE)
-            }
-            views.setTextViewText(R.id.widget_stats_time, formatTime(totalMs))
+        views.setViewVisibility(R.id.widget_stats_row, if (cell.heightDp >= ROW_MIN_HEIGHT_DP) View.VISIBLE else View.GONE)
+        views.setTextViewText(R.id.widget_stats_artist, artist?.title ?: context.getString(R.string.widget_stats_empty))
+        views.setViewVisibility(R.id.widget_stats_plays, if (artist == null) View.GONE else View.VISIBLE)
+        if (artist != null) {
             views.setTextViewText(
                 R.id.widget_stats_plays,
-                if (totalPlays > 0) "$totalPlays plays" else context.getString(R.string.widget_stats_empty),
+                context.resources.getQuantityString(R.plurals.replay_play_count, artist.plays, grouped(artist.plays.toLong())),
             )
-            views.setTextViewText(R.id.widget_stats_artist, topArtist.orEmpty())
-            views.setViewVisibility(R.id.widget_stats_artist, if (topArtist.isNullOrBlank()) View.GONE else View.VISIBLE)
-
-            val open = PendingIntent.getActivity(
-                context,
-                REQUEST_OPEN_STATS,
-                Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickPendingIntent(R.id.widget_stats_root, open)
-            return views
         }
+        views.setViewVisibility(R.id.widget_stats_art, if (art == null || cell.widthDp < ART_MIN_WIDTH_DP) View.GONE else View.VISIBLE)
+        if (art != null) views.setImageViewBitmap(R.id.widget_stats_art, art)
+        views.setOnClickPendingIntent(R.id.widget_root, openApp(context, REQUEST_OPEN_STATS))
+        return views
+    }
 
-        private fun formatTime(ms: Long): String {
-            val totalMin = (ms / 60_000L).coerceAtLeast(0L)
-            if (totalMin < 60L) return "${totalMin}m"
-            val h = totalMin / 60L
-            val m = totalMin % 60L
-            return if (m > 0L) "${h}h ${m}m" else "${h}h"
+    /** "12h 40m", on two lines where the cell is not wide, with the units small next to the numbers. */
+    private fun listeningTime(context: Context, ms: Long, twoLines: Boolean): CharSequence {
+        val minutes = (ms / 60_000L).coerceAtLeast(0L)
+        val text = if (minutes < 60L) {
+            context.getString(R.string.minutes_short, minutes)
+        } else {
+            context.getString(R.string.hours_minutes_short, minutes / 60L, minutes % 60L)
+                .let { if (twoLines) onTwoLines(it) else it }
         }
-
-        private fun AppWidgetManager.push(id: Int, views: RemoteViews) {
-            runCatching { updateAppWidget(id, views) }
+        return SpannableString(text).apply {
+            for (unit in UNITS.findAll(text)) {
+                val (start, end) = unit.range.first to unit.range.last + 1
+                setSpan(RelativeSizeSpan(0.52f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(UNIT_COLOR), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
+    }
 
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        private val lastBg = ConcurrentHashMap<Int, Bitmap>()
-        private const val COVER_TIMEOUT_MS = 4_000L
+    internal companion object {
+
+        /** Breaks before the last number. Not every language puts a space there. */
+        fun onTwoLines(time: String): String = time.replaceFirst(LAST_NUMBER, "\n")
+
+        private val LAST_NUMBER = Regex("""\s*(?<!\d)(?=\d+\D*$)""")
+        private val UNITS = Regex("""[^\d\n]+""")
+        private const val UNIT_COLOR = 0xB8FFFFFF.toInt()
+        private const val ART_DP = 42f
+
+        /** Below this the picture would leave the artist no room for a name. */
+        private const val ART_MIN_WIDTH_DP = 150f
+
+        /** Below this the artist would squeeze the time to less than a readable size. */
+        private const val ROW_MIN_HEIGHT_DP = 176f
         private const val REQUEST_OPEN_STATS = 20
     }
 }
