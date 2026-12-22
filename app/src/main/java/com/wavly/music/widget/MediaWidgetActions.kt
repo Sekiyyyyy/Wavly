@@ -37,6 +37,7 @@ class MediaWidgetActions : BroadcastReceiver() {
         val app = context.applicationContext
 
         // Optimistic instant visual feedback before the service finishes binding / resolving.
+        val wantsPlay = MediaWidgetSnapshot.load(app).tapPlays
         applyOptimisticSnapshot(app, action)
 
         val pending = goAsync()
@@ -68,8 +69,8 @@ class MediaWidgetActions : BroadcastReceiver() {
                     return@addListener
                 }
                 attachedController = controller
-                val needsPlaySettle = action == ACTION_PLAY_RECENT || (action == ACTION_TOGGLE && !controller.playWhenReady)
-                val executed = runCatching { controller.execute(app, action, videoId) }.getOrDefault(false)
+                val needsPlaySettle = action == ACTION_PLAY_RECENT || (action == ACTION_TOGGLE && wantsPlay)
+                val executed = runCatching { controller.execute(app, action, videoId, wantsPlay) }.getOrDefault(false)
                 if (!executed) {
                     release()
                     return@addListener
@@ -115,7 +116,12 @@ class MediaWidgetActions : BroadcastReceiver() {
         }
     }
 
-    private fun MediaController.execute(context: Context, action: String, videoId: String?): Boolean {
+    private fun MediaController.execute(
+        context: Context,
+        action: String,
+        videoId: String?,
+        wantsPlay: Boolean,
+    ): Boolean {
         if (action == ACTION_PLAY_RECENT) {
             if (videoId.isNullOrBlank()) {
                 openPlayerFallback(context)
@@ -136,7 +142,7 @@ class MediaWidgetActions : BroadcastReceiver() {
             return false
         }
         when (action) {
-            ACTION_TOGGLE -> if (playWhenReady) {
+            ACTION_TOGGLE -> if (!wantsPlay) {
                 pause()
             } else {
                 if (playbackState == Player.STATE_ENDED) seekTo(0L)

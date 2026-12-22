@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tinted with the cover's colour: strongest beside the cover, almost gone at the far end. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="@dimen/widget_corner_radius" />
+    <gradient
+        android:angle="0"
+        android:centerColor="#8CFFFFFF"
+        android:endColor="#26FFFFFF"
+        android:startColor="#D9FFFFFF" />
+</shape>

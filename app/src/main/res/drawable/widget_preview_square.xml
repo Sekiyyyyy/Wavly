@@ -14,8 +14,7 @@
     <group android:scaleX="1.08" android:scaleY="1.08" android:translateX="17" android:translateY="170">
         <path android:fillColor="#FFFFFFFF" android:pathData="M20.8,7.2C20.8,6.55 20.08,6.15 19.52,6.49L12.4,10.85L12.4,7.2C12.4,6.55 11.68,6.15 11.12,6.49L3.5,11.16C2.98,11.48 2.98,12.22 3.5,12.54L11.12,17.21C11.68,17.55 12.4,17.15 12.4,16.5L12.4,12.85L19.52,17.21C20.08,17.55 20.8,17.15 20.8,16.5Z" />
     </group>
-    <path android:fillColor="@color/widget_accent" android:pathData="M76.0,160.0h12.0a23.0,23.0 0 0 1 23.0,23.0v0.0a23.0,23.0 0 0 1 -23.0,23.0h-12.0a23.0,23.0 0 0 1 -23.0,-23.0v-0.0a23.0,23.0 0 0 1 23.0,-23.0z" />
-    <group android:scaleX="1.05" android:scaleY="1.05" android:translateX="69.35" android:translateY="170.35">
+    <group android:scaleX="1.67" android:scaleY="1.67" android:translateX="62" android:translateY="163">
         <path android:fillColor="#FFFFFFFF" android:pathData="M7.5,6.3C7.5,5.45 8.42,4.92 9.16,5.35L19.1,11.05C19.83,11.47 19.83,12.53 19.1,12.95L9.16,18.65C8.42,19.08 7.5,18.55 7.5,17.7Z" />
     </group>
     <group android:scaleX="1.08" android:scaleY="1.08" android:translateX="121" android:translateY="170">

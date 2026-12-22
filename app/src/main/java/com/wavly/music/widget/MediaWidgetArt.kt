@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.LruCache
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.palette.graphics.Palette
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -38,7 +39,7 @@ internal object MediaWidgetArt {
 
     /**
      * How a widget wants its cover. With [fadePx], the height of the text and controls over the
-     * cover, the picture dissolves into the widget surface behind them.
+     * cover, the picture dissolves into its own colour behind them.
      */
     data class Cover(val widthPx: Int, val heightPx: Int, val radiusPx: Float, val fadePx: Int = 0) {
         companion object {
@@ -61,7 +62,9 @@ internal object MediaWidgetArt {
             failures[url] = SystemClock.elapsedRealtime()
             return null
         }
-        return draw(source, spec, ContextCompat.getColor(context, R.color.widget_surface))
+        val surface = ContextCompat.getColor(context, R.color.widget_surface)
+        val fade = if (spec.fadePx > 0) glow(source)?.let { ColorUtils.blendARGB(surface, it, 0.5f) } else null
+        return draw(source, spec, fade ?: surface)
             .also { composites.put(key(url, spec), it) }
     }
 
@@ -107,6 +110,18 @@ internal object MediaWidgetArt {
             canvas.drawRect(0f, 0f, width, height, paint)
         }
         return out
+    }
+
+    /**
+     * The colour [cover] throws on the surface beside it, dark enough for white text. Null for
+     * a cover that is all black or white.
+     */
+    fun glow(cover: Bitmap): Int? {
+        val palette = Palette.from(cover).generate()
+        val swatch = palette.vibrantSwatch ?: palette.darkVibrantSwatch ?: palette.dominantSwatch ?: return null
+        val lab = DoubleArray(3)
+        ColorUtils.colorToLAB(swatch.rgb, lab)
+        return ColorUtils.LABToColor(minOf(lab[0], GLOW_MAX_LIGHTNESS), lab[1], lab[2])
     }
 
     /** Drops every remembered cover: the last widget has just been removed. */
@@ -210,6 +225,8 @@ internal object MediaWidgetArt {
 
     /** When each cover last failed to load. @see isCoolingOff */
     private val failures = ConcurrentHashMap<String, Long>()
+
+    private const val GLOW_MAX_LIGHTNESS = 45.0
 
     /** @see isCoolingOff */
     private const val FAILURE_COOLDOWN_MS = 30_000L

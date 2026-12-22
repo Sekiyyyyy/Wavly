@@ -51,6 +51,9 @@ internal data class MediaWidgetSnapshot(
     /** Whether there is a track to draw at all. */
     val hasTrack: Boolean get() = mediaId != null
 
+    /** What a tap on the button asks for: play while it shows play, pause while it shows pause. */
+    val tapPlays: Boolean get() = !hasTrack || !isPlaying
+
     companion object {
 
         val EMPTY = MediaWidgetSnapshot(
@@ -63,7 +66,15 @@ internal data class MediaWidgetSnapshot(
             hasNext = false,
         )
 
+        /**
+         * Whether anything was published since this process started. A process that was killed
+         * mid-song leaves "playing" behind, and nothing is playing until this one says so.
+         */
+        @Volatile
+        private var live = false
+
         fun save(context: Context, snapshot: MediaWidgetSnapshot) {
+            live = true
             prefs(context).edit()
                 .putString(KEY_MEDIA_ID, snapshot.mediaId)
                 .putString(KEY_TITLE, snapshot.title)
@@ -90,7 +101,7 @@ internal data class MediaWidgetSnapshot(
                     title = prefs.getString(KEY_TITLE, "").orEmpty(),
                     artist = prefs.getString(KEY_ARTIST, "").orEmpty(),
                     artworkUrl = prefs.getString(KEY_ARTWORK, null),
-                    isPlaying = prefs.getBoolean(KEY_PLAYING, false),
+                    isPlaying = live && prefs.getBoolean(KEY_PLAYING, false),
                     hasPrevious = prefs.getBoolean(KEY_HAS_PREVIOUS, false),
                     hasNext = prefs.getBoolean(KEY_HAS_NEXT, false),
                     isLiked = prefs.getBoolean(KEY_LIKED, false),

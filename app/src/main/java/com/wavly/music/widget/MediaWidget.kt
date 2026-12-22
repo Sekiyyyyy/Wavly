@@ -51,6 +51,9 @@ abstract class MediaWidget internal constructor(
      *
      * Until the cover at [settledUrl] has been tried, the previous one stays up instead of
      * blinking to the placeholder.
+     *
+     * One at a time: play and pause each start several redraws at once, and one that read the
+     * older state must not reach the launcher last.
      */
     private fun show(
         context: Context,
@@ -58,7 +61,7 @@ abstract class MediaWidget internal constructor(
         id: Int,
         sizes: List<Size>,
         settledUrl: String? = null,
-    ) {
+    ) = synchronized(drawLock) {
         val snapshot = MediaWidgetSnapshot.load(context)
         val url = snapshot.artworkUrl
         val views = sizes.map { size ->
@@ -136,14 +139,15 @@ abstract class MediaWidget internal constructor(
         // Invisible rather than gone: the play button stays in the middle.
         views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.INVISIBLE)
 
+        // Covers that fill the widget bring their colour in the bitmap.
+        val glow = if (fullBleed) null else art?.let(MediaWidgetArt::glow)
+        views.visible(R.id.widget_glow, glow != null)
+        if (glow != null) views.setInt(R.id.widget_glow, "setColorFilter", glow)
+
         // Narrow single rows keep play and next, then previous, then shuffle.
         if (size.layout == WidgetLayout.PILL || size.layout == WidgetLayout.ROW) {
-            val previous = size.widthDp >= if (size.layout == WidgetLayout.PILL) 256f else 300f
-            views.visible(R.id.widget_previous, previous)
+            views.visible(R.id.widget_previous, size.widthDp >= if (size.layout == WidgetLayout.PILL) 256f else 300f)
             views.visible(R.id.widget_shuffle, size.widthDp >= 300f)
-            // The previous glyph has air around it that lines it up with the title above; play has none.
-            val start = if (previous || size.layout == WidgetLayout.ROW) 0f else 10f * context.resources.displayMetrics.density
-            views.setViewPadding(R.id.widget_controls, start.roundToInt(), 0, 0, 0)
         }
 
         val open = openApp(context, REQUEST_OPEN_PLAYER, player = true)
@@ -242,6 +246,8 @@ abstract class MediaWidget internal constructor(
 
         /** The cover each widget is showing, kept up while the next one loads. */
         private val lastArt = ConcurrentHashMap<Int, Drawn>()
+
+        private val drawLock = Any()
 
         private const val TABLET_MIN_DP = 600
         private const val MAX_BITMAP_PX = 1_200f
