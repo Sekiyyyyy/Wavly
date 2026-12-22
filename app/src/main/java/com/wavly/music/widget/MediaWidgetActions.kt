@@ -45,19 +45,18 @@ class MediaWidgetActions : BroadcastReceiver() {
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val future = MediaController.Builder(app, token).buildAsync()
 
-        val done = AtomicBoolean(false)
-        var attachedController: MediaController? = null
-        var stateListener: Player.Listener? = null
+        // Android delivers the next tap only once this one is finished, so that must not wait for
+        // the sound: a pause tapped right after play would run seconds later, on the wrong state.
+        // The controller stays connected for longer, which keeps the service up and blocks nobody.
+        val finished = AtomicBoolean(false)
+        fun letNextTapIn() {
+            if (finished.compareAndSet(false, true)) runCatching { pending.finish() }
+        }
 
+        val released = AtomicBoolean(false)
         fun release() {
-            if (!done.compareAndSet(false, true)) return
-            stateListener?.let { listener ->
-                runCatching { attachedController?.removeListener(listener) }
-            }
-            stateListener = null
-            attachedController = null
-            MediaController.releaseFuture(future)
-            runCatching { pending.finish() }
+            if (released.compareAndSet(false, true)) MediaController.releaseFuture(future)
+            letNextTapIn()
         }
 
         future.addListener(
@@ -68,33 +67,21 @@ class MediaWidgetActions : BroadcastReceiver() {
                     release()
                     return@addListener
                 }
-                attachedController = controller
-                val needsPlaySettle = action == ACTION_PLAY_RECENT || (action == ACTION_TOGGLE && wantsPlay)
+                // A picked song has to be found first; until it starts, only this broadcast keeps a
+                // cold process alive. Added before the command, or a fast start goes unheard.
+                controller.addListener(object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        if (player.isStarted()) letNextTapIn()
+                    }
+                })
                 val executed = runCatching { controller.execute(app, action, videoId, wantsPlay) }.getOrDefault(false)
                 if (!executed) {
                     release()
                     return@addListener
                 }
-                if (needsPlaySettle) {
-                    // Release early once playback actually starts, or wait long enough
-                    // for stream resolution so the OS does not kill the service mid-resolve.
-                    val listener = object : Player.Listener {
-                        override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            if (isPlaying) handler.postDelayed(::release, EARLY_RELEASE_MS)
-                        }
-
-                        override fun onPlaybackStateChanged(playbackState: Int) {
-                            if (playbackState == Player.STATE_READY && controller.playWhenReady) {
-                                handler.postDelayed(::release, EARLY_RELEASE_MS)
-                            }
-                        }
-                    }
-                    stateListener = listener
-                    controller.addListener(listener)
-                    handler.postDelayed(::release, PLAY_SETTLE_MS)
-                } else {
-                    handler.postDelayed(::release, SETTLE_MS)
-                }
+                if (action != ACTION_PLAY_RECENT || controller.isStarted()) letNextTapIn()
+                val startsSound = action == ACTION_PLAY_RECENT || (action == ACTION_TOGGLE && wantsPlay)
+                handler.postDelayed(::release, if (startsSound) PLAY_SETTLE_MS else SETTLE_MS)
             },
             ContextCompat.getMainExecutor(app),
         )
@@ -169,6 +156,10 @@ class MediaWidgetActions : BroadcastReceiver() {
         return true
     }
 
+    /** Playing or loading to play, which is when the service holds itself in the foreground. */
+    private fun Player.isStarted() =
+        playWhenReady && (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY)
+
     private fun MediaController.prepareIfIdle() {
         if (playbackState == Player.STATE_IDLE) prepare()
     }
@@ -196,7 +187,8 @@ class MediaWidgetActions : BroadcastReceiver() {
                 REQUEST_BASE + ACTIONS.indexOf(action),
                 Intent(context, MediaWidgetActions::class.java)
                     .setAction(action)
-                    .setPackage(context.packageName),
+                    .setPackage(context.packageName)
+                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
@@ -207,6 +199,7 @@ class MediaWidgetActions : BroadcastReceiver() {
                 Intent(context, MediaWidgetActions::class.java)
                     .setAction(ACTION_PLAY_RECENT)
                     .setPackage(context.packageName)
+                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                     .putExtra(EXTRA_VIDEO_ID, videoId),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -222,11 +215,11 @@ class MediaWidgetActions : BroadcastReceiver() {
 
         private val OPEN_FALLBACK_ACTIONS = setOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_PLAY_RECENT)
 
-        private const val REQUEST_BASE = 100
-        private const val REQUEST_RECENT_BASE = 200
+        // Not 100 and 200: Android keeps the old intents under those, without the foreground flag.
+        private const val REQUEST_BASE = 300
+        private const val REQUEST_RECENT_BASE = 400
 
         private const val SETTLE_MS = 1_500L
-        private const val EARLY_RELEASE_MS = 600L
         private const val PLAY_SETTLE_MS = 5_000L
         private const val GIVE_UP_MS = 8_000L
     }
