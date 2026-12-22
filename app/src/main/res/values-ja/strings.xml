@@ -139,6 +139,16 @@
     <string name="widget_pill_label">再生中 4×1</string>
     <string name="widget_pill_description">曲名といいね、シャッフル、再生コントロールを1行に。</string>
     <string name="widget_preview_pill">曲名 - アーティスト</string>
+    <string name="widget_poster_label">再生中 4×3</string>
+    <string name="widget_poster_description">大きなアートワークに再生バーとすべてのコントロールを表示。</string>
+    <string name="widget_recent_label">最近再生した曲 4×2</string>
+    <string name="widget_recent_description">最近の4曲から、タップしてすぐに再生できます。</string>
+    <string name="widget_recent_header">最近再生した曲</string>
+    <string name="widget_recent_empty">音楽を再生すると、最近の曲がここに表示されます。</string>
+    <string name="widget_stats_label">Replay統計 2×2</string>
+    <string name="widget_stats_description">今月の全デバイスでの再生時間、再生回数、トップアーティスト。</string>
+    <string name="widget_stats_header">今月</string>
+    <string name="widget_stats_empty">もっと聴いてみましょう</string>
     <string name="download_quality">ダウンロード品質</string>
     <string name="download_wifi_only">Wi-Fi接続時のみダウンロード</string>
     <string name="spatial_audio">空間オーディオ</string>

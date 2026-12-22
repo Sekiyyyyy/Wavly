@@ -146,6 +146,16 @@
     <string name="widget_pill_label">מתנגן כעת 4×1</string>
     <string name="widget_pill_description">הרצועה עם לייק, ערבוב ופקדי הפעלה, בשורה אחת.</string>
     <string name="widget_preview_pill">שם השיר - אמן</string>
+    <string name="widget_poster_label">מתנגן כעת 4×3</string>
+    <string name="widget_poster_description">עטיפה מלאה עם סרגל התקדמות וכל הפקדים.</string>
+    <string name="widget_recent_label">הושמעו לאחרונה 4×2</string>
+    <string name="widget_recent_description">הקש על אחד מארבעת השירים האחרונים שלך כדי להפעיל אותו מיד.</string>
+    <string name="widget_recent_header">הושמעו לאחרונה</string>
+    <string name="widget_recent_empty">הפעל מוזיקה כדי לראות כאן את השירים האחרונים שלך.</string>
+    <string name="widget_stats_label">נתוני Replay 2×2</string>
+    <string name="widget_stats_description">זמן ההאזנה שלך בכל המכשירים, מספר ההשמעות והאמן המוביל החודש.</string>
+    <string name="widget_stats_header">החודש</string>
+    <string name="widget_stats_empty">המשך להאזין</string>
     <string name="download_quality">איכות הורדה</string>
     <string name="download_wifi_only">הורדה ב-Wi-Fi בלבד</string>
     <string name="spatial_audio">אודיו מרחבי</string>

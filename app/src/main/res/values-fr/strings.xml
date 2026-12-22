@@ -145,6 +145,16 @@
     <string name="widget_pill_label">Lecture en cours 4×1</string>
     <string name="widget_pill_description">Le titre avec J\'aime, lecture aléatoire et commandes de lecture, sur une seule ligne.</string>
     <string name="widget_preview_pill">Titre de la chanson - Artiste</string>
+    <string name="widget_poster_label">Lecture en cours 4×3</string>
+    <string name="widget_poster_description">Pochette intégrale avec barre de progression et toutes les commandes.</string>
+    <string name="widget_recent_label">Écoutés récemment 4×2</string>
+    <string name="widget_recent_description">Touchez l\'un de vos quatre derniers titres pour le lire aussitôt.</string>
+    <string name="widget_recent_header">Écoutés récemment</string>
+    <string name="widget_recent_empty">Écoutez de la musique pour voir vos titres récents ici.</string>
+    <string name="widget_stats_label">Statistiques Replay 2×2</string>
+    <string name="widget_stats_description">Votre temps d\'écoute sur tous vos appareils, vos lectures et votre meilleur artiste ce mois-ci.</string>
+    <string name="widget_stats_header">Ce mois-ci</string>
+    <string name="widget_stats_empty">Continuez d\'écouter</string>
     <string name="download_quality">Qualité de téléchargement</string>
     <string name="download_wifi_only">Télécharger uniquement en Wi-Fi</string>
     <string name="spatial_audio">Audio spatial</string>

@@ -147,6 +147,16 @@
     <string name="widget_pill_label">Now playing 4×1</string>
     <string name="widget_pill_description">Utwór z polubieniem, losowaniem i kontrolkami odtwarzania w jednym wierszu.</string>
     <string name="widget_preview_pill">Tytuł utworu - Artysta</string>
+    <string name="widget_poster_label">Now playing 4×3</string>
+    <string name="widget_poster_description">Pełna okładka z paskiem postępu i wszystkimi kontrolkami.</string>
+    <string name="widget_recent_label">Ostatnio odtwarzane 4×2</string>
+    <string name="widget_recent_description">Dotknij jednego z czterech ostatnich utworów, aby od razu go odtworzyć.</string>
+    <string name="widget_recent_header">Ostatnio odtwarzane</string>
+    <string name="widget_recent_empty">Odtwórz muzykę, aby zobaczyć tutaj ostatnie utwory.</string>
+    <string name="widget_stats_label">Statystyki Replay 2×2</string>
+    <string name="widget_stats_description">Twój czas słuchania na wszystkich urządzeniach, odtworzenia i najlepszy artysta w tym miesiącu.</string>
+    <string name="widget_stats_header">Ten miesiąc</string>
+    <string name="widget_stats_empty">Słuchaj dalej</string>
     <string name="download_quality">Jakość pobierania</string>
     <string name="download_wifi_only">Pobieraj tylko przez Wi-Fi</string>
     <string name="spatial_audio">Dźwięk przestrzenny</string>

@@ -144,6 +144,16 @@
     <string name="widget_pill_label">Wird wiedergegeben 4×1</string>
     <string name="widget_pill_description">Titel mit „Gefällt mir“, Zufallswiedergabe und Wiedergabesteuerung in einer Zeile.</string>
     <string name="widget_preview_pill">Songtitel - Künstler</string>
+    <string name="widget_poster_label">Wird wiedergegeben 4×3</string>
+    <string name="widget_poster_description">Vollflächiges Cover mit Fortschrittsbalken und allen Bedienelementen.</string>
+    <string name="widget_recent_label">Zuletzt gehört 4×2</string>
+    <string name="widget_recent_description">Tippe auf einen deiner letzten vier Titel, um ihn sofort abzuspielen.</string>
+    <string name="widget_recent_header">Zuletzt gehört</string>
+    <string name="widget_recent_empty">Spiele Musik ab, um deine letzten Titel hier zu sehen.</string>
+    <string name="widget_stats_label">Replay-Statistik 2×2</string>
+    <string name="widget_stats_description">Deine geräteübergreifende Hörzeit, Wiedergaben und dein Top-Künstler in diesem Monat.</string>
+    <string name="widget_stats_header">Dieser Monat</string>
+    <string name="widget_stats_empty">Hör weiter Musik</string>
     <string name="download_quality">Download-Qualität</string>
     <string name="download_wifi_only">Nur über WLAN herunterladen</string>
     <string name="spatial_audio">Räumliches Audio</string>

@@ -147,6 +147,16 @@
     <string name="widget_pill_label">กำลังเล่น 4×1</string>
     <string name="widget_pill_description">เพลงพร้อมปุ่มถูกใจ สุ่มเล่น และปุ่มควบคุมการเล่นในแถวเดียว</string>
     <string name="widget_preview_pill">ชื่อเพลง - ศิลปิน</string>
+    <string name="widget_poster_label">กำลังเล่น 4×3</string>
+    <string name="widget_poster_description">ภาพปกเต็มพร้อมแถบความคืบหน้าและปุ่มควบคุมครบทุกปุ่ม</string>
+    <string name="widget_recent_label">เพิ่งเล่นล่าสุด 4×2</string>
+    <string name="widget_recent_description">แตะเพลงใดก็ได้จากสี่เพลงล่าสุดเพื่อเล่นทันที</string>
+    <string name="widget_recent_header">เพิ่งเล่นล่าสุด</string>
+    <string name="widget_recent_empty">เล่นเพลงเพื่อดูเพลงล่าสุดของคุณที่นี่</string>
+    <string name="widget_stats_label">สถิติ Replay 2×2</string>
+    <string name="widget_stats_description">เวลาฟังรวมทุกอุปกรณ์ จำนวนครั้งที่เล่น และศิลปินยอดนิยมของคุณในเดือนนี้</string>
+    <string name="widget_stats_header">เดือนนี้</string>
+    <string name="widget_stats_empty">ฟังต่อไป</string>
     <string name="download_quality">คุณภาพการดาวน์โหลด</string>
     <string name="download_wifi_only">ดาวน์โหลดผ่าน Wi-Fi เท่านั้น</string>
     <string name="convert_to_audio">แปลงเป็นเสียง</string>

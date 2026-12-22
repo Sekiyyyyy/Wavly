@@ -146,6 +146,16 @@
     <string name="widget_pill_label">Tocando agora 4×1</string>
     <string name="widget_pill_description">A faixa com Curtir, ordem aleatória e controles de reprodução em uma única linha.</string>
     <string name="widget_preview_pill">Título da música - Artista</string>
+    <string name="widget_poster_label">Tocando agora 4×3</string>
+    <string name="widget_poster_description">Capa inteira com barra de progresso e todos os controles.</string>
+    <string name="widget_recent_label">Tocadas recentemente 4×2</string>
+    <string name="widget_recent_description">Toque em uma das suas últimas quatro músicas para ouvi-la na hora.</string>
+    <string name="widget_recent_header">Tocadas recentemente</string>
+    <string name="widget_recent_empty">Toque alguma música para ver suas faixas recentes aqui.</string>
+    <string name="widget_stats_label">Estatísticas do Replay 2×2</string>
+    <string name="widget_stats_description">Seu tempo de audição em todos os dispositivos, reproduções e principal artista deste mês.</string>
+    <string name="widget_stats_header">Este mês</string>
+    <string name="widget_stats_empty">Continue ouvindo</string>
     <string name="download_quality">Qualidade de download</string>
     <string name="download_wifi_only">Baixar apenas por Wi-Fi</string>
     <string name="spatial_audio">Áudio espacial</string>
