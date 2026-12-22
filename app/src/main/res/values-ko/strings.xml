@@ -189,6 +189,16 @@
     <string name="widget_pill_label">지금 재생 4×1</string>
     <string name="widget_pill_description">곡 정보, 좋아요, 셔플, 재생 컨트롤 버튼을 행 하나에 배열합니다.</string>
     <string name="widget_preview_pill">곡 제목 - 아티스트</string>
+    <string name="widget_poster_label">지금 재생 4×3</string>
+    <string name="widget_poster_description">재생 막대와 모든 컨트롤이 있는 전체 앨범 아트.</string>
+    <string name="widget_recent_label">최근 재생 4×2</string>
+    <string name="widget_recent_description">최근 재생한 네 곡 중 하나를 탭하면 바로 재생됩니다.</string>
+    <string name="widget_recent_header">최근 재생</string>
+    <string name="widget_recent_empty">음악을 재생하면 최근 곡이 여기에 표시됩니다.</string>
+    <string name="widget_stats_label">리플레이 통계 2×2</string>
+    <string name="widget_stats_description">이번 달 모든 기기에서의 감상 시간, 재생 횟수, 상위 아티스트.</string>
+    <string name="widget_stats_header">이번 달</string>
+    <string name="widget_stats_empty">계속 들어 보세요</string>
     <string name="download_quality">다운로드 품질</string>
     <string name="download_wifi_only">Wi-Fi에서만 다운로드</string>
     <string name="convert_to_audio">오디오로 변환</string>

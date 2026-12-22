@@ -139,6 +139,16 @@
     <string name="widget_pill_label">正在播放 4×1</string>
     <string name="widget_pill_description">單行顯示曲目，以及喜歡、隨機播放和播放控制元件。</string>
     <string name="widget_preview_pill">歌曲標題 - 藝人</string>
+    <string name="widget_poster_label">正在播放 4×3</string>
+    <string name="widget_poster_description">完整專輯封面，附播放進度列和所有控制元件。</string>
+    <string name="widget_recent_label">最近播放 4×2</string>
+    <string name="widget_recent_description">輕觸最近四首歌曲中的任何一首即可立即播放。</string>
+    <string name="widget_recent_header">最近播放</string>
+    <string name="widget_recent_empty">播放音樂後，最近的歌曲會顯示在這裡。</string>
+    <string name="widget_stats_label">Replay 統計 2×2</string>
+    <string name="widget_stats_description">本月的跨裝置收聽時間、播放次數和熱門藝人。</string>
+    <string name="widget_stats_header">本月</string>
+    <string name="widget_stats_empty">繼續聆聽</string>
     <string name="download_quality">下載質量</string>
     <string name="download_wifi_only">僅透過 Wi-Fi 下載</string>
     <string name="spatial_audio">空間音訊</string>

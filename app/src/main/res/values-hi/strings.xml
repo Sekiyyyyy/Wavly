@@ -144,6 +144,16 @@
     <string name="widget_pill_label">अभी चल रहा है 4×1</string>
     <string name="widget_pill_description">ट्रैक के साथ लाइक, शफ़ल और प्लेबैक नियंत्रण, एक ही पंक्ति में।</string>
     <string name="widget_preview_pill">गाने का शीर्षक - कलाकार</string>
+    <string name="widget_poster_label">अभी चल रहा है 4×3</string>
+    <string name="widget_poster_description">प्रोग्रेस बार और सभी नियंत्रणों के साथ पूरा आर्टवर्क।</string>
+    <string name="widget_recent_label">हाल ही में चलाए गए 4×2</string>
+    <string name="widget_recent_description">अपने पिछले चार गानों में से किसी पर टैप करके उसे तुरंत चलाएं।</string>
+    <string name="widget_recent_header">हाल ही में चलाए गए</string>
+    <string name="widget_recent_empty">अपने हाल के गाने यहां देखने के लिए संगीत चलाएं।</string>
+    <string name="widget_stats_label">Replay आंकड़े 2×2</string>
+    <string name="widget_stats_description">इस महीने सभी डिवाइस पर आपके सुनने का समय, प्ले की संख्या और टॉप कलाकार।</string>
+    <string name="widget_stats_header">इस महीने</string>
+    <string name="widget_stats_empty">सुनते रहें</string>
     <string name="download_quality">डाउनलोड क्वालिटी</string>
     <string name="download_wifi_only">केवल Wi-Fi पर डाउनलोड करें</string>
     <string name="spatial_audio">स्पेशियल ऑडियो</string>

@@ -153,6 +153,16 @@
     <string name="widget_pill_label">Đang phát 4×1</string>
     <string name="widget_pill_description">Bản nhạc kèm Thích, trộn bài và điều khiển phát trên một hàng.</string>
     <string name="widget_preview_pill">Tên bài hát - Nghệ sĩ</string>
+    <string name="widget_poster_label">Đang phát 4×3</string>
+    <string name="widget_poster_description">Ảnh bìa đầy đủ với thanh tiến trình và mọi nút điều khiển.</string>
+    <string name="widget_recent_label">Đã phát gần đây 4×2</string>
+    <string name="widget_recent_description">Nhấn vào một trong bốn bài hát gần nhất để phát ngay.</string>
+    <string name="widget_recent_header">Đã phát gần đây</string>
+    <string name="widget_recent_empty">Phát nhạc để xem các bài hát gần đây của bạn tại đây.</string>
+    <string name="widget_stats_label">Thống kê Replay 2×2</string>
+    <string name="widget_stats_description">Thời gian nghe trên mọi thiết bị, số lượt phát và nghệ sĩ hàng đầu của bạn trong tháng này.</string>
+    <string name="widget_stats_header">Tháng này</string>
+    <string name="widget_stats_empty">Tiếp tục nghe nhé</string>
     <string name="download_quality">Chất lượng tải xuống</string>
     <string name="download_wifi_only">Chỉ tải xuống qua Wi-Fi</string>
     <string name="convert_to_audio">Chuyển đổi thành âm thanh</string>

@@ -153,6 +153,16 @@
     <string name="widget_pill_label">Şu an çalıyor 4×1</string>
     <string name="widget_pill_description">Beğen, karışık çalma ve çalma kontrolleriyle parça, tek satırda.</string>
     <string name="widget_preview_pill">Şarkı adı - Sanatçı</string>
+    <string name="widget_poster_label">Şu an çalıyor 4×3</string>
+    <string name="widget_poster_description">İlerleme çubuğu ve tüm kontrollerle tam boy kapak.</string>
+    <string name="widget_recent_label">Son çalınanlar 4×2</string>
+    <string name="widget_recent_description">Son dört şarkından birine dokunarak hemen çal.</string>
+    <string name="widget_recent_header">Son çalınanlar</string>
+    <string name="widget_recent_empty">Son şarkılarını burada görmek için müzik çal.</string>
+    <string name="widget_stats_label">Replay istatistikleri 2×2</string>
+    <string name="widget_stats_description">Bu ay tüm cihazlardaki dinleme süren, çalma sayın ve en çok dinlediğin sanatçı.</string>
+    <string name="widget_stats_header">Bu ay</string>
+    <string name="widget_stats_empty">Dinlemeye devam et</string>
     <string name="download_quality">İndirme kalitesi</string>
     <string name="download_wifi_only">Yalnızca Wi-Fi üzerinden indir</string>
     <string name="convert_to_audio">Sese dönüştür</string>

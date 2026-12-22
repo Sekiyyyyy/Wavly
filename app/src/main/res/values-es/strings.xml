@@ -145,6 +145,16 @@
     <string name="widget_pill_label">Reproduciendo 4×1</string>
     <string name="widget_pill_description">La pista con Me gusta, orden aleatorio y controles de reproducción en una sola fila.</string>
     <string name="widget_preview_pill">Título de la canción - Artista</string>
+    <string name="widget_poster_label">Reproduciendo 4×3</string>
+    <string name="widget_poster_description">Portada completa con barra de progreso y todos los controles.</string>
+    <string name="widget_recent_label">Escuchado recientemente 4×2</string>
+    <string name="widget_recent_description">Toca una de tus últimas cuatro canciones para reproducirla al instante.</string>
+    <string name="widget_recent_header">Escuchado recientemente</string>
+    <string name="widget_recent_empty">Reproduce música para ver aquí tus canciones recientes.</string>
+    <string name="widget_stats_label">Estadísticas de Replay 2×2</string>
+    <string name="widget_stats_description">Tu tiempo de escucha en todos tus dispositivos, reproducciones y artista principal de este mes.</string>
+    <string name="widget_stats_header">Este mes</string>
+    <string name="widget_stats_empty">Sigue escuchando</string>
     <string name="download_quality">Calidad de descarga</string>
     <string name="download_wifi_only">Descargar solo mediante Wi-Fi</string>
     <string name="spatial_audio">Audio espacial</string>

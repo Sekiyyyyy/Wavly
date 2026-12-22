@@ -154,6 +154,16 @@
     <string name="widget_pill_label">Сейчас играет 4×1</string>
     <string name="widget_pill_description">Трек с лайком, перемешиванием и управлением воспроизведением в одну строку.</string>
     <string name="widget_preview_pill">Название песни - Исполнитель</string>
+    <string name="widget_poster_label">Сейчас играет 4×3</string>
+    <string name="widget_poster_description">Обложка на весь виджет, полоса прогресса и все элементы управления.</string>
+    <string name="widget_recent_label">Недавно прослушанные 4×2</string>
+    <string name="widget_recent_description">Нажмите на любой из последних четырёх треков, чтобы сразу включить его.</string>
+    <string name="widget_recent_header">Недавно прослушанные</string>
+    <string name="widget_recent_empty">Включите музыку, и здесь появятся недавние треки.</string>
+    <string name="widget_stats_label">Статистика Replay 2×2</string>
+    <string name="widget_stats_description">Время прослушивания на всех устройствах, число воспроизведений и топ-исполнитель за этот месяц.</string>
+    <string name="widget_stats_header">Этот месяц</string>
+    <string name="widget_stats_empty">Продолжайте слушать</string>
     <string name="download_quality">Качество загрузки</string>
     <string name="download_wifi_only">Загружать только по Wi-Fi</string>
     <string name="spatial_audio">Пространственный звук</string>

@@ -171,6 +171,16 @@
     <string name="widget_pill_label">In riproduzione 4×1</string>
     <string name="widget_pill_description">Il brano con Mi piace, Casuale e controlli di riproduzione, su una sola riga.</string>
     <string name="widget_preview_pill">Titolo brano - Artista</string>
+    <string name="widget_poster_label">In riproduzione 4×3</string>
+    <string name="widget_poster_description">Copertina a tutto spazio con barra di avanzamento e tutti i controlli.</string>
+    <string name="widget_recent_label">Ascoltati di recente 4×2</string>
+    <string name="widget_recent_description">Tocca uno degli ultimi quattro brani per riprodurlo subito.</string>
+    <string name="widget_recent_header">Ascoltati di recente</string>
+    <string name="widget_recent_empty">Riproduci della musica per vedere qui i tuoi brani recenti.</string>
+    <string name="widget_stats_label">Statistiche Replay 2×2</string>
+    <string name="widget_stats_description">Il tuo tempo di ascolto su tutti i dispositivi, le riproduzioni e il tuo artista più ascoltato questo mese.</string>
+    <string name="widget_stats_header">Questo mese</string>
+    <string name="widget_stats_empty">Continua ad ascoltare</string>
     <string name="download_quality">Qualità download</string>
     <string name="download_wifi_only">Scarica solo via Wi-Fi</string>
     <string name="convert_to_audio">Converti in audio</string>
