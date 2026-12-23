@@ -252,7 +252,8 @@
     backdrop-filter: saturate(1.4) blur(18px);
     box-shadow:
       0 14px 36px var(--glassMaterialShadowColor),
-      0 1px 0 rgba(255, 255, 255, 0.05) inset;
+      0 1px 0 rgba(255, 255, 255, 0.05) inset,
+      var(--pill-edge);
     transition: box-shadow 0.3s ease, background 0.45s ease;
   }
 
@@ -296,12 +297,12 @@
   background-color: var(--stage-bg);
   background-image:
     radial-gradient(
-      ellipse 80% 420px at 22% -40px,
+      var(--wash-main) at 24% -40px,
       rgba(var(--cover-r), var(--cover-g), var(--cover-b), var(--wash-strength)),
       transparent 72%
     ),
     radial-gradient(
-      ellipse 60% 340px at 88% -20px,
+      var(--wash-side) at 88% -20px,
       rgba(var(--cover-r), var(--cover-g), var(--cover-b), calc(var(--wash-strength) * 0.42)),
       transparent 74%
     );
@@ -541,6 +542,11 @@
   *::-webkit-scrollbar {
     width: 6px;
     height: 6px;
+  }
+
+  /* The page scrolls behind the glass; its bar shows only while it is used. */
+  html[data-surface='glass'] #scrollable-page:not(:hover)::-webkit-scrollbar-thumb {
+    background: transparent;
   }
 
   *::-webkit-scrollbar-track {

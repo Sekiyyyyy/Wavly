@@ -80,7 +80,7 @@ export function SearchField({
         />
         <input
           ref={input}
-          className="h-[38px] w-full rounded-pill border border-(--panel-stroke) bg-quinary pr-9 pl-10 type-body text-primary placeholder:text-tertiary transition-[background-color,border-color,box-shadow] duration-180 ease-out hover:bg-quaternary/60 focus:border-divider focus:bg-opaque-shelf focus:shadow-[0_4px_20px_rgba(0,0,0,0.22)] [&::-webkit-search-cancel-button]:hidden"
+          className="h-[38px] w-full rounded-pill border border-(--panel-stroke) bg-(--field-bg) [box-shadow:var(--field-edge)] pr-9 pl-10 type-body text-primary placeholder:text-tertiary transition-[background-color,border-color,box-shadow] duration-180 ease-out hover:bg-quaternary/60 focus:border-divider focus:bg-opaque-shelf focus:shadow-[0_4px_20px_rgba(0,0,0,0.22)] [&::-webkit-search-cancel-button]:hidden"
           type="search"
           value={value}
           placeholder={placeholder}

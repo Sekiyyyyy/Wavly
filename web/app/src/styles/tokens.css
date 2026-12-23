@@ -58,6 +58,11 @@
   --side-bg: var(--panel-bg);
   --scrim: var(--panel-bg);
   --glass-edge: none;
+  --field-edge: none;
+  --pill-edge: 0 0 transparent;
+  --wash-main: ellipse 80% 420px;
+  --wash-side: ellipse 60% 340px;
+  --field-bg: var(--systemQuinary);
   --header-filter: saturate(180%) blur(20px);
   --header-line: color-mix(in srgb, var(--labelDivider) 60%, transparent);
   --wash-strength: 0.34;
@@ -543,12 +548,23 @@ html[data-surface='glass'] {
   --wall-top: var(--panel-bg);
   --veil-rgb: 8, 7, 20;
   --veil: 1;
+  /* Light runs around the rim and gathers at the lower edge. */
   --glass-edge:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.07),
-    0 10px 30px rgba(0, 0, 0, 0.18);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.17),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.4), inset 0 -18px 18px -16px rgba(255, 255, 255, 0.16),
+    0 10px 30px rgba(0, 0, 0, 0.2);
+  --field-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -12px 12px -10px rgba(255, 255, 255, 0.15);
+  --field-bg: color-mix(in srgb, var(--panel-bg) 42%, transparent);
+  --pill-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -16px 16px -14px rgba(255, 255, 255, 0.16);
+  --wash-main: ellipse 135% 470px;
+  --wash-side: ellipse 95% 400px;
   --stage-bg: color-mix(in srgb, var(--panel-bg) 62%, transparent);
-  --side-bg: color-mix(in srgb, color-mix(in srgb, var(--panel-bg) 88%, white) 38%, transparent);
-  --scrim: color-mix(in srgb, var(--panel-bg) 62%, transparent);
+  --side-bg: color-mix(in srgb, color-mix(in srgb, var(--panel-bg) 88%, white) 46%, transparent);
+  --scrim: color-mix(in srgb, var(--panel-bg) 50%, transparent);
   --glassMaterialBackground: color-mix(in srgb, color-mix(in srgb, var(--panel-bg) 88%, white) 62%, transparent);
   --glassMaterialBackdropFilter: saturate(160%) blur(24px);
   --systemHeaderMaterialSover: color-mix(in srgb, var(--panel-bg) 14%, transparent);
@@ -556,17 +572,31 @@ html[data-surface='glass'] {
   --header-line: transparent;
 }
 
+/* Grey text with a colour of its own: a transparent one takes on whatever is behind the glass. */
+html[data-surface='glass'][data-theme='dynamic'] {
+  --systemSecondary: #b4b4c3;
+  --systemTertiary: #8d8da2;
+}
+
 html[data-surface='glass'][data-theme='obsidian'] {
   --wall-opacity: 0;
+  --systemSecondary: #a8a8b6;
+  --systemTertiary: #7f7f92;
 }
 
 html[data-surface='glass'][data-theme='vinyl'] {
+  --systemSecondary: #bfb19d;
+  --systemTertiary: #968974;
   --wall-opacity: 0.35;
   --veil-rgb: 14, 11, 9;
   --veil: 0.35;
 }
 
 html[data-surface='glass'][data-theme='pearl'] {
+  --systemSecondary: #5d5952;
+  --systemTertiary: #78746c;
+  --field-bg: rgba(255, 255, 255, 0.45);
+  --field-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.7), inset 0 1px 2px rgba(20, 20, 24, 0.08);
   --wall-opacity: 0.25;
   /* Here the veil lightens, or a dark cover would turn the paper grey. */
   --veil-rgb: 255, 254, 251;

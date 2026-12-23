@@ -322,7 +322,6 @@ export function NowPlayingDock() {
                     className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-500 data-ready:opacity-100"
                   />
                 )}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-[linear-gradient(to_top,rgba(9,9,13,0.65),transparent)]" />
               </button>
             </div>
 
