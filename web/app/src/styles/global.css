@@ -270,7 +270,13 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: linear-gradient(172deg, var(--wall-top), var(--frame-bg));
+  background:
+    radial-gradient(
+      ellipse 85% 80% at 68% 4%,
+      rgba(var(--cover-r), var(--cover-g), var(--cover-b), calc(var(--wash-strength) * 1.4)),
+      transparent
+    ),
+    linear-gradient(172deg, var(--wall-top), var(--frame-bg));
 
   &::after {
     content: '';

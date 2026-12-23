@@ -1,4 +1,6 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { homeQuery } from '@/data/music/queries';
 import { artworkAtPixels } from '@/lib/artwork';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { useLocalLibrary } from '@/state/localLibrary';
@@ -22,11 +24,17 @@ function drawWall(canvas: HTMLCanvasElement | null, cover: HTMLImageElement): vo
   ctx.drawImage(step, 4, 4, 88, 88, 0, 0, canvas.width, canvas.height);
 }
 
-/** The cover that sets the colours of the app: the one that plays, or the last one that did. */
+/** The cover that sets the colours of the app: the one that plays, the last one that did, or the first on Home. */
 export function useAmbientCover(): string | null {
   const playing = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
   const last = useLocalLibrary((s) => s.history[0]?.thumbnail ?? null);
-  return playing ?? last;
+  // Reads what Home has loaded, and loads nothing itself.
+  const { data: first } = useInfiniteQuery({
+    ...homeQuery(),
+    enabled: false,
+    select: (home) => home.pages[0]?.data.flatMap((shelf) => shelf.items).find((item) => item.thumbnail && !item.wide)?.thumbnail ?? null,
+  });
+  return playing ?? last ?? first ?? null;
 }
 
 /** What the glass panels stand in front of. */
