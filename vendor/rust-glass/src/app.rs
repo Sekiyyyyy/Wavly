@@ -260,6 +260,8 @@ struct Live {
     ime: Option<Rect>,
     /// The window does not show the last frame that was drawn.
     stale: bool,
+    /// Pictures the window still gets whether or not anything changed, see [`FIRST_PICTURES`].
+    first: u32,
 }
 
 /// What outlives a destroyed window, so that images and glyphs are still there in the next one.
@@ -541,7 +543,7 @@ impl<A: App> Host<A> {
         let raster = cpu.then(crate::raster::Raster::default);
         log::info!("rendering on {}", gpu.describe());
         self.ctx.graphics = format!("{}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info).trim_end().trim_end_matches(", driver").into();
-        Ok(Live { window, gpu, surface, config, renderer, raster, cursor: Cursor::Default, access, ime: None, stale: true })
+        Ok(Live { window, gpu, surface, config, renderer, raster, cursor: Cursor::Default, access, ime: None, stale: true, first: if cpu { 0 } else { FIRST_PICTURES } })
     }
 
     fn hide(&mut self, el: &ActiveEventLoop) {
@@ -585,7 +587,7 @@ impl<A: App> Host<A> {
                 p.config.width = 0;
                 self.app.host_window(window.clone());
                 let Parked { gpu, config, renderer } = p;
-                self.live = Some(Live { window, gpu, surface, config, renderer, raster: None, cursor: Cursor::Default, access, ime: None, stale: true });
+                self.live = Some(Live { window, gpu, surface, config, renderer, raster: None, cursor: Cursor::Default, access, ime: None, stale: true, first: FIRST_PICTURES });
             }
             Err(e) => {
                 log::error!("the window stays hidden: {e}");
@@ -679,7 +681,7 @@ impl<A: App> Host<A> {
         if let Some(renderer) = &mut live.renderer {
             use wgpu::CurrentSurfaceTexture as C;
             let (mut frame, mut asked) = (None, false);
-            renderer.render(&self.ctx.paint.data, width, height, live.stale, || {
+            renderer.render(&self.ctx.paint.data, width, height, live.stale || live.first > 0, || {
                 asked = true;
                 let t = Instant::now();
                 match live.surface.get_current_texture() {
@@ -707,7 +709,8 @@ impl<A: App> Host<A> {
             if let Some(frame) = frame {
                 live.window.pre_present_notify();
                 live.gpu.queue.present(frame);
-                self.paced = true
+                self.paced = true;
+                live.first = live.first.saturating_sub(1)
             }
         } else {
             #[cfg(windows)]
@@ -753,7 +756,7 @@ impl<A: App> Host<A> {
             });
         }
         self.was_animating = self.ctx.wants_repaint();
-        self.redraw |= self.was_animating;
+        self.redraw |= self.was_animating || live.first > 0;
         self.wake_at =
             self.ctx.repaint_deadline().map(|at| self.start + Duration::from_secs_f64(at.max(0.0)));
         self.sync_window_theme();
@@ -1083,7 +1086,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             self.covered = (self.live.as_ref().is_some_and(|l| covered(&l.window)), now)
         }
         let hidden = match &self.live {
-            Some(l) => self.covered.0 || l.window.is_minimized() == Some(true) || l.window.is_visible() == Some(false),
+            Some(l) => self.covered.0 && l.first == 0 || l.window.is_minimized() == Some(true) || l.window.is_visible() == Some(false),
             None => self.parked.is_some(),
         };
         if let Some(dt) = self.app.minimized_interval()
@@ -1136,6 +1139,9 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 }
 
+/// The driver of AMD watches a new window until it has shown some hundred pictures, and while it
+/// waits for the next one it keeps a whole core busy. A window at rest never got there.
+const FIRST_PICTURES: u32 = 300;
 const COVERED_INTERVAL: Duration = Duration::from_millis(150);
 
 /// Whether other windows lie over all of `window`. Windows does not tell, and lets an app draw
