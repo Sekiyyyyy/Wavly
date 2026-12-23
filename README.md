@@ -120,11 +120,11 @@ Press play without an account. Lyrics move word by word, and the whole app takes
 | Word-synced lyrics with translation | ✓ | ✓ | ✓ |
 | Crossfade, equalizer, offline songs | ✓ | ✓ | ✓ |
 | Library sync, Discord, Last.fm | ✓ | ✓ | ✓ |
-| Listen Together, AutoMix | ✓ | not yet | ✓ |
+| Listen Together, AutoMix | ✓ | ✓ | ✓ |
 | Mini player | | ✓ | |
 | Cast, Android Auto, home-screen widgets | | | ✓ |
 
-The Windows app is a native Rust program since 1.16.9: one process, no browser inside. Its source is on the [`native`](https://github.com/Sekiyyyyy/Wavly/tree/native) branch. [Version 1.16.6](https://github.com/Sekiyyyyy/Wavly/releases/tag/win-v1.16.6), built on Tauri, still has Listen Together, AutoMix and music videos.
+The Windows app is a native Rust program since 1.16.9: one process, no browser inside. Its source is on the [`native`](https://github.com/Sekiyyyyy/Wavly/tree/native) branch. [Version 1.16.6](https://github.com/Sekiyyyyy/Wavly/releases/tag/win-v1.16.6), built on Tauri, can stay installed next to it.
 
 <br/>
 

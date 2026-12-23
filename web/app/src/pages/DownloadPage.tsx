@@ -366,7 +366,7 @@ export default function DownloadPage() {
               <PackageRow
                 icon={<WindowsMark size={17} />}
                 title={`Windows ${winPreviousInfo.version}`}
-                detail="Versi sebelumnya, dengan Listen Together, AutoMix & video musik"
+                detail="Versi sebelumnya"
                 filename={winPreviousInfo.name ?? 'Wavly-Setup.exe'}
                 sizeBytes={winPreviousInfo.size}
                 href={winPreviousInfo.url}
