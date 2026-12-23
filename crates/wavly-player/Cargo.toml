@@ -1,0 +1,10 @@
+[package]
+name = "wavly-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wavly-core = { path = "../wavly-core" }
+wavly-audio = { path = "../wavly-audio" }
+tokio.workspace = true

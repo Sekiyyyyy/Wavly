@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wavly-core",
+    "crates/wavly-audio",
+    "crates/wavly-player",
+    "crates/wavly",
+]
+
+[workspace.package]
+version = "1.16.9"
+edition = "2021"
+license = "GPL-3.0-only"
+
+# 0.5.5 without the clamp at the end of its decoder, see `vendor/symphonia-codec-vorbis/src/dsp.rs`.
+# Symphonia 0.6 has none either, so this goes with the move there.
+[patch.crates-io]
+symphonia-codec-vorbis = { path = "vendor/symphonia-codec-vorbis" }
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Shaping text and decoding pictures are too slow to use without it.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

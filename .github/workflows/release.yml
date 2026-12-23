@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags: ['native-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+      - name: The tag must name the version of the program
+        shell: pwsh
+        run: |
+          $version = (Select-String '^version = "([^"]+)"' Cargo.toml).Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "native-v$version") { throw "$env:GITHUB_REF_NAME is not native-v$version" }
+      - name: Try the installer
+        run: "cargo test --locked -p wavly setup::"
+      - name: Build
+        run: cargo build --release --locked -p wavly
+      - name: Package
+        shell: pwsh
+        run: |
+          ./scripts/package-windows.ps1
+          Get-ChildItem dist/windows/*.exe | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+      # Not the latest release: the Android app asks for that one, and finds its update there.
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Wavly Desktop (native) ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          make_latest: false
+          files: |
+            dist/windows/*.exe
+            SHA256SUMS.txt

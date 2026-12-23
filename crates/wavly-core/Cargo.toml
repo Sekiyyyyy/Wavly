@@ -1,0 +1,19 @@
+[package]
+name = "wavly-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wavly-audio = { path = "../wavly-audio" }
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time"] }
+ring = "0.17"
+base64 = "0.22"
+# Linked already, for the names of hosts.
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+
+[dev-dependencies]
+tempfile = "3"
