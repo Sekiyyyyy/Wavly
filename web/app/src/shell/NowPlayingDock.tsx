@@ -221,7 +221,7 @@ export function NowPlayingDock() {
 
   return (
     <aside
-      className="wavly-dock-wash absolute inset-y-(--shell-gap) right-(--shell-gap) z-[calc(var(--z-web-chrome)-2)] flex w-(--right-dock-width) flex-col overflow-hidden rounded-(--panel-radius) border border-(--panel-stroke) bg-(--panel-bg) transition-[background-color,border-color] duration-300 max-lg:hidden"
+      className="wavly-dock-wash absolute inset-y-(--shell-gap) right-(--shell-gap) z-[calc(var(--z-web-chrome)-2)] flex w-(--right-dock-width) flex-col overflow-hidden rounded-(--panel-radius) border border-(--panel-stroke) bg-(--side-bg) [box-shadow:var(--glass-edge)] transition-[background-color,border-color] duration-300 max-lg:hidden"
       aria-label="Now Playing"
     >
       {/* Scroll-reactive sticky top dock header */}
@@ -251,6 +251,17 @@ export function NowPlayingDock() {
           <span className="truncate type-body-emphasized text-primary">{sourceTitle}</span>
         )}
         <div className="flex flex-none items-center gap-1">
+          {nowPlaying && (
+            <button
+              type="button"
+              onClick={handleShareCurrent}
+              className="grid size-7 place-items-center rounded-full text-secondary transition-colors hover:bg-quinary hover:text-primary"
+              aria-label="Share this song"
+              title="Share this song"
+            >
+              <Share2 size={14} />
+            </button>
+          )}
           {nowPlaying && (
             <button
               type="button"

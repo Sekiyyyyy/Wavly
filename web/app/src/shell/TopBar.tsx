@@ -1,10 +1,8 @@
-import { ChevronLeft, ChevronRight, LogOut, PanelRight, Settings, User } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, PanelRight } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { SearchField } from '@/components/music/SearchField';
-import { useSocialStore } from '@/state/social';
-import { useSupabaseAuth } from '@/state/supabaseSync';
+import { isInstalledNativeApp } from '@/lib/platform';
 import { useUi } from '@/state/ui';
 
 const ghostBtn =
@@ -14,7 +12,7 @@ const ghostBtn =
  * Calm, zero-duplication top bar:
  * - Left: Back / Forward history chevrons
  * - Center: Focused global search bar
- * - Right: Now-Playing dock toggle + clean circular avatar with Account popover menu
+ * - Right: Now-Playing dock toggle + Download App. The account is at the foot of the sidebar.
  */
 export function TopBar() {
   const navigate = useNavigate();
@@ -22,36 +20,8 @@ export function TopBar() {
   const [params] = useSearchParams();
   const rightDockOpen = useUi((s) => s.rightDockOpen);
   const toggleRightDock = useUi((s) => s.toggleRightDock);
-  const session = useSupabaseAuth((s) => s.session);
-  const signOut = useSupabaseAuth((s) => s.signOut);
-  const myProfile = useSocialStore((s) => s.myProfile);
-
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const displayName = myProfile?.displayName || session?.name || '';
-  const handle = myProfile?.username ? `@${myProfile.username}` : session?.email || '';
-  const avatarUrl = myProfile?.avatarUrl ?? session?.avatarUrl ?? null;
 
   const initialQuery = location.pathname === '/search' ? (params.get('q') ?? '') : '';
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
 
   const handleSearch = (query: string) => {
     const trimmed = query.trim();
@@ -64,7 +34,7 @@ export function TopBar() {
 
   return (
     <header
-      className="sticky top-0 z-[calc(var(--z-default)+8)] flex h-[56px] items-center justify-between gap-4 px-(--body-gutter) max-sm:hidden before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:border-b before:border-divider/60 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]"
+      className="sticky top-0 z-[calc(var(--z-default)+8)] flex h-[56px] items-center justify-between gap-4 px-(--body-gutter) max-sm:hidden before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:border-b before:border-(--header-line) before:bg-header-material before:[backdrop-filter:var(--header-filter)]"
       aria-label="Top navigation"
     >
       <div className="flex items-center gap-0.5">
@@ -97,75 +67,13 @@ export function TopBar() {
           <PanelRight size={16} strokeWidth={1.9} />
         </button>
 
-        {session ? (
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              className="grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full ring-1 ring-divider transition-opacity hover:opacity-90"
-              aria-label="Account menu"
-              aria-expanded={menuOpen}
-              title={displayName || 'Wavly Account'}
-            >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={displayName}
-                  className="size-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span className="grid size-full place-items-center bg-quaternary text-[12px] font-semibold text-primary">
-                  {(displayName[0] || 'W').toUpperCase()}
-                </span>
-              )}
-            </button>
-
-            {menuOpen && (
-              <div className="absolute right-0 mt-2 w-[224px] overflow-hidden rounded-[14px] border border-divider bg-(--popover-bg) p-1.5 shadow-[0_20px_56px_var(--dialogShadowColor)] backdrop-blur-2xl">
-                <div className="px-2.5 py-2">
-                  <div className="truncate type-callout-emphasized text-primary">{displayName || 'Wavly User'}</div>
-                  {handle && <div className="truncate type-caption-2 text-tertiary">{handle}</div>}
-                </div>
-                <div className="my-1 h-px bg-divider" />
-                <PrefetchLink
-                  to="/profile"
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary"
-                >
-                  <User size={15} />
-                  <span>Profile</span>
-                </PrefetchLink>
-                <PrefetchLink
-                  to="/settings"
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary"
-                >
-                  <Settings size={15} />
-                  <span>Settings</span>
-                </PrefetchLink>
-                <div className="my-1 h-px bg-divider" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    signOut();
-                    useSocialStore.getState().setMyProfile(null);
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 py-2 type-callout text-secondary transition-colors hover:bg-red/12 hover:text-red"
-                >
-                  <LogOut size={15} />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
+        {!isInstalledNativeApp() && (
           <PrefetchLink
-            to="/profile"
-            className="inline-flex h-8 flex-none items-center rounded-pill bg-quaternary px-3.5 type-callout-medium text-primary transition-colors hover:bg-tracklist-hover"
+            to="/download"
+            className="inline-flex h-8 flex-none items-center gap-1.5 rounded-pill bg-quaternary px-3.5 type-callout-medium text-primary transition-colors hover:bg-tracklist-hover"
           >
-            Sign In
+            <Download size={14} strokeWidth={2.1} />
+            <span>Download App</span>
           </PrefetchLink>
         )}
       </div>

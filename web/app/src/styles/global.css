@@ -265,9 +265,29 @@
   }
 }
 
+/* Behind the glass panels: the theme's own light, the blurred cover, and a veil that keeps text readable. */
+@utility wavly-wall {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(172deg, var(--wall-top), var(--frame-bg));
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    /* --wall-dim: set by CoverWall, stronger for bright covers. */
+    background: linear-gradient(
+      172deg,
+      rgba(var(--veil-rgb), calc(var(--veil) * var(--wall-dim, 0.5))),
+      rgba(var(--veil-rgb), calc(var(--veil) * max(0.75, var(--wall-dim, 0.5))))
+    );
+  }
+}
+
 /* Restrained cover-derived tonal wash (zero extra RAM / GPU loops in WebView2) */
 @utility wavly-ambient-stage {
-  background-color: var(--panel-bg);
+  background-color: var(--stage-bg);
   background-image:
     radial-gradient(
       ellipse 80% 420px at 22% -40px,

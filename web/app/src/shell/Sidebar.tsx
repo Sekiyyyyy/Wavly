@@ -19,11 +19,12 @@ import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import { SonicEqualizerBars } from '@/components/SonicWaveVisualizer';
 import { HomeIcon, NewIcon, type NavIconProps } from '@/components/icons/NavIcons';
-import { isInstalledNativeApp, isIosNativeApp } from '@/lib/platform';
+import { isInstalledNativeApp } from '@/lib/platform';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { SidebarAccount } from './SidebarAccount';
 
 interface NavItem {
   to: string;
@@ -94,7 +95,6 @@ export function Sidebar() {
   const openCreatePlaylistModal = useUi((s) => s.openCreatePlaylistModal);
   const close = () => setDrawerOpen(false);
   const nativeApp = isInstalledNativeApp();
-  const iosApp = isIosNativeApp();
   const [importOpen, setImportOpen] = useState(false);
 
   // Mobile drawer always renders expanded labels when open.
@@ -109,7 +109,7 @@ export function Sidebar() {
   return (
     <>
       <nav
-        className="absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col transition-[width,background-color,border-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:bg-(--panel-bg) max-sm:glass-material max-sm:w-[min(300px,82vw)] max-sm:-translate-x-full max-sm:shadow-glass max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:data-[open=true]:translate-none"
+        className="absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col transition-[width,background-color,border-color] duration-250 ease-panel sm:inset-y-(--shell-gap) sm:left-(--shell-gap) sm:rounded-(--panel-radius) sm:border sm:border-(--panel-stroke) sm:bg-(--side-bg) sm:[box-shadow:var(--glass-edge)] max-sm:glass-material max-sm:w-[min(300px,82vw)] max-sm:-translate-x-full max-sm:shadow-glass max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:data-[open=true]:translate-none"
         data-open={drawerOpen}
         data-collapsed={collapsed ? 'true' : undefined}
         aria-label="Main"
@@ -338,25 +338,19 @@ export function Sidebar() {
           </ul>
         </div>
 
-        <div className={`flex flex-none border-t border-divider/60 ${collapsed ? 'flex-col items-center gap-1 py-2.5 px-2' : 'h-[50px] items-center justify-between px-3.5'}`}>
-          {!nativeApp ? (
-            <PrefetchNavLink
-              className={
-                collapsed
-                  ? 'grid size-9 place-items-center rounded-[9px] text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary'
-                  : 'inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 type-callout text-secondary transition-colors hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:font-semibold aria-[current=page]:text-primary'
-              }
-              to="/download"
-              title={collapsed ? 'Download App' : undefined}
-              aria-label={collapsed ? 'Download App' : undefined}
-              onClick={close}
-            >
-              <Download size={14} strokeWidth={2.1} />
-              {!collapsed && <span>Download App</span>}
-            </PrefetchNavLink>
-          ) : !collapsed ? (
-            <span className="ps-1 type-caption-2 text-tertiary">{iosApp ? 'Wavly iOS' : 'Wavly Desktop'}</span>
-          ) : null}
+        {/* The top bar has this, but phones have no top bar. */}
+        {!nativeApp && (
+          <PrefetchNavLink
+            to="/download"
+            className="mx-3.5 mb-2 hidden h-9 flex-none items-center gap-2.5 rounded-[9px] px-2.5 type-body-reduced text-secondary aria-[current=page]:bg-nav-selected aria-[current=page]:text-primary max-sm:flex"
+            onClick={close}
+          >
+            <Download size={16} strokeWidth={2.1} />
+            <span>Download App</span>
+          </PrefetchNavLink>
+        )}
+        <div className={`flex flex-none border-t border-divider/60 ${collapsed ? 'flex-col items-center gap-1 px-2 py-2' : 'h-[50px] items-center gap-2 px-3'}`}>
+          <SidebarAccount collapsed={collapsed} onNavigate={close} />
           <PrefetchNavLink
             to="/settings"
             className={

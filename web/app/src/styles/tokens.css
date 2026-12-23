@@ -40,7 +40,7 @@
   --panel-radius: 14px;
   --player-pill-height: 60px;
   --player-bottom-offset: 18px;
-  --side-panel-width: 312px;
+  --side-panel-width: 308px;
   --right-dock-width: 308px;
   --mobile-top-bar-height: 54px;
   --mini-player-height: 54px;
@@ -53,6 +53,13 @@
   --panel-bg: #111115;
   --panel-elev: #18181e;
   --panel-stroke: rgba(255, 255, 255, 0.07);
+  /* Panels, and what lies behind them. Liquid Glass changes these at the end of this file. */
+  --stage-bg: var(--panel-bg);
+  --side-bg: var(--panel-bg);
+  --scrim: var(--panel-bg);
+  --glass-edge: none;
+  --header-filter: saturate(180%) blur(20px);
+  --header-line: color-mix(in srgb, var(--labelDivider) 60%, transparent);
   --wash-strength: 0.34;
   --dock-wash: 0.24;
   --popover-bg: rgba(20, 20, 26, 0.96);
@@ -527,4 +534,44 @@ html[data-theme='pearl'] {
   --containerInnerStrokeAlpha: 0.08;
   --skeleton-fill: rgba(20, 20, 24, 0.06);
   --skeleton-shimmer: rgba(255, 255, 255, 0.75);
+}
+
+/* ---- Liquid Glass (Settings, default): the blurred cover behind translucent panels ---- */
+
+html[data-surface='glass'] {
+  --wall-opacity: 1;
+  --wall-top: var(--panel-bg);
+  --veil-rgb: 8, 7, 20;
+  --veil: 1;
+  --glass-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 30px rgba(0, 0, 0, 0.18);
+  --stage-bg: color-mix(in srgb, var(--panel-bg) 62%, transparent);
+  --side-bg: color-mix(in srgb, color-mix(in srgb, var(--panel-bg) 88%, white) 38%, transparent);
+  --scrim: color-mix(in srgb, var(--panel-bg) 62%, transparent);
+  --glassMaterialBackground: color-mix(in srgb, color-mix(in srgb, var(--panel-bg) 88%, white) 62%, transparent);
+  --glassMaterialBackdropFilter: saturate(160%) blur(24px);
+  --systemHeaderMaterialSover: color-mix(in srgb, var(--panel-bg) 14%, transparent);
+  --header-filter: blur(20px);
+  --header-line: transparent;
+}
+
+html[data-surface='glass'][data-theme='obsidian'] {
+  --wall-opacity: 0;
+}
+
+html[data-surface='glass'][data-theme='vinyl'] {
+  --wall-opacity: 0.35;
+  --veil-rgb: 14, 11, 9;
+  --veil: 0.35;
+}
+
+html[data-surface='glass'][data-theme='pearl'] {
+  --wall-opacity: 0.25;
+  /* Here the veil lightens, or a dark cover would turn the paper grey. */
+  --veil-rgb: 255, 254, 251;
+  --veil: 0.7;
+  --glass-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 10px 28px rgba(20, 20, 24, 0.07);
 }

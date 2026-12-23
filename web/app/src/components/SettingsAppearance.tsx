@@ -14,6 +14,8 @@ function formatDb(value: number): string {
 export function AppearanceSection() {
   const theme = useTheme((s) => s.theme);
   const setTheme = useTheme((s) => s.setTheme);
+  const surface = useTheme((s) => s.surface);
+  const setSurface = useTheme((s) => s.setSurface);
 
   return (
     <>
@@ -62,9 +64,20 @@ export function AppearanceSection() {
           );
         })}
       </div>
-      <p className={settingsUi.footer}>
-        Pure CSS tonal surfaces — switches instantaneously with zero extra RAM or GPU load.
-      </p>
+      <section className={`${settingsUi.group} mt-2.5`}>
+        <label className={settingsUi.controlRow}>
+          <span className={settingsUi.rowText}>
+            <span>Liquid Glass</span>
+            <span className={settingsUi.rowDetail}>The blurred cover shines through the panels. Off is solid, and lighter.</span>
+          </span>
+          <input
+            type="checkbox"
+            className={settingsUi.switch}
+            checked={surface === 'glass'}
+            onChange={(e) => setSurface(e.target.checked ? 'glass' : 'solid')}
+          />
+        </label>
+      </section>
     </>
   );
 }

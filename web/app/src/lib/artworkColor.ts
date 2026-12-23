@@ -47,12 +47,13 @@ async function measure(url: string): Promise<ArtworkColor> {
   const k = dark ? Math.min(1, 0.55 / Math.max(luminance, 0.05)) * 0.6 : 1;
   const scale = (v: number) => Math.round(dark ? Math.min(v * k, 90) : v);
   // Keep a gently saturated RGB triplet for ambient cover wash (with tasteful floor for dark/grey covers).
-  const avg = (r + g + b) / 3;
   const maxC = Math.max(r, g, b);
   const minC = Math.min(r, g, b);
   const isNearNeutral = maxC - minC < 18;
-  const boost = 1.32;
-  const clamp = (v: number) => Math.max(28, Math.min(204, Math.round(avg + (v - avg) * boost)));
+  // Strong enough to tint a dark panel: at least 35 % saturated, neither dark nor glaring.
+  const peak = Math.max(128, Math.min(204, maxC));
+  const saturation = Math.max(0.35, (maxC - minC) / Math.max(maxC, 1));
+  const clamp = (v: number) => Math.round(peak * (1 - (saturation * (maxC - v)) / Math.max(maxC - minC, 1)));
   // Monochrome covers get a restrained slate tint rather than dead muddy grey.
   const washR = isNearNeutral ? 68 : clamp(r);
   const washG = isNearNeutral ? 82 : clamp(g);

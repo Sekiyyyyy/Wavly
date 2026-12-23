@@ -17,6 +17,7 @@
           var t = localStorage.getItem('wavly:theme');
           if (t !== 'dynamic' && t !== 'obsidian' && t !== 'vinyl' && t !== 'pearl') t = 'dynamic';
           document.documentElement.setAttribute('data-theme', t);
+          document.documentElement.setAttribute('data-surface', localStorage.getItem('wavly:surface') === 'solid' ? 'solid' : 'glass');
           var bg = { dynamic: '#070709', obsidian: '#000000', vinyl: '#0e0b09', pearl: '#e7e5e0' }[t];
           var m = document.querySelector('meta[name="theme-color"]');
           if (m && bg) m.setAttribute('content', bg);
