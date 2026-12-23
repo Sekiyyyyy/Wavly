@@ -268,8 +268,7 @@ function buildFileEntry(kind, releases) {
 /** What `/api/download?info=1` answers. `releases` are sorted, newest version first. */
 export function portalInfo(releases) {
   const windowsSetup = buildFileEntry('windows-setup', releases);
-  // The Tauri app compares `version` with its own. The Rust app is a separate program that still
-  // lacks some of its features, so it is offered here but not announced there as an update.
+  // The last Tauri app, which has features the Rust app still lacks.
   const windowsPrevious = buildFileEntry(
     'windows-setup',
     releases.filter((r) => !/^native-/i.test(r.tag_name)),
@@ -279,8 +278,9 @@ export function portalInfo(releases) {
   const androidApkUniversal = buildFileEntry('android-apk-universal', releases);
   const iosIpa = buildFileEntry('ios-ipa', releases);
 
+  // Installed Windows apps compare this with their own version, and tell of an update.
   const primaryVersion =
-    windowsPrevious.version ||
+    windowsSetup.version ||
     parseTagVersion(releases[0]?.tag_name) ||
     '1.16.6';
   const primaryPublishedAt =
@@ -350,6 +350,9 @@ export async function handleWavlyDownload(req, res, next) {
 
   if (!fileKind || parsed.searchParams.get('info') === '1') {
     const payload = portalInfo(releases);
+    // The iPhone app asks here too, and a new Windows app is no update for it.
+    if (/iPhone|iPad/i.test(req.headers?.['user-agent'] ?? '')) payload.version = payload.versions.ios;
+    res.setHeader('Vary', 'User-Agent');
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
