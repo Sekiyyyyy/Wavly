@@ -11,13 +11,13 @@ const android = release('v1.16.8', 'Wavly-Android-Universal.apk', 'Wavly-Android
 const native = release('native-v1.16.9', 'SHA256SUMS.txt', 'Wavly-1.16.9-windows-x86_64-Setup.exe', 'Wavly-1.16.9-windows-x86_64.exe');
 
 describe('portalInfo', () => {
-  it('offers the Rust app, tells the Tauri app of it, and keeps the last Tauri app', () => {
+  it('offers the Rust app without announcing it to the Tauri app', () => {
     const info = portalInfo([tauri, android, native].sort(compareSemverDesc));
     expect(info.versions).toMatchObject({ windows: '1.16.9', android: '1.16.8' });
     expect(info.files.windowsSetup.name).toBe('Wavly-1.16.9-windows-x86_64-Setup.exe');
     expect(info.files.windowsPortable.name).toBe('Wavly-1.16.9-windows-x86_64.exe');
     expect(info.files.windowsPrevious).toMatchObject({ ready: true, version: '1.16.6', name: 'Wavly-Setup.exe' });
-    expect(info.version).toBe('1.16.9');
+    expect(info.version).toBe('1.16.6');
   });
 
   it('stays as it was without a Rust release', () => {

@@ -268,7 +268,8 @@ function buildFileEntry(kind, releases) {
 /** What `/api/download?info=1` answers. `releases` are sorted, newest version first. */
 export function portalInfo(releases) {
   const windowsSetup = buildFileEntry('windows-setup', releases);
-  // The last Tauri app, which has features the Rust app still lacks.
+  // The last Tauri app, which has features the Rust app still lacks. Until it has them all,
+  // installed Windows apps are not told of the Rust one: they compare `version` with their own.
   const windowsPrevious = buildFileEntry(
     'windows-setup',
     releases.filter((r) => !/^native-/i.test(r.tag_name)),
@@ -278,9 +279,8 @@ export function portalInfo(releases) {
   const androidApkUniversal = buildFileEntry('android-apk-universal', releases);
   const iosIpa = buildFileEntry('ios-ipa', releases);
 
-  // Installed Windows apps compare this with their own version, and tell of an update.
   const primaryVersion =
-    windowsSetup.version ||
+    windowsPrevious.version ||
     parseTagVersion(releases[0]?.tag_name) ||
     '1.16.6';
   const primaryPublishedAt =
