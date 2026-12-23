@@ -15,10 +15,12 @@ interface DownloadFileInfo {
 
 interface DownloadPortalInfo {
   version: string;
+  versions?: { windows: string };
   publishedAt: string | null;
   files: {
     windowsSetup: DownloadFileInfo;
     windowsPortable: DownloadFileInfo;
+    windowsPrevious?: DownloadFileInfo & { version: string | null };
     androidApk: DownloadFileInfo;
     androidApkUniversal?: DownloadFileInfo;
     iosIpa?: DownloadFileInfo;
@@ -210,6 +212,7 @@ export default function DownloadPage() {
 
   const winSetupInfo = portalInfo?.files.windowsSetup;
   const winPortableInfo = portalInfo?.files.windowsPortable;
+  const winPreviousInfo = portalInfo?.files.windowsPrevious;
   const androidInfo = portalInfo?.files.androidApk;
   const androidUniversalInfo = portalInfo?.files.androidApkUniversal;
   const iosInfo = portalInfo?.files.iosIpa;
@@ -222,7 +225,7 @@ export default function DownloadPage() {
     androidUniversalInfo?.ready && androidUniversalInfo.url ? androidUniversalInfo.url : '';
   const iosHref = config.iosIpaUrl || (iosInfo?.ready && iosInfo.url ? iosInfo.url : '');
 
-  const version = portalInfo?.version || config.appVersion.windows;
+  const version = portalInfo?.versions?.windows || portalInfo?.version || config.appVersion.windows;
   const publishedLabel = formatDate(portalInfo?.publishedAt);
 
   const windowsFilename = winSetupInfo?.name || 'Wavly-Setup.exe';
@@ -359,6 +362,18 @@ export default function DownloadPage() {
               loading={loading}
               onRefresh={() => void loadInfo()}
             />
+            {winPreviousInfo?.ready && winPreviousInfo.url && (
+              <PackageRow
+                icon={<WindowsMark size={17} />}
+                title={`Windows ${winPreviousInfo.version}`}
+                detail="Versi sebelumnya, dengan Listen Together, AutoMix & video musik"
+                filename={winPreviousInfo.name ?? 'Wavly-Setup.exe'}
+                sizeBytes={winPreviousInfo.size}
+                href={winPreviousInfo.url}
+                loading={loading}
+                onRefresh={() => void loadInfo()}
+              />
+            )}
           </div>
         </section>
 

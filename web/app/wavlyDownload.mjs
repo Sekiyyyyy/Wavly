@@ -149,7 +149,7 @@ function matchAsset(assets, kind) {
     );
   }
   if (kind === 'windows-portable') {
-    return assets.find((a) => /portable.*\.exe$/i.test(a.name)) || null;
+    return assets.find((a) => /portable.*\.exe$|-windows-x86_64\.exe$/i.test(a.name)) || null;
   }
   if (kind === 'android-apk') {
     return (
@@ -179,10 +179,10 @@ function matchAsset(assets, kind) {
 
 function parseTagVersion(tag) {
   if (!tag || typeof tag !== 'string') return null;
-  return tag.replace(/^(?:win|android|ios)-/i, '').replace(/^v/i, '');
+  return tag.replace(/^(?:win|android|ios|native)-/i, '').replace(/^v/i, '');
 }
 
-function compareSemverDesc(a, b) {
+export function compareSemverDesc(a, b) {
   const pa = (parseTagVersion(a?.tag_name) || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = (parseTagVersion(b?.tag_name) || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i++) {
@@ -265,6 +265,64 @@ function buildFileEntry(kind, releases) {
   };
 }
 
+/** What `/api/download?info=1` answers. `releases` are sorted, newest version first. */
+export function portalInfo(releases) {
+  const windowsSetup = buildFileEntry('windows-setup', releases);
+  // The Tauri app compares `version` with its own. The Rust app is a separate program that still
+  // lacks some of its features, so it is offered here but not announced there as an update.
+  const windowsPrevious = buildFileEntry(
+    'windows-setup',
+    releases.filter((r) => !/^native-/i.test(r.tag_name)),
+  );
+  const windowsPortable = buildFileEntry('windows-portable', releases);
+  const androidApk = buildFileEntry('android-apk', releases);
+  const androidApkUniversal = buildFileEntry('android-apk-universal', releases);
+  const iosIpa = buildFileEntry('ios-ipa', releases);
+
+  const primaryVersion =
+    windowsPrevious.version ||
+    parseTagVersion(releases[0]?.tag_name) ||
+    '1.16.6';
+  const primaryPublishedAt =
+    windowsSetup.publishedAt ||
+    releases[0]?.published_at ||
+    null;
+
+  return {
+    version: primaryVersion,
+    versions: {
+      windows: windowsSetup.version || primaryVersion,
+      android: androidApk.version || '1.16.3',
+      ios: iosIpa.version || '1.16.3',
+    },
+    publishedAt: primaryPublishedAt,
+    files: {
+      windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
+      windowsPortable: {
+        ready: windowsPortable.ready,
+        name: windowsPortable.name,
+        size: windowsPortable.size,
+        url: windowsPortable.url,
+      },
+      windowsPrevious: {
+        ready: windowsPrevious.source === 'cloud' && windowsPrevious.version !== windowsSetup.version,
+        name: windowsPrevious.name,
+        size: windowsPrevious.size,
+        url: windowsPrevious.downloadUrl ?? null,
+        version: windowsPrevious.version,
+      },
+      androidApk: { ready: androidApk.ready, name: androidApk.name, size: androidApk.size, url: androidApk.url },
+      androidApkUniversal: {
+        ready: androidApkUniversal.ready,
+        name: androidApkUniversal.name,
+        size: androidApkUniversal.size,
+        url: androidApkUniversal.url,
+      },
+      iosIpa: { ready: iosIpa.ready, name: iosIpa.name, size: iosIpa.size, url: iosIpa.url },
+    },
+  };
+}
+
 /**
  * Shared Node HTTP / Vercel Serverless handler for `/api/download`:
  * - GET /api/download?info=1 -> JSON metadata & ready status for all installers
@@ -291,48 +349,7 @@ export async function handleWavlyDownload(req, res, next) {
   const releases = await getRecentReleases();
 
   if (!fileKind || parsed.searchParams.get('info') === '1') {
-    const windowsSetup = buildFileEntry('windows-setup', releases);
-    const windowsPortable = buildFileEntry('windows-portable', releases);
-    const androidApk = buildFileEntry('android-apk', releases);
-    const androidApkUniversal = buildFileEntry('android-apk-universal', releases);
-    const iosIpa = buildFileEntry('ios-ipa', releases);
-
-    const primaryVersion =
-      windowsSetup.version ||
-      parseTagVersion(releases[0]?.tag_name) ||
-      '1.16.6';
-    const primaryPublishedAt =
-      windowsSetup.publishedAt ||
-      releases[0]?.published_at ||
-      null;
-
-    const payload = {
-      version: primaryVersion,
-      versions: {
-        windows: windowsSetup.version || primaryVersion,
-        android: androidApk.version || '1.16.3',
-        ios: iosIpa.version || '1.16.3',
-      },
-      publishedAt: primaryPublishedAt,
-      files: {
-        windowsSetup: { ready: windowsSetup.ready, name: windowsSetup.name, size: windowsSetup.size, url: windowsSetup.url },
-        windowsPortable: {
-          ready: windowsPortable.ready,
-          name: windowsPortable.name,
-          size: windowsPortable.size,
-          url: windowsPortable.url,
-        },
-        androidApk: { ready: androidApk.ready, name: androidApk.name, size: androidApk.size, url: androidApk.url },
-        androidApkUniversal: {
-          ready: androidApkUniversal.ready,
-          name: androidApkUniversal.name,
-          size: androidApkUniversal.size,
-          url: androidApkUniversal.url,
-        },
-        iosIpa: { ready: iosIpa.ready, name: iosIpa.name, size: iosIpa.size, url: iosIpa.url },
-      },
-    };
-
+    const payload = portalInfo(releases);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
