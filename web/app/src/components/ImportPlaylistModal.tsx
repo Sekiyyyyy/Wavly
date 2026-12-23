@@ -280,14 +280,14 @@ export function ImportPlaylistModal({
 
   return (
     <div
-      className="fixed inset-0 z-[calc(var(--z-web-chrome)+30)] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[calc(var(--z-web-chrome)+30)] grid place-items-center bg-black/50 p-4 backdrop-blur-xl"
       onClick={() => !busy && onClose()}
       role="dialog"
       aria-modal="true"
       aria-labelledby="wavly-import-heading"
     >
       <div
-        className="relative flex max-h-[82vh] w-full max-w-[500px] flex-col overflow-hidden rounded-[18px] border border-white/[0.09] bg-[#111116] shadow-[0_32px_90px_rgba(0,0,0,0.82)]"
+        className="relative flex max-h-[82vh] w-full max-w-[500px] flex-col overflow-hidden rounded-[18px] border border-(--panel-stroke) wavly-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -405,7 +405,7 @@ export function ImportPlaylistModal({
                     setError(null);
                   }}
                   placeholder="Paste playlist or album URL…"
-                  className="min-w-0 flex-1 bg-transparent type-body-reduced text-primary placeholder:text-tertiary outline-none"
+                  className="min-w-0 flex-1 border-0 bg-transparent type-body-reduced text-primary placeholder:text-tertiary outline-none"
                 />
                 {url && !busy && (
                   <button

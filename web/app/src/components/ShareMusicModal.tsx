@@ -178,14 +178,14 @@ export function ShareMusicModal() {
 
   return (
     <div
-      className="fixed inset-0 z-(--z-modal) flex items-end justify-center bg-black/72 p-0 backdrop-blur-md md:items-center md:p-5"
+      className="fixed inset-0 z-(--z-modal) flex items-end justify-center bg-black/50 p-0 backdrop-blur-xl md:items-center md:p-5"
       onClick={close}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Share Song"
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] border border-white/[0.1] bg-[#131318] shadow-[0_28px_84px_rgba(0,0,0,0.75)] md:max-h-[86vh] md:max-w-[760px] md:rounded-[20px]"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] border border-(--panel-stroke) wavly-dialog md:max-h-[86vh] md:max-w-[760px] md:rounded-[20px]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile grab handle */}

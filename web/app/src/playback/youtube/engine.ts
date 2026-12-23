@@ -1,3 +1,4 @@
+import { usePreferences } from '@/state/preferences';
 import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
 import { buildSabrFormat } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
@@ -462,7 +463,7 @@ export class YouTubeEngine {
     });
   }
 
-  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, avoiding DRC renditions. */
+  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, or lowest to save data, avoiding DRC renditions. */
   private selectAudio(player: shaka.Player): { label: string; stats: Omit<StreamStats, 'mode'> } {
     const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
     const statsOf = (t: shaka.extern.Track) => ({
@@ -472,10 +473,11 @@ export class YouTubeEngine {
       sampleRateHz: t.audioSamplingRate,
       channels: t.channelsCount,
     });
+    const order = usePreferences.getState().dataSaver ? -1 : 1;
     for (const codec of this.preferredCodecs) {
       const best = tracks
         .filter((t) => t.audioCodec?.startsWith(codec))
-        .sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
+        .sort((a, b) => order * ((b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth)))[0];
       if (best) {
         if (!best.active) player.selectVariantTrack(best, true);
         const itag = (best.originalAudioId ?? '').split('-')[0];

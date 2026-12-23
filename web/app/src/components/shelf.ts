@@ -35,5 +35,5 @@ export const shelfKinds: Record<ShelfKind, string> = {
   // C
   video: '[--rows:1] [--row-gap:24px] [--xs-width:200px] [--cols-s:3] [--cols-m:4] [--cols-l:5] [--cols-xl:5]',
   // H
-  circle: '[--rows:1] [--row-gap:24px] [--xs-width:118px] [--cols-s:6] [--cols-m:8] [--cols-l:10] [--cols-xl:10]',
+  circle: '[--rows:1] [--row-gap:24px] [--xs-width:118px] [--cols-s:4] [--cols-m:5] [--cols-l:7] [--cols-xl:8]',
 };

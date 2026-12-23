@@ -1,3 +1,5 @@
+import { usePreferences } from '@/state/preferences';
+
 /**
  * The square sizes YouTube Music's own pages request. googleusercontent
  * resizes on demand, and answers bursts of uncached sizes with 429 (measured:
@@ -17,7 +19,8 @@ const RESIZABLE = /googleusercontent\.com|ggpht\.com/;
 export function sizedArtwork(url: string, cssPx: number, aspect = 1): string {
   if (!RESIZABLE.test(url) || Math.abs(aspect - 1) > 0.01) return url;
   const dpr = Math.min(typeof window === 'undefined' ? 1.5 : window.devicePixelRatio || 1, 1.5);
-  const needed = cssPx * dpr;
+  const { artwork } = usePreferences.getState();
+  const needed = cssPx * dpr * (artwork === 'low' ? 0.5 : artwork === 'highest' ? 2.5 : 1);
   const size = SQUARE_SIZES.find((s) => s >= needed) ?? SQUARE_SIZES[SQUARE_SIZES.length - 1]!;
   return artworkAtPixels(url, size);
 }

@@ -6,6 +6,7 @@ import { Artwork } from '@/components/music/Artwork';
 import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { PanelClose } from './PanelClose';
 
 // The panel's square buttons: AutoPlay (the key colour when on) and the options menu.
 const square = 'grid size-7 place-items-center rounded-[6px] text-secondary hover:bg-quinary aria-pressed:text-key';
@@ -103,7 +104,7 @@ function Row({
 }
 
 /** Apple's Up Next (report §7), over the three-tier queue: what's next, then AutoPlay's section. */
-export function UpNext({ onBackToLyrics }: { onBackToLyrics?: () => void }) {
+export function UpNext({ onBackToLyrics, inPanel = false }: { onBackToLyrics?: () => void; inPanel?: boolean }) {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const localAutoplay = usePlayer((s) => s.autoplay);
@@ -144,7 +145,7 @@ export function UpNext({ onBackToLyrics }: { onBackToLyrics?: () => void }) {
 
   return (
     <>
-      <div className="flex items-center gap-1.5 px-5 pt-[23px] pb-3">
+      <div className="flex h-[54px] flex-none items-center gap-1 pr-3 pl-[18px]">
         <h3 className="flex-1 type-title-2-emphasized">Up Next</h3>
         {onBackToLyrics && (
           <button
@@ -173,6 +174,7 @@ export function UpNext({ onBackToLyrics }: { onBackToLyrics?: () => void }) {
         <button className={square} aria-label="Playback options" aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)}>
           <MoreHorizontal size={16} />
         </button>
+        {inPanel && <PanelClose />}
         {anchor && (
           <Menu anchor={anchor} onClose={close} label="Playback options">
             <MenuHeader>Crossfade</MenuHeader>
@@ -187,7 +189,7 @@ export function UpNext({ onBackToLyrics }: { onBackToLyrics?: () => void }) {
           </Menu>
         )}
       </div>
-      {playingFrom && <p className="truncate px-5 pb-2 type-callout text-secondary">Playing from {playingFrom}</p>}
+      {playingFrom && <p className="truncate px-5 pb-2 type-callout text-secondary">From {playingFrom}</p>}
 
       {upcoming.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-20 text-center type-callout text-secondary">

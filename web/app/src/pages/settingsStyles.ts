@@ -1,25 +1,27 @@
 /*
- * Grouped inset rows, the settings idiom the app uses elsewhere: the
- * Extension, Settings, Discord and Listen Together pages.
+ * The settings idiom of the app: every row a card of its own below a title, as in
+ * the Windows app. Settings, Discord and Listen Together share it.
  */
 
-const row = 'relative flex items-center justify-between px-4 py-[11px] type-title-3 hairline-[16px]';
-const integration = 'relative grid items-center gap-x-3 px-4 py-[11px] type-title-3 hairline-[52px]';
+const row = 'relative flex min-h-12 items-center justify-between px-[15px] py-[11px] type-[500_13.5px/18px]';
+const integration = 'relative grid min-h-12 items-center gap-x-3 px-[15px] py-[11px] type-[500_13.5px/18px]';
 const field = 'w-[220px] flex-none rounded-[8px] border-0 bg-quaternary px-2.5 py-[5px] type-body text-primary';
 
 export const settingsUi = {
-  /** The page title and its rows as one column, centred in the page. */
-  centered: 'mx-auto max-w-[calc(640px+2*var(--body-gutter))]',
-  body: 'mx-(--body-gutter) mt-5 mb-[120px] max-w-[640px]',
-  group: 'overflow-hidden rounded-[10px] bg-quinary',
-  sectionHeader: 'mx-4 mt-7 mb-2 type-subhead-emphasized uppercase text-secondary',
-  footer: 'mx-4 mt-2 type-callout text-secondary',
+  /** The page title and its rows as one column. */
+  centered: 'mx-auto max-w-[calc(860px+2*var(--body-gutter))]',
+  body: 'mx-(--body-gutter) mt-2 mb-[120px]',
+  group: 'flex flex-col gap-2 [&>*:not([data-note])]:rounded-[13px] [&>*:not([data-note])]:border-0 [&>*:not([data-note])]:bg-quinary',
+  sectionHeader: 'mt-8 mb-3 type-title-2-emphasized text-primary first:mt-6',
+  footer: 'mt-2.5 px-1 type-body-tall text-secondary',
+  /** A line of explanation between the rows of a group. */
+  note: 'px-1 pb-1 type-body-tall text-secondary',
 
   row,
   /** A row holding a switch, a select or a field: the whole row is its label. */
   controlRow: `${row} cursor-pointer gap-4`,
   rowText: 'flex flex-col gap-0.5',
-  rowDetail: 'type-callout text-secondary',
+  rowDetail: 'type-body-tall font-normal text-secondary',
   value: 'inline-flex items-center gap-1.5 text-right type-body-reduced text-secondary',
   dot: 'size-2 rounded-full bg-green',
 
@@ -46,7 +48,7 @@ export const settingsUi = {
   inlineLink: 'text-key',
 
   switch: [
-    'relative h-[22px] w-[38px] flex-none cursor-pointer appearance-none rounded-[11px] bg-quaternary transition-[background-color] duration-200 checked:bg-green',
+    'relative h-[22px] w-[38px] flex-none cursor-pointer appearance-none rounded-[11px] bg-quaternary transition-[background-color] duration-200 checked:bg-key',
     'after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(0_0_0/0.3)] after:transition-[translate] after:duration-200 checked:after:translate-x-4',
   ].join(' '),
   input: field,

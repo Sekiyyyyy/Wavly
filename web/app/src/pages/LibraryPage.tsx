@@ -5,6 +5,7 @@ import {
   Copy,
   ExternalLink,
   HardDriveDownload,
+  Heart,
   Loader2,
   Pencil,
   Play,
@@ -48,8 +49,8 @@ function formatPlaylistDuration(playlist: LocalPlaylist): string | null {
   const totalMin = Math.round(totalSec / 60);
   const hours = Math.floor(totalMin / 60);
   const mins = totalMin % 60;
-  if (hours > 0) return `${hours} jam ${mins} mnt`;
-  return `${Math.max(1, totalMin)} mnt`;
+  if (hours > 0) return `${hours} hr ${mins} min`;
+  return `${Math.max(1, totalMin)} min`;
 }
 
 /**
@@ -66,7 +67,6 @@ export default function LibraryPage() {
   const liked = useLocalLibrary((s) => s.liked);
   const history = useLocalLibrary((s) => s.history);
   const playlists = useLocalLibrary((s) => s.playlists);
-  const createPlaylist = useLocalLibrary((s) => s.createPlaylist);
   const createPlaylistWithTracks = useLocalLibrary((s) => s.createPlaylistWithTracks);
   const deletePlaylist = useLocalLibrary((s) => s.deletePlaylist);
   const clearHistory = useLocalLibrary((s) => s.clearHistory);
@@ -85,7 +85,6 @@ export default function LibraryPage() {
   const playlistsError = useConnectedAccounts((s) => s.playlistsError);
   const fetchConnectedPlaylists = useConnectedAccounts((s) => s.fetchConnectedPlaylists);
 
-  const [newName, setNewName] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [syncingKey, setSyncingKey] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
@@ -106,7 +105,7 @@ export default function LibraryPage() {
       setShareModal({ name: pl.name, shareUrl: res.shareUrl, shareId: res.shareId });
       window.setTimeout(() => setCopiedShareLink(false), 2200);
     } else {
-      setShareError(res.error ?? 'Gagal membuat link share playlist.');
+      setShareError(res.error ?? 'Could not create the link.');
     }
   };
 
@@ -125,9 +124,9 @@ export default function LibraryPage() {
 
   const handleDeletePlaylist = async (pl: LocalPlaylist, redirectAfter: boolean) => {
     const ok = await confirm({
-      title: 'Hapus playlist?',
-      message: `Playlist "${pl.name}" (${pl.tracks.length} lagu) akan dihapus permanen dari library lokalmu.`,
-      confirmLabel: 'Hapus Playlist',
+      title: 'Delete playlist?',
+      message: `Playlist "${pl.name}" (${pl.tracks.length} songs) will be gone from your library for good.`,
+      confirmLabel: 'Delete',
       danger: true,
     });
     if (!ok) return;
@@ -198,7 +197,7 @@ export default function LibraryPage() {
             type="button"
             onClick={() => openEditPlaylistModal(playlist.id)}
             className="group relative size-[176px] flex-none cursor-pointer overflow-hidden rounded-[14px] border border-white/[0.1] bg-quinary shadow-[0_14px_38px_rgba(0,0,0,0.45)] max-sm:size-[144px]"
-            title="Edit cover & detail playlist"
+            title="Edit cover and details"
           >
             <PlaylistCover coverImage={playlist.coverImage} tracks={playlist.tracks} iconSize={48} className="size-full" />
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
@@ -208,7 +207,7 @@ export default function LibraryPage() {
           </button>
 
           <div className="min-w-0 flex-1">
-            <p className="type-caption-2 font-semibold uppercase tracking-[0.08em] text-tertiary">Playlist Lokal</p>
+            <p className="type-caption-2 font-semibold uppercase tracking-[0.08em] text-tertiary">Playlist</p>
             <h1 className="mt-1 break-words type-[800_32px/38px] tracking-[-0.025em] text-primary max-sm:type-[800_24px/30px]">
               {playlist.name}
             </h1>
@@ -216,7 +215,7 @@ export default function LibraryPage() {
               <p className="mt-2 max-w-[620px] type-body-reduced text-secondary">{playlist.description}</p>
             )}
             <p className="mt-2 type-callout text-secondary">
-              {playlist.tracks.length} {playlist.tracks.length === 1 ? 'lagu' : 'lagu'}
+              {playlist.tracks.length} {playlist.tracks.length === 1 ? 'song' : 'songs'}
               {durationText ? ` · ${durationText}` : ''}
             </p>
 
@@ -229,7 +228,7 @@ export default function LibraryPage() {
                     className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[10px] bg-key px-4 type-callout-emphasized text-white transition-all hover:brightness-110 active:scale-[0.98]"
                   >
                     <Play size={14} fill="currentColor" />
-                    <span>Putar</span>
+                    <span>Play</span>
                   </button>
                   {playlist.tracks.length > 1 && (
                     <button
@@ -238,7 +237,7 @@ export default function LibraryPage() {
                       className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-white/[0.1] bg-white/[0.05] px-3.5 type-callout-emphasized text-primary transition-colors hover:bg-white/[0.1]"
                     >
                       <Shuffle size={14} />
-                      <span>Acak</span>
+                      <span>Shuffle</span>
                     </button>
                   )}
                 </>
@@ -247,7 +246,7 @@ export default function LibraryPage() {
                 type="button"
                 disabled={sharingPlaylist}
                 onClick={() => void handleShareLocalPlaylist(playlist)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-key/35 bg-nav-selected px-3.5 type-callout-emphasized text-key transition-colors hover:bg-key/20 disabled:opacity-60"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-white/[0.1] bg-white/[0.05] px-3.5 type-callout-emphasized text-primary transition-colors hover:bg-white/[0.1] disabled:opacity-60"
               >
                 {sharingPlaylist ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
                 <span>Share</span>
@@ -266,7 +265,7 @@ export default function LibraryPage() {
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3.5 type-callout-emphasized text-secondary transition-colors hover:border-red/40 hover:bg-red/10 hover:text-red"
               >
                 <Trash2 size={14} />
-                <span>Hapus</span>
+                <span>Delete</span>
               </button>
             </div>
             {shareError && (
@@ -277,17 +276,17 @@ export default function LibraryPage() {
 
         {shareModal && (
           <div
-            className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/70 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/50 p-4 backdrop-blur-xl"
             onClick={() => setShareModal(null)}
           >
             <div
-              className="w-full max-w-[460px] rounded-[20px] border border-divider bg-tertiary p-5 shadow-[0_24px_64px_rgba(0,0,0,0.65)]"
+              className="w-full max-w-[460px] rounded-[20px] border border-divider wavly-dialog p-5"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="type-title-3-emphasized text-primary">Share Playlist</h3>
-                  <p className="type-caption-1 text-tertiary">Siapa saja dengan link ini bisa membuka &amp; menyimpan &ldquo;{shareModal.name}&rdquo;.</p>
+                  <p className="type-caption-1 text-tertiary">Anyone with this link can open and save &ldquo;{shareModal.name}&rdquo;.</p>
                 </div>
                 <button
                   type="button"
@@ -309,7 +308,7 @@ export default function LibraryPage() {
                   className="inline-flex h-7 flex-none cursor-pointer items-center gap-1 rounded-pill bg-key px-3 type-caption-1 font-semibold text-white hover:brightness-110"
                 >
                   {copiedShareLink ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copiedShareLink ? 'Disalin' : 'Copy'}</span>
+                  <span>{copiedShareLink ? 'Copied' : 'Copy'}</span>
                 </button>
               </div>
               <div className="mt-4 flex justify-end gap-2">
@@ -323,7 +322,7 @@ export default function LibraryPage() {
                   className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-divider bg-quinary px-4 type-callout-medium text-primary hover:bg-quaternary"
                 >
                   <ExternalLink size={14} />
-                  <span>Lihat Halaman Publik</span>
+                  <span>Open the public page</span>
                 </button>
               </div>
             </div>
@@ -332,8 +331,8 @@ export default function LibraryPage() {
 
         {playlist.tracks.length === 0 ? (
           <EmptyState
-            title="Playlist ini masih kosong"
-            detail="Klik menu ⋯ di lagu mana saja lalu pilih Add to Playlist untuk mulai mengisi."
+            title="This playlist is empty"
+            detail="Choose Add to Playlist in the menu of any song to fill it."
           />
         ) : (
           <div className={seeAllTracks}>
@@ -456,78 +455,62 @@ export default function LibraryPage() {
   }
 
   if (section === 'playlists') {
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!newName.trim()) {
-        useUi.getState().openCreatePlaylistModal({ navigateAfter: true });
-        return;
-      }
-      const pl = createPlaylist(newName.trim());
-      setNewName('');
-      navigate(`/library/playlist/${encodeURIComponent(pl.id)}`);
-    };
+    const headerButton =
+      'grid size-8 cursor-pointer place-items-center rounded-full text-secondary transition-colors hover:bg-quinary hover:text-primary';
 
     return (
       <>
-        <PageHeader title="Your Playlists" />
-        <div className="px-(--body-gutter) pt-3 pb-8">
-          <div className="mb-6 flex flex-wrap items-center gap-2.5">
-            <form onSubmit={handleSubmit} className="flex min-w-[240px] max-w-[440px] flex-1 items-center gap-2">
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Nama playlist baru…"
-                className="h-9 flex-1 rounded-[10px] border border-white/[0.1] bg-quinary px-3.5 type-body-reduced text-primary placeholder:text-tertiary outline-none focus:border-white/30"
-              />
-              <button
-                type="submit"
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] bg-key px-4 type-callout-emphasized text-white transition-all hover:brightness-110 active:scale-[0.98]"
-              >
-                <Plus size={15} strokeWidth={2.4} />
-                <span>Create</span>
-              </button>
-            </form>
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-4 type-callout-emphasized text-primary transition-colors hover:bg-white/[0.09]"
-            >
-              <Upload size={14} strokeWidth={2.2} className="text-secondary" />
-              <span>Import Playlist</span>
-            </button>
-          </div>
+        <PageHeader title="Library">
+          <button type="button" className={headerButton} aria-label="Import playlist" title="Import playlist" onClick={() => setImportOpen(true)}>
+            <Upload size={17} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className={headerButton}
+            aria-label="Create playlist"
+            title="Create playlist"
+            onClick={() => useUi.getState().openCreatePlaylistModal({ navigateAfter: true })}
+          >
+            <Plus size={19} strokeWidth={2} />
+          </button>
+        </PageHeader>
+        <div className="px-(--body-gutter) pt-5 pb-8">
           {importOpen && <ImportPlaylistModal onClose={() => setImportOpen(false)} />}
 
-          {playlists.length === 0 && !hasConnectedPlatform ? (
-            <EmptyState
-              title="No playlists yet"
-              detail="Create a local playlist above or use Add to Playlist from any track menu — stored right on your device."
-            />
-          ) : playlists.length > 0 ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6">
+            <PrefetchLink to="/library/songs" className="group flex flex-col gap-2.5">
+              <span className="grid aspect-square w-full place-items-center rounded-[12px] bg-[linear-gradient(135deg,#6d2a4d,#a8405f)] text-white transition-[filter] group-hover:brightness-110">
+                <Heart size={46} fill="currentColor" strokeWidth={0} />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate type-body-emphasized text-primary">Liked Songs</span>
+                <span className="block type-callout text-secondary">
+                  {liked.length} {liked.length === 1 ? 'song' : 'songs'}
+                </span>
+              </span>
+            </PrefetchLink>
               {playlists.map((pl) => (
                 <div
                   key={pl.id}
-                  className="group relative flex flex-col rounded-[14px] border border-white/[0.07] bg-white/[0.03] p-3.5 transition-colors hover:border-white/[0.15] hover:bg-white/[0.05]"
+                  className="group relative flex flex-col"
                 >
-                  <PrefetchLink to={`/library/playlist/${encodeURIComponent(pl.id)}`} className="flex flex-1 flex-col gap-3">
+                  <PrefetchLink to={`/library/playlist/${encodeURIComponent(pl.id)}`} className="flex flex-1 flex-col gap-2.5">
                     <PlaylistCover
                       coverImage={pl.coverImage}
                       tracks={pl.tracks}
                       iconSize={40}
-                      className="aspect-square w-full rounded-[10px]"
+                      className="aspect-square w-full rounded-[12px]"
                     />
                     <div className="min-w-0">
-                      <div className="truncate type-title-3-emphasized text-primary">{pl.name}</div>
+                      <div className="truncate type-body-emphasized text-primary">{pl.name}</div>
                       {pl.description && <div className="mt-0.5 truncate type-caption-1 text-tertiary">{pl.description}</div>}
                       <div className="mt-0.5 type-callout text-secondary">
-                        {pl.tracks.length} {pl.tracks.length === 1 ? 'lagu' : 'lagu'}
+                        {pl.tracks.length} {pl.tracks.length === 1 ? 'song' : 'songs'}
                       </div>
                     </div>
                   </PrefetchLink>
 
-                  <div className="absolute top-5 right-5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
+                  <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -535,7 +518,7 @@ export default function LibraryPage() {
                         e.stopPropagation();
                         openEditPlaylistModal(pl.id);
                       }}
-                      title="Edit nama & cover"
+                      title="Edit name and cover"
                       aria-label={`Edit ${pl.name}`}
                       className="grid size-7 cursor-pointer place-items-center rounded-[8px] bg-black/75 text-white/85 backdrop-blur-md transition-colors hover:bg-black hover:text-white"
                     >
@@ -548,8 +531,8 @@ export default function LibraryPage() {
                         e.stopPropagation();
                         void handleDeletePlaylist(pl, false);
                       }}
-                      title="Hapus playlist"
-                      aria-label={`Hapus ${pl.name}`}
+                      title="Delete playlist"
+                      aria-label={`Delete ${pl.name}`}
                       className="grid size-7 cursor-pointer place-items-center rounded-[8px] bg-black/75 text-white/85 backdrop-blur-md transition-colors hover:bg-red hover:text-white"
                     >
                       <Trash2 size={13} />
@@ -557,11 +540,10 @@ export default function LibraryPage() {
                   </div>
                 </div>
               ))}
-            </div>
-          ) : null}
+          </div>
 
           {hasConnectedPlatform && (
-            <section className={playlists.length > 0 ? 'mt-10' : 'mt-2'}>
+            <section className="mt-10">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="type-title-3-emphasized text-primary">From Connected Accounts</h2>

@@ -160,8 +160,12 @@ function MatchingPeople({ query }: { query: string }) {
   );
 }
 
+const FILTERS = ['All', 'Songs', 'Videos', 'Albums', 'Artists', 'Playlists'] as const;
+
 function Results({ query }: { query: string }) {
   const search = useSearch(query);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
+  useEffect(() => setFilter('All'), [query]);
   if (search.isError) return <LoadError error={search.error} onRetry={() => void search.refetch()} />;
   if (!search.data) return <ResultsSkeleton />;
   const results = search.data;
@@ -174,10 +178,24 @@ function Results({ query }: { query: string }) {
       </>
     );
   }
+  const all = filter === 'All';
   return (
     <>
-      <MatchingPeople query={query} />
-      {results.top.length > 0 && (
+      <nav className="mx-(--body-gutter) flex gap-2 overflow-x-auto pt-5 pb-1 [scrollbar-width:none]" aria-label="Kind of result">
+        {FILTERS.filter((name) => name === 'All' || shelves.some((s) => s.title === name)).map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={filter === name}
+            onClick={() => setFilter(name)}
+            className="h-8 flex-none cursor-pointer rounded-pill bg-quinary px-4 type-callout-medium text-primary transition-colors [box-shadow:var(--field-edge)] hover:bg-quaternary aria-pressed:bg-key aria-pressed:text-white"
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      {all && <MatchingPeople query={query} />}
+      {all && results.top.length > 0 && (
         <section aria-label="Top Results">
           <h2 className={sectionTitle}>Top Results</h2>
           <div className={topGrid}>
@@ -187,7 +205,7 @@ function Results({ query }: { query: string }) {
           </div>
         </section>
       )}
-      <Shelves shelves={shelves} />
+      <Shelves shelves={all ? shelves : shelves.filter((s) => s.title === filter)} />
     </>
   );
 }

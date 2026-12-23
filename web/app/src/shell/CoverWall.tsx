@@ -5,6 +5,7 @@ import { artworkAtPixels } from '@/lib/artwork';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { usePlayer } from '@/state/player';
+import { usePreferences } from '@/state/preferences';
 import { useTheme } from '@/state/theme';
 
 /**
@@ -40,8 +41,9 @@ export function useAmbientCover(): string | null {
 /** What the glass panels stand in front of. */
 export function CoverWall() {
   const surface = useTheme((s) => s.surface);
+  const wall = usePreferences((s) => s.coverWall);
   const cover = useAmbientCover();
-  const url = surface === 'glass' ? cover : null;
+  const url = surface === 'glass' && wall ? cover : null;
   const [r, g, b] = useArtworkColor(url)?.rgb ?? [0, 0, 0];
   // Bright covers get a stronger veil, as strong as grey text on glass needs.
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;

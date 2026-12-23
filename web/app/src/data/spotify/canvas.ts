@@ -1,3 +1,4 @@
+import { onReducedMotion, reducedMotion } from '@/state/preferences';
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
@@ -11,15 +12,8 @@ export const useSpotifySettings = create<{ canvas: boolean; setCanvas: (on: bool
   persist((set) => ({ canvas: true, setCanvas: (canvas) => set({ canvas }) }), { name: 'wavly:spotify', version: 1 }),
 );
 
-const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      reducedMotion?.addEventListener('change', onChange);
-      return () => reducedMotion?.removeEventListener('change', onChange);
-    },
-    () => reducedMotion?.matches ?? false,
-  );
+  return useSyncExternalStore(onReducedMotion, reducedMotion);
 }
 
 /** Save-Data, or a cellular link where the browser says so (Network Information API, Chromium only). */

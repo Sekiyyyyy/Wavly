@@ -27,16 +27,16 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-black/50 backdrop-blur-xl" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="flex max-h-[min(720px,calc(100vh-48px))] w-[min(520px,calc(100vw-32px))] animate-zoom flex-col rounded-[14px] bg-page shadow-glass"
+        className="flex max-h-[min(720px,calc(100vh-48px))] w-[min(520px,calc(100vw-32px))] animate-zoom flex-col rounded-[18px] wavly-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="Lyric settings"
       >
         <header className="flex items-center justify-between px-5 pt-[18px] pb-2">
           <h2 className="type-title-2-emphasized">Lyrics</h2>
-          <button className="grid size-[30px] place-items-center rounded-full bg-[#333336] text-secondary" aria-label="Close" onClick={onClose}>
+          <button className="grid size-[30px] place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary" aria-label="Close" onClick={onClose}>
             <X size={16} />
           </button>
         </header>

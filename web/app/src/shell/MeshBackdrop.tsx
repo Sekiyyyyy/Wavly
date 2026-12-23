@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { meshPalette, type Rgb } from '@/lib/meshPalette';
+import { onReducedMotion, reducedMotion } from '@/state/preferences';
 
 /*
  * The 2D fallback's banding is broken up by a subtle film of grain (bg-grain).
@@ -23,15 +24,8 @@ const FALLBACK_PALETTE: WavePalette = [
   [84, 52, 168],
 ];
 
-const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 function useReducedMotion(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      reducedMotion?.addEventListener('change', onChange);
-      return () => reducedMotion?.removeEventListener('change', onChange);
-    },
-    () => reducedMotion?.matches ?? false,
-  );
+  return useSyncExternalStore(onReducedMotion, reducedMotion);
 }
 
 function luma([r, g, b]: Rgb): number {

@@ -27,6 +27,7 @@ import { useUi } from '@/state/ui';
 import { useHasVideo, useVideo } from '@/state/video';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel } from './LyricsPanel';
+import { LyricTools } from './LyricTools';
 import { MeshBackdrop } from './MeshBackdrop';
 import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
@@ -237,6 +238,27 @@ export function FullScreenPlayer() {
 
   if (!nowPlaying) return null;
   const { videoId, title, artist } = nowPlaying;
+  const share = () => {
+    const shareTarget =
+      track ??
+      (nowPlaying
+        ? {
+            videoId: nowPlaying.videoId,
+            title: nowPlaying.title,
+            artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
+            album: null,
+            durationSec: nowPlaying.durationSec || null,
+            explicit: false,
+            thumbnail: nowPlaying.artworkUrl,
+            index: null,
+            plays: null,
+          }
+        : null);
+    if (shareTarget) {
+      setFullScreen(false);
+      useUi.getState().openShareMusicModal(shareTarget);
+    }
+  };
   const album = track?.album ?? null;
   // With a right-hand column; on narrow windows that column fills the screen and the controls sit under it, without the artwork.
   const column = showLyrics || showQueue;
@@ -271,9 +293,17 @@ export function FullScreenPlayer() {
       <button ref={close} className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <X size={20} />
       </button>
-      {/* The music video's quality, just inside the full-screen button. */}
+      <button
+        className={`${corner} top-4 ${document.fullscreenEnabled ? 'right-15' : 'right-5'}`}
+        aria-label="Share this song"
+        title="Share this song"
+        onClick={share}
+      >
+        <Share2 size={17} />
+      </button>
+      {/* The music video's quality, just inside the buttons. */}
       {video && (
-        <VideoQuality className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`} />
+        <VideoQuality className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-25' : ' right-15'}`} />
       )}
       {document.fullscreenEnabled && (
         <button
@@ -306,7 +336,7 @@ export function FullScreenPlayer() {
         >
           {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
           <div
-            className={`relative w-(--art) rounded-[10px] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
+            className={`relative w-(--art) rounded-[14px] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
               video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
             }${playing ? '' : ' scale-92'}${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}
           >
@@ -383,35 +413,6 @@ export function FullScreenPlayer() {
               className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
               size={17}
             />
-            <button
-              type="button"
-              onClick={() => {
-                const shareTarget =
-                  track ??
-                  (nowPlaying
-                    ? {
-                        videoId: nowPlaying.videoId,
-                        title: nowPlaying.title,
-                        artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
-                        album: null,
-                        durationSec: nowPlaying.durationSec || null,
-                        explicit: false,
-                        thumbnail: nowPlaying.artworkUrl,
-                        index: null,
-                        plays: null,
-                      }
-                    : null);
-                if (shareTarget) {
-                  setFullScreen(false);
-                  useUi.getState().openShareMusicModal(shareTarget);
-                }
-              }}
-              className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
-              aria-label="Share aesthetic music card"
-              title="Share aesthetic music card"
-            >
-              <Share2 size={15} />
-            </button>
             {track && (
               <TrackMenu
                 track={track}
@@ -451,6 +452,7 @@ export function FullScreenPlayer() {
       >
         {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
       </button>
+      {showLyrics && <LyricTools above className={`absolute bottom-[21px] left-15 z-1 transition-opacity duration-300${hidden}`} />}
       {/* Up Next, with the speaker beside it: the level slides in over Up Next, as it does in the pill. */}
       <div
         className={`group/actions absolute right-5 bottom-5 z-1 flex items-center [--volume-gap:36px] transition-opacity duration-300${hidden}`}

@@ -80,7 +80,7 @@ export default function ReplayPage() {
               onClick={() => setPeriod(p.id)}
               className={`h-7 cursor-pointer rounded-pill px-3 type-callout-medium transition-colors ${
                 period === p.id
-                  ? 'bg-pill-bg text-pill'
+                  ? 'bg-quaternary text-primary [box-shadow:var(--field-edge)]'
                   : 'text-secondary hover:text-primary'
               }`}
             >
@@ -149,7 +149,7 @@ export default function ReplayPage() {
               <div className="min-w-0 flex-1">
                 <p className="type-caption-2 font-semibold uppercase tracking-[0.08em] text-secondary">Top Artist</p>
                 <p
-                  className="mt-1 truncate font-[800] text-[19px] leading-tight tracking-[-0.02em] text-primary"
+                  className="mt-1 truncate font-[800] text-[17px] leading-tight tracking-[-0.02em] text-primary"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
                   {summary.topArtist?.name ?? '—'}

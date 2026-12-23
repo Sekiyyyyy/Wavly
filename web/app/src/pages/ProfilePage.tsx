@@ -142,7 +142,7 @@ function EditProfileSheet({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#16161b]/95 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+        className="w-full max-w-[480px] overflow-hidden rounded-[20px] border border-(--panel-stroke) wavly-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-3">
@@ -338,7 +338,7 @@ function PeopleSpotlightModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[460px] overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#16161b]/95 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+        className="w-full max-w-[460px] overflow-hidden rounded-[20px] border border-(--panel-stroke) wavly-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-4 py-3">
@@ -427,7 +427,7 @@ function FollowListModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[400px] overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#16161b]/95 shadow-2xl backdrop-blur-2xl"
+        className="w-full max-w-[400px] overflow-hidden rounded-[20px] border border-(--panel-stroke) wavly-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">

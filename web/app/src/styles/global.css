@@ -266,6 +266,14 @@
   }
 }
 
+/* A dialog. The scrim below it blurs the page, which shows through. */
+@utility wavly-dialog {
+  background-color: var(--dialog-bg);
+  box-shadow:
+    var(--dialog-edge),
+    0 28px 80px var(--dialogShadowColor);
+}
+
 /* Behind the glass panels: the theme's own light, the blurred cover, and a veil that keeps text readable. */
 @utility wavly-wall {
   position: absolute;
@@ -423,29 +431,6 @@
   }
 }
 
-/*
- * The phone's lyric typeface (SF Pro Display, app/src/main/res/font), cut to
- * Latin, Greek and Cyrillic. Other scripts fall through to DM Sans and the
- * system fonts. Its own family name, so a copy installed on a Mac can't stand in.
- */
-@font-face {
-  font-family: 'Wavly SF Pro Display';
-  src: url('../assets/fonts/sf-pro-display-regular.woff2') format('woff2');
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+0000-024F, U+0259, U+02B0-036F, U+0370-03FF, U+0400-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF,
-    U+2100-214F, U+2190-21FF, U+2212, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: 'Wavly SF Pro Display';
-  src: url('../assets/fonts/sf-pro-display-bold.woff2') format('woff2');
-  font-weight: 700;
-  font-display: block;
-  unicode-range: U+0000-024F, U+0259, U+02B0-036F, U+0370-03FF, U+0400-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF,
-    U+2100-214F, U+2190-21FF, U+2212, U+FEFF, U+FFFD;
-}
-
 @layer base {
   *,
   *::before,
@@ -588,6 +573,16 @@
   :focus,
   :focus-visible {
     outline: none;
+  }
+
+  /* The same as below, asked for in Settings. */
+  html[data-reduce-motion] *,
+  html[data-reduce-motion] *::before,
+  html[data-reduce-motion] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 
   @media (prefers-reduced-motion: reduce) {

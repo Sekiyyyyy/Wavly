@@ -88,14 +88,14 @@ export function CreatePlaylistModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[calc(var(--z-web-chrome)+35)] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[calc(var(--z-web-chrome)+35)] grid place-items-center bg-black/50 p-4 backdrop-blur-xl"
       onClick={close}
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-playlist-title"
     >
       <div
-        className="relative flex w-full max-w-[490px] flex-col overflow-hidden rounded-[18px] border border-white/[0.1] bg-[#121218] shadow-[0_28px_80px_rgba(0,0,0,0.8)]"
+        className="relative flex w-full max-w-[490px] flex-col overflow-hidden rounded-[18px] border border-(--panel-stroke) wavly-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">

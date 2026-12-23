@@ -18,7 +18,7 @@ export function SidePanel() {
       aria-label={panel === 'up-next' ? 'Up Next' : 'Lyrics'}
     >
       {panel === 'up-next' ? (
-        <UpNext />
+        <UpNext inPanel />
       ) : (
         <Suspense fallback={null}>
           <LyricsPanel />

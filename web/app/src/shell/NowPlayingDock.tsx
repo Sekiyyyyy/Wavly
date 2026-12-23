@@ -28,6 +28,7 @@ import { useLyrics } from '@/lyrics/useLyrics';
 import { useLocalLibrary } from '@/state/localLibrary';
 import { useOfflineLibrary } from '@/state/offlineLibrary';
 import { getPlayhead, usePlayer } from '@/state/player';
+import { usePreferences } from '@/state/preferences';
 import { useUi } from '@/state/ui';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { albumPageFor } from './nowPlayingLinks';
@@ -150,7 +151,7 @@ export function NowPlayingDock() {
     if (!rightDockOpen || !hasSync || allLines.length === 0 || fullScreen || sidePanel !== null) return;
     const sync = () => {
       const sec = getPlayhead()?.sec ?? 0;
-      const ms = sec * 1000 + 200;
+      const ms = sec * 1000 + 200 + usePreferences.getState().lyricOffsetMs;
       let idx = 0;
       for (let i = 0; i < allLines.length; i++) {
         const s = allLines[i]?.startMs;

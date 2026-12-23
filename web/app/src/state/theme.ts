@@ -18,7 +18,7 @@ export const WAVLY_THEMES: WavlyThemeMeta[] = [
   {
     id: 'dynamic',
     name: 'Dynamic Cover',
-    description: 'Cover-derived wash over deep matte panels.',
+    description: 'Washed in the colors of the cover',
     dark: true,
     frameBg: '#070709',
     panelBg: '#121216',
@@ -29,7 +29,7 @@ export const WAVLY_THEMES: WavlyThemeMeta[] = [
   {
     id: 'obsidian',
     name: 'Obsidian',
-    description: 'Pure OLED black with zero background tint.',
+    description: 'Pure black, for OLED screens',
     dark: true,
     frameBg: '#000000',
     panelBg: '#0d0d10',
@@ -40,7 +40,7 @@ export const WAVLY_THEMES: WavlyThemeMeta[] = [
   {
     id: 'vinyl',
     name: 'Warm Vinyl',
-    description: 'Espresso charcoal with soft amber accents.',
+    description: 'Espresso with soft amber',
     dark: true,
     frameBg: '#0e0b09',
     panelBg: '#171310',
@@ -51,7 +51,7 @@ export const WAVLY_THEMES: WavlyThemeMeta[] = [
   {
     id: 'pearl',
     name: 'Pearl Light',
-    description: 'Warm-paper daylight surfaces without glare.',
+    description: 'Warm paper for daylight',
     dark: false,
     frameBg: '#e7e5e0',
     panelBg: '#faf9f6',

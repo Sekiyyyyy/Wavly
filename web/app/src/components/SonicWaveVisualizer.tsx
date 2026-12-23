@@ -1,3 +1,4 @@
+import { reducedMotion } from '@/state/preferences';
 import { useEffect, useRef } from 'react';
 
 export interface SonicWaveVisualizerProps {
@@ -22,7 +23,7 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reducedMotion();
     let raf = 0;
     let phase = 0;
     let energy = active ? 1 : 0.28;
@@ -71,7 +72,7 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
 
       const minInterval = active ? 33 : 50; // ~30 fps playing, ~20 fps idle breathing (same visual smoothness, low CPU/RAM)
       if (lastDraw && now - lastDraw < minInterval) {
-        if (!reducedMotion) raf = requestAnimationFrame(draw);
+        if (!still) raf = requestAnimationFrame(draw);
         return;
       }
       lastDraw = now;
@@ -79,7 +80,7 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
       const w = canvas.width;
       const h = canvas.height;
       if (w < 2 || h < 2) {
-        if (!reducedMotion) raf = requestAnimationFrame(draw);
+        if (!still) raf = requestAnimationFrame(draw);
         return;
       }
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -122,7 +123,7 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
       }
       ctx.globalAlpha = 1;
 
-      if (!reducedMotion && active) {
+      if (!still && active) {
         raf = requestAnimationFrame(draw);
       }
     };
@@ -131,7 +132,7 @@ export function SonicWaveVisualizer({ active = false, mode = 'hero', className }
       if (document.hidden) {
         cancelAnimationFrame(raf);
         raf = 0;
-      } else if (!reducedMotion && active && !raf) {
+      } else if (!still && active && !raf) {
         lastDraw = 0;
         raf = requestAnimationFrame(draw);
       }

@@ -1,17 +1,18 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { ArrowDown, Check, ChevronDown, Languages, Loader2, Minus, Settings2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCanvas } from '@/data/spotify/canvas';
-import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
-import type { SourceState } from '@/lyrics/repository';
-import { enabledSources, useLyricsSettings } from '@/lyrics/settings';
-import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
+import { useLyricsSettings } from '@/lyrics/settings';
+import { sourceById } from '@/lyrics/sources';
 import { translateTtmlToIndonesian, type TranslationOutcome } from '@/lyrics/translate';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { getAudio, getPlayhead, isIframePlayback, usePlayer } from '@/state/player';
-import { LyricsSettings } from './LyricsSettings';
+import { usePreferences } from '@/state/preferences';
+import { writeTtml } from '@/lyrics/ttml';
+import { LyricTools } from './LyricTools';
+import { PanelClose } from './PanelClose';
 
 type AmLyricsElement = HTMLElement & {
   currentTime: number;
@@ -36,19 +37,17 @@ const AUTO_RETURN_IDLE_MS = 3200;
 
 /**
  * am-lyrics' own footer offers to fetch from its own providers; ours decide.
- * We also hide am-lyrics' internal English-only translation toggle because Wavly
- * provides automatic Indonesian translation controlled directly from the header.
+ * Its header goes too: the source and the Indonesian lines are chosen in LyricTools.
  */
 const HIDE_FOOTER =
   '.lyrics-footer { visibility: hidden !important; pointer-events: none !important; }' +
-  ' button[aria-label="Toggle translation"] { display: none !important; }';
+  ' .lyrics-header { display: none !important; }';
 
 /** Make Indonesian translation subtitles crisp and readable beneath every lyric line. */
 const TRANSLATION_STYLE =
   '.lyrics-translation-container { opacity: 0.72; font-weight: 500; letter-spacing: -0.005em; margin-top: 3px; }';
 
-/** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
-const LYRIC_FONT = "'Wavly SF Pro Display', 'DM Sans', system-ui, sans-serif";
+const LYRIC_FONT = "'DM Sans', system-ui, sans-serif";
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;
@@ -78,8 +77,10 @@ const FAR_LINES =
   ':not(.prev-2):not(.prev-3):not(.next-2):not(.next-3):not(.lyrics-gap) { opacity: 0.46; }';
 
 const FULL_SIZE =
-  ':host([data-full]) .lyrics-container { --lyplus-font-size-base: var(--wavly-lyric-size, 34px);' +
-  ' --am-lyrics-line-height: 1.2; --am-lyrics-line-spacing: calc(var(--wavly-lyric-size, 34px) * 0.7);' +
+  // --lyric-scale: the text size chosen in Settings (state/preferences.ts).
+  ':host(:not([data-full])) .lyrics-container { --lyplus-font-size-base: calc(22px * var(--lyric-scale, 1)); }' +
+  ':host([data-full]) .lyrics-container { --lyplus-font-size-base: calc(var(--wavly-lyric-size, 34px) * var(--lyric-scale, 1));' +
+  ' --am-lyrics-line-height: 1.2; --am-lyrics-line-spacing: calc(var(--wavly-lyric-size, 34px) * var(--lyric-scale, 1) * 0.7);' +
   ' --lyrics-scroll-padding-top: 30%; --am-lyrics-inline-padding: 0px; }';
 
 /**
@@ -98,6 +99,7 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId);
+  const offsetMs = usePreferences((s) => s.lyricOffsetMs);
 
   const returnToActiveLine = useCallback(() => {
     if (returnTimerRef.current !== null) {
@@ -159,7 +161,7 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
         }
         setUserScrolledAway(false);
         programmaticGuardUntilRef.current = performance.now() + 900;
-        usePlayer.getState().seek(timestamp / 1000);
+        usePlayer.getState().seek(Math.max(0, timestamp - usePreferences.getState().lyricOffsetMs) / 1000);
       }
     };
     el.addEventListener('line-click', onLineClick);
@@ -277,6 +279,9 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
     const iframeMode = isIframePlayback();
     const el = element.current;
     if ((!audio && !iframeMode) || !el) return;
+    const show = (ms: number) => {
+      el.currentTime = Math.max(0, ms + offsetMs);
+    };
     if (mixing || iframeMode) {
       const start = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
       const clock = new LyricClock(start * 1000);
@@ -293,9 +298,9 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
         last = sec;
         if (head?.paused) {
           clock.hold(Math.trunc(sec * 1000), now);
-          el.currentTime = Math.trunc(sec * 1000);
+          show(Math.trunc(sec * 1000));
         } else {
-          el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+          show(clock.frame(now, Math.trunc(sec * 1000), now, discontinuity));
         }
         frame = requestAnimationFrame(tick);
       };
@@ -323,7 +328,7 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
       frame = 0;
       if (document.hidden) return;
       const now = performance.now();
-      el.currentTime = clock.frame(now, Math.trunc(audio.currentTime * 1000), now, discontinuity);
+      show(clock.frame(now, Math.trunc(audio.currentTime * 1000), now, discontinuity));
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
@@ -331,7 +336,7 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
       frame = 0;
       const ms = audio.currentTime * 1000;
       clock.hold(ms, performance.now());
-      el.currentTime = ms;
+      show(ms);
     };
     const resume = () => {
       cancelAnimationFrame(frame);
@@ -366,7 +371,7 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
       audio.removeEventListener('pause', hold);
       audio.removeEventListener('play', resume);
     };
-  }, [deck, videoId, ttml, mixing]);
+  }, [deck, videoId, ttml, mixing, offsetMs]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -390,124 +395,6 @@ function LyricsView({ ttml, showTranslation, full }: { ttml: string; showTransla
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-const NO_STATES: Partial<Record<LyricsSourceId, SourceState>> = {};
-
-/** Header bar: provider picker, Indonesian translation toggle, and lyric settings. */
-function ProviderPicker({
-  current,
-  full,
-  translating,
-  translationState,
-}: {
-  current: LyricsSourceId | null;
-  full: boolean;
-  translating: boolean;
-  translationState: TranslationOutcome | null;
-}) {
-  const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
-  const states = useLyricsUi((s) => s.states[videoId]) ?? NO_STATES;
-  const picked = useLyricsUi((s) => s.picked[videoId]);
-  const pick = useLyricsUi((s) => s.pick);
-  const autoTranslateId = useLyricsSettings((s) => s.autoTranslateId);
-  const setAutoTranslateId = useLyricsSettings((s) => s.setAutoTranslateId);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [settings, setSettings] = useState(false);
-  const close = useCallback(() => setAnchor(null), []);
-  const label = current ? sourceById(current)?.label : 'Lyrics';
-
-  const langTag =
-    translationState?.translated && translationState.detectedLanguage
-      ? `${translationState.detectedLanguage.toUpperCase()} → ID`
-      : translationState?.isIndonesian
-        ? 'ID'
-        : 'ID';
-
-  return (
-    <div
-      className={
-        full
-          ? 'flex items-center justify-between pb-1 opacity-75 transition-opacity duration-200 group-hover/panel:opacity-100 focus-within:opacity-100'
-          : 'flex items-center justify-between px-4 pt-4 pb-1'
-      }
-    >
-      <button
-        className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 type-callout-emphasized text-secondary hover:bg-quinary"
-        aria-haspopup="menu"
-        onClick={(e) => setAnchor(e.currentTarget)}
-      >
-        <span>{label}</span>
-        <ChevronDown size={14} />
-      </button>
-
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          className={`inline-flex h-7 items-center gap-1.5 rounded-pill px-2.5 type-caption-1 font-semibold transition-colors ${
-            autoTranslateId
-              ? 'bg-quaternary text-primary'
-              : 'text-secondary hover:bg-quinary hover:text-primary'
-          }`}
-          aria-pressed={autoTranslateId}
-          aria-label={autoTranslateId ? 'Disable Indonesian lyric translation' : 'Translate lyrics to Indonesian'}
-          title={
-            translationState?.isIndonesian
-              ? 'Lyrics are already in Indonesian'
-              : autoTranslateId
-                ? 'Auto-translate to Indonesian (ON)'
-                : 'Auto-translate to Indonesian (OFF)'
-          }
-          onClick={() => setAutoTranslateId(!autoTranslateId)}
-        >
-          {translating ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />}
-          <span>{langTag}</span>
-        </button>
-
-        <button
-          className="grid size-7 place-items-center rounded-[8px] text-secondary hover:bg-quinary"
-          aria-label="Lyric settings"
-          onClick={() => setSettings(true)}
-        >
-          <Settings2 size={16} />
-        </button>
-      </div>
-
-      {anchor && (
-        <Menu anchor={anchor} placement="below-end" onClose={close} label="Lyrics provider">
-          <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
-            Best available
-          </MenuItem>
-          <MenuSeparator />
-          <MenuHeader>Providers</MenuHeader>
-          {enabledSources().map((id) => {
-            const state = states[id];
-            return (
-              <MenuItem
-                key={id}
-                checked={picked === id}
-                trailing={
-                  state === 'pending' ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : state === 'found' ? (
-                    <Check size={13} />
-                  ) : state === 'missing' ? (
-                    <Minus size={13} />
-                  ) : undefined
-                }
-                onSelect={() => (close(), pick(videoId, id))}
-              >
-                {sourceById(id)?.label}
-              </MenuItem>
-            );
-          })}
-          <MenuSeparator />
-          <MenuItem onSelect={() => (close(), setSettings(true))}>Lyric Settings…</MenuItem>
-        </Menu>
-      )}
-      {settings && <LyricsSettings onClose={() => setSettings(false)} />}
     </div>
   );
 }
@@ -564,17 +451,17 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
     sourceTtml: string;
     outcome: TranslationOutcome;
   } | null>(null);
-  const [translating, setTranslating] = useState(false);
 
-  const rawTtml = result?.ttml ?? null;
+  // Without the sweep a line lights up as a whole, which is what lyrics timed by line do.
+  const sweep = usePreferences((s) => s.lyricSweep);
+  const rawTtml = useMemo(
+    () => (!result ? null : sweep || !result.wordSynced ? result.ttml : writeTtml(result.lines.map((l) => ({ ...l, words: [] })))),
+    [result, sweep],
+  );
 
   useEffect(() => {
-    if (!rawTtml || !autoTranslateId) {
-      setTranslating(false);
-      return;
-    }
+    if (!rawTtml || !autoTranslateId) return;
     let active = true;
-    setTranslating(true);
     translateTtmlToIndonesian(rawTtml)
       .then((outcome) => {
         if (!active) return;
@@ -583,9 +470,6 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
       .catch(() => {
         if (!active) return;
         setTranslationState(null);
-      })
-      .finally(() => {
-        if (active) setTranslating(false);
       });
     return () => {
       active = false;
@@ -605,12 +489,13 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
   return (
     <div className={full ? `${panel} ${fullSizes}` : panel}>
       {canvas && variant === 'panel' && <CanvasBackdrop url={canvas} />}
-      <ProviderPicker
-        current={result?.source ?? null}
-        full={full}
-        translating={translating}
-        translationState={activeOutcome}
-      />
+      {!full && (
+        <header className="flex h-[54px] flex-none items-center gap-2 pr-3 pl-[18px]">
+          <h3 className="flex-none type-title-2-emphasized text-primary">Lyrics</h3>
+          <LyricTools className="flex-1" />
+          <PanelClose />
+        </header>
+      )}
       {!hasTrack ? (
         <div className={empty}>
           <p className={emptyTitle}>No lyrics available</p>
@@ -625,12 +510,12 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
       ) : picked ? (
         <div className={empty}>
           <p className={emptyTitle}>Not on {sourceById(picked)?.label ?? 'this provider'}</p>
-          <p>This provider hasn’t got this song. Pick another, or Best available, in the list above.</p>
+          <p>This provider hasn’t got this song. Pick another, or Best available, in the list.</p>
         </div>
       ) : (
         <div className={empty}>
           <p className={emptyTitle}>No lyrics available</p>
-          <p>None of the lyric providers has this song. Try another in the list above.</p>
+          <p>None of the lyric providers has this song. Try another in the list.</p>
         </div>
       )}
     </div>

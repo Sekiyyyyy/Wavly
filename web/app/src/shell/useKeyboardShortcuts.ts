@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { usePlayer } from '@/state/player';
+import { getPlayhead, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 
 /** Typing in a field shouldn't trigger the player. */
@@ -26,8 +26,10 @@ function focusSearch(navigate: ReturnType<typeof useNavigate>) {
 
 /**
  * The web player's shortcuts, which Wavly matches (report §8): Space
- * play/pause; ⌘/Ctrl+→ / ← next/previous; ⌘/Ctrl+↑ / ↓ volume; ⌘/Ctrl+F or
- * "/" focuses search; Esc closes the full-screen player, else the side panel.
+ * play/pause; ⌘/Ctrl+→ / ← next/previous; Shift+→ / ← five seconds; ⌘/Ctrl+↑ / ↓
+ * volume; M mutes; L, Q and F open the lyrics, the queue and the full-screen
+ * player; ⌘/Ctrl+F, ⌘/Ctrl+K or "/" focuses search; Esc closes the full-screen
+ * player, else the side panel.
  */
 export function useKeyboardShortcuts() {
   const navigate = useNavigate();
@@ -37,7 +39,7 @@ export function useKeyboardShortcuts() {
       const player = usePlayer.getState();
       const command = event.metaKey || event.ctrlKey;
 
-      if (command && (event.key === 'f' || event.key === 'F')) {
+      if (command && /^[fk]$/i.test(event.key)) {
         event.preventDefault();
         return focusSearch(navigate);
       }
@@ -60,6 +62,25 @@ export function useKeyboardShortcuts() {
         if (ui.fullScreen) ui.setFullScreen(false);
         else if (ui.sidePanel) ui.closeSidePanel();
         return;
+      }
+      if (event.shiftKey && !command && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const at = getPlayhead()?.sec;
+        if (at === undefined) return;
+        event.preventDefault();
+        return player.seek(Math.max(0, at + (event.key === 'ArrowLeft' ? -5 : 5)));
+      }
+      if (!command && !event.shiftKey) {
+        const ui = useUi.getState();
+        switch (event.key) {
+          case 'm':
+            return player.toggleMute();
+          case 'l':
+            return ui.toggleSidePanel('lyrics');
+          case 'q':
+            return ui.toggleSidePanel('up-next');
+          case 'f':
+            return ui.setFullScreen(!ui.fullScreen);
+        }
       }
       if (!command) return;
       switch (event.key) {

@@ -25,7 +25,7 @@ export function ConfirmDialog() {
 
   return (
     <div
-      className="fixed inset-0 z-[calc(var(--z-web-chrome)+50)] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[calc(var(--z-web-chrome)+50)] grid place-items-center bg-black/50 p-4 backdrop-blur-xl"
       onClick={() => resolveConfirm(false)}
       role="alertdialog"
       aria-modal="true"
@@ -33,7 +33,7 @@ export function ConfirmDialog() {
       aria-describedby="wavly-confirm-msg"
     >
       <div
-        className="w-full max-w-[380px] overflow-hidden rounded-[16px] border border-white/[0.1] bg-[#13131A] p-5 shadow-[0_24px_70px_rgba(0,0,0,0.75)]"
+        className="w-full max-w-[380px] overflow-hidden rounded-[16px] border border-(--panel-stroke) wavly-dialog p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="wavly-confirm-title" className="type-title-3-emphasized text-primary">
