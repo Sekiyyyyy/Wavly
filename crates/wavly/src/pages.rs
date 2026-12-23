@@ -145,6 +145,7 @@ impl Desk {
             (Route::Settings, _) => self.settings(ui),
             (Route::Home(_), _) => self.home(ui, route, p),
             (Route::Downloads, _) => self.downloads_page(ui),
+            (Route::Party(invite), _) => self.party_page(ui, invite),
             (Route::Profile(name), _) if name.is_empty() && self.jobs.api.account.session().is_none() => self.profile_door(ui),
             (_, Some(Page::Profile(p))) => self.profile_page(ui, p),
             (_, Some(Page::Home(h))) => {
@@ -166,7 +167,7 @@ impl Desk {
                 _ => (),
             },
         };
-        if *route == Route::Settings {
+        if matches!(route, Route::Settings | Route::Party(_)) {
             return ui.with_max_width(TEXT, draw);
         }
         let most = if covers { f32::MAX } else { PAGE };
@@ -404,6 +405,9 @@ impl Desk {
         ui.painter().shadow(art, 12., 22., Color::black(0.3));
         let heart = ImageSet::default();
         self.hero_cover(ui, art, if h.liked { &heart } else { h.art }, h.round, if h.liked { Icon::Heart } else { Icon::Music });
+        if h.kind == "Album" && !self.v.rendering_old && !self.morph_hides_hero(ui.ctx.time) {
+            self.moving_cover(ui, art, h.rows.uri.to_owned(), ["", &join_artists(h.artists), h.title])
+        }
         let b = Rect { min: vec2(a.left() + z + gap, a.top()), max: a.max };
         let w = b.width();
         // From the bottom up, so that the buttons end where the cover does.

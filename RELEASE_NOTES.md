@@ -1,29 +1,20 @@
-# Wavly 1.16.9
+# Wavly 1.17.0
 
 ## What’s new
 
-- A native Rust app: no browser in it, one process
-- Lighter: it only draws what changes on the screen
-- Your likes, playlists and history come along
-- It takes those from the Wavly you have, and leaves that one as it is.
-- The layout you know: sidebar, floating player, Now Playing dock, Home with moods and quick access, Replay.
-- The full screen player with its liquid wave, and lyrics word by word with an Indonesian translation below foreign ones.
-- Search offers searches, songs and artists while you type. The results come with Enter.
-- Import of public playlists and albums from Spotify, Apple Music, Deezer, YouTube Music and SoundCloud, and of CSV, M3U and text files.
-- Sign in with Google: playlists, likes, history and statistics stay in step with the phone and the web. With a profile, people to follow, and links for your playlists.
-- YouTube Music, Spotify, Deezer, ListenBrainz and Last.fm can be connected, to bring playlists over and to report what you play.
-- Share a song as a picture: Aura, Glass, Vinyl or Poster, in three sizes, with lyrics if you like.
-- Ten sources of lyrics. Pick one for a song above its lyrics, or put them in your own order in the settings, with or without the Indonesian translation.
-- Back up the library to a file, and restore it.
-- Four looks (Dynamic Cover, Obsidian, Warm Vinyl, Pearl Light), each in Liquid Glass or Solid.
-- It draws nothing while another window covers it, and never more often than your screen shows a picture.
+Everything the older Wavly for Windows could do is here now:
 
-## Not in it yet
+- **Listen Together**: start a party, share its code or link, and hear the same music at the same moment on up to five devices, phones and the web included. The host can keep the controls. Parties run on a server whose address you enter on its page; Wavly runs none of its own yet.
+- **AutoMix**: finds the beat, the bars and the phrases of each song and goes over into the next one like a DJ, on the beat, at one tempo and with one bass at a time. Settings → Playback.
+- **Music videos** in the full screen player, up to 1080p, in step with the sound.
+- **Moving covers** where Apple Music has a clip of the album: in the Now Playing dock, in the full screen player and on album pages.
 
-Listen Together, AutoMix, music videos and moving covers. The Wavly you have (1.16.6) has them, stays installed, and both run next to each other.
+Also:
+
+- A sleep timer for the end of a song lets the song end, also with crossfade.
 
 ## Which file
 
-- `…-Setup.exe` installs it for your user. The other `.exe` runs without installing.
+- `…-Setup.exe` installs it for your user, over an older version. The other `.exe` runs without installing.
 - The files are not signed, so SmartScreen may ask: **More info**, then **Run anyway**. `SHA256SUMS.txt` has their checksums.
-- The source of this version is what the tag `native-v1.16.9` points at.
+- The source of this version is what the tag `native-v1.17.0` points at.

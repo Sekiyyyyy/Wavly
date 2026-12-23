@@ -44,7 +44,7 @@ fn normalize(text: &str) -> String {
     text.replace('&', " and ").replace(['「', '『', '【', '〈', '《', '〔', '['], "(").replace(['」', '』', '】', '〉', '》', '〕', ']'], ")")
 }
 /// Latin letters without their accents. Other scripts keep their marks.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let latin = |c: char| matches!(c, 'ı' | '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}');
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {

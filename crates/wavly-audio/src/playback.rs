@@ -1,6 +1,7 @@
 use crate::eq::{EqRuntime, EqShared, EQ_BANDS};
 #[cfg(target_os = "linux")]
 use crate::pulse;
+use crate::mix::{Maker, Mark, Plan};
 use crate::StreamDecoder;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 #[cfg(target_os = "linux")]
@@ -109,6 +110,16 @@ struct StreamQueue {
     generation: u64,
     target: u64,
     stop: bool,
+    /// The song to go over into, for the producer to fetch.
+    next: Option<(StreamDecoder, Plan, u64)>,
+    /// How many songs were gone over to.
+    song: u32,
+    /// Frames heard since the last jump, and what changes when more were.
+    heard: u64,
+    marks: VecDeque<Mark>,
+    /// Where the song is, in frames of its own, and how much faster than usual it plays.
+    at: f64,
+    faster: f64,
 }
 
 struct StreamShared {
@@ -121,6 +132,8 @@ struct StreamShared {
     gain: AtomicU32,
     /// Seconds from silence to full volume, and back.
     fade_secs: AtomicU32,
+    song: AtomicU32,
+    duration_ms: AtomicU64,
     eq: Arc<EqShared>,
 }
 
@@ -128,7 +141,6 @@ struct StreamInner {
     stream: Stream,
     shared: Arc<StreamShared>,
     out_rate: u32,
-    duration_ms: u64,
 }
 
 impl Drop for StreamInner {
@@ -140,22 +152,9 @@ impl Drop for StreamInner {
     }
 }
 
-fn run_stream_producer(
-    mut reader: StreamDecoder,
-    shared: Arc<StreamShared>,
-    out_rate: u32,
-    out_channels: u16,
-) {
-    let src_rate = reader.rate as u64;
-    let src_ch = reader.channels;
-    let dst_ch = out_channels as usize;
-    let dst_rate = out_rate as u64;
-    let limit = (out_rate as usize / 2).max(1) * dst_ch;
+fn run_stream_producer(mut maker: Maker, shared: Arc<StreamShared>, limit: usize) {
     let mut generation = 0;
-    let mut phase = 0;
-    let mut buf = Vec::new();
     let mut chunk = Vec::with_capacity(limit);
-    let mut packet = Ok(true);
     loop {
         let mut q = shared.queue.lock().unwrap();
         while !q.stop && generation == q.generation && (q.samples.len() >= limit || q.eof) {
@@ -164,48 +163,27 @@ fn run_stream_producer(
         if q.stop {
             return;
         }
-        let current = q.generation;
-        let target = q.target;
-        let space = limit - q.samples.len();
+        let (current, target, song) = (q.generation, q.target, q.song);
+        let space = limit.saturating_sub(q.samples.len());
+        let next = q.next.take();
         drop(q);
+        // Decode, resample and mix outside the callback's queue lock.
         if current != generation {
             generation = current;
-            buf.clear();
-            phase = 0;
-            packet = reader.seek(target.saturating_mul(src_rate) / dst_rate);
+            maker.seek(target, song);
         }
-        // Carry the last source frame and fractional phase across packet boundaries.
-        // Decode and resample outside the callback's queue lock.
-        if matches!(packet, Ok(true)) && phase / dst_rate + 1 >= (buf.len() / src_ch) as u64 {
-            buf.extend_from_slice(reader.samples());
-            packet = reader.advance();
+        if let Some((reader, plan, duration_ms)) = next {
+            maker.follow(reader, plan, duration_ms)
         }
-        let ready = matches!(packet, Ok(true));
         chunk.clear();
-        let frames = buf.len() / src_ch;
-        while chunk.len() < space {
-            let i = (phase / dst_rate) as usize;
-            if i >= frames || (ready && i + 1 == frames) {
-                break;
-            }
-            let frac = (phase % dst_rate) as f32 / dst_rate as f32;
-            for c in 0..dst_ch {
-                let sc = c % src_ch;
-                let a = buf[i * src_ch + sc];
-                let b = buf[(i + 1).min(frames - 1) * src_ch + sc];
-                chunk.push(a + (b - a) * frac);
-            }
-            phase += src_rate;
-        }
-        let used = (phase / dst_rate).min(frames as u64);
-        phase -= used * dst_rate;
-        buf.drain(..used as usize * src_ch);
+        let more = maker.make(&mut chunk, space);
         let mut q = shared.queue.lock().unwrap();
         if generation == q.generation {
             q.samples.extend(chunk.iter().copied());
-            if !ready && buf.is_empty() {
+            q.marks.extend(maker.marks.drain(..));
+            if !more {
                 // Stay asleep at EOF so repeat-one can seek back to the start.
-                q.error = packet.as_ref().err().cloned();
+                q.error = maker.error().cloned();
                 q.eof = true;
             }
         }
@@ -638,6 +616,8 @@ impl Player {
             volume: AtomicU32::new(initial_volume.clamp(0., 1.5).to_bits()),
             gain: AtomicU32::new(0.0f32.to_bits()),
             fade_secs: AtomicU32::new(FADE_SECS.to_bits()),
+            song: AtomicU32::new(0),
+            duration_ms: AtomicU64::new(duration_ms),
             eq,
         });
         let sh = shared.clone();
@@ -685,8 +665,21 @@ impl Player {
             output[..first].copy_from_slice(&a[..first]);
             output[first..count].copy_from_slice(&b[..count - first]);
             q.samples.drain(..count);
-            sh.position_out
-                .fetch_add((count / out_ch) as u64, Ordering::Relaxed);
+            let taken = (count / out_ch) as u64;
+            q.heard += taken;
+            q.at += taken as f64 * (1. + q.faster);
+            while let Some(m) = q.marks.front().copied().filter(|m| m.after <= q.heard) {
+                q.marks.pop_front();
+                q.at = m.at + (q.heard - m.after) as f64 * m.rate;
+                q.faster = m.rate - 1.;
+                if m.song != q.song {
+                    q.song = m.song;
+                    sh.duration_ms.store(m.duration_ms, Ordering::Relaxed);
+                    sh.position_out.store(q.at as u64, Ordering::Relaxed);
+                    sh.song.store(m.song, Ordering::Release)
+                }
+            }
+            sh.position_out.store(q.at as u64, Ordering::Relaxed);
             if q.eof && q.samples.is_empty() && playing_now {
                 sh.finished.store(true, Ordering::Relaxed);
             }
@@ -718,13 +711,13 @@ impl Player {
             }
         })?;
         let producer_shared = shared.clone();
-        thread::spawn(move || run_stream_producer(reader, producer_shared, out_rate, out_channels));
+        let maker = Maker::new(reader, out_rate, out_ch);
+        thread::spawn(move || run_stream_producer(maker, producer_shared, (out_rate as usize / 2).max(1) * out_ch));
         Ok(Self {
             inner: PlayerInner::Stream(StreamInner {
                 stream,
                 shared,
                 out_rate,
-                duration_ms,
             }),
             lost,
         })
@@ -784,7 +777,7 @@ impl Player {
     pub fn total_ms(&self) -> u64 {
         match &self.inner {
             PlayerInner::Full(f) => f.src_frames * 1000 / f.src_rate.max(1) as u64,
-            PlayerInner::Stream(s) => s.duration_ms,
+            PlayerInner::Stream(s) => s.shared.duration_ms.load(Ordering::Relaxed),
         }
     }
 
@@ -866,6 +859,23 @@ impl Player {
         }
     }
 
+    /// Goes over into another song as planned, unless somebody jumps in this one before that.
+    pub fn go_over(&self, next: StreamDecoder, plan: Plan, duration_ms: u64) {
+        if let PlayerInner::Stream(s) = &self.inner {
+            if let Ok(mut q) = s.shared.queue.lock() {
+                q.next = Some((next, plan, duration_ms));
+                s.shared.wake.notify_one()
+            }
+        }
+    }
+    /// How many songs this went over into. From the middle of a mix on it is the new one.
+    pub fn songs_done(&self) -> u32 {
+        match &self.inner {
+            PlayerInner::Full(_) => 0,
+            PlayerInner::Stream(s) => s.shared.song.load(Ordering::Acquire),
+        }
+    }
+
     /// Lets this song come in over `secs`, instead of at once.
     pub fn crossfade_in(&self, secs: f32) {
         if let PlayerInner::Stream(s) = &self.inner {
@@ -894,8 +904,9 @@ impl Player {
             }
             PlayerInner::Stream(s) => {
                 let target = ms * s.out_rate as u64 / 1000;
-                let total = if s.duration_ms > 0 {
-                    s.duration_ms * s.out_rate as u64 / 1000
+                let duration_ms = self.total_ms();
+                let total = if duration_ms > 0 {
+                    duration_ms * s.out_rate as u64 / 1000
                 } else {
                     target
                 };
@@ -906,6 +917,8 @@ impl Player {
                     .lock()
                     .map_err(|_| "audio queue unavailable")?;
                 q.samples.clear();
+                q.marks.clear();
+                (q.next, q.heard, q.at, q.faster) = (None, 0, target as f64, 0.);
                 s.shared.position_out.store(target, Ordering::Relaxed);
                 q.target = target;
                 q.eof = false;

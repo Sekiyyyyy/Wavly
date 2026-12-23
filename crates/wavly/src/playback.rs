@@ -83,12 +83,18 @@ impl Desk {
     /// Opens the full screen player, or closes it.
     pub fn expand_player(&mut self) {
         self.v.expanded ^= true;
-        self.v.fullscreen &= self.v.expanded
+        self.v.fullscreen &= self.v.expanded;
+        self.v.screen.picked = false
     }
     /// Cover of the current track.
     pub fn now_cover(&mut self, ui: &mut Ui, a: Rect) {
         let art = self.audio.now_playing.as_ref().map(|t| t.art.clone()).unwrap_or_default();
-        self.cover(ui, a, &art, false, Icon::Music)
+        self.cover(ui, a, &art, false, Icon::Music);
+        if let Some(t) = self.audio.now_playing.clone().filter(|t| t.album.is_some()) {
+            let album = t.album.as_ref().map_or("", |a| &a.name);
+            // Songs of one album mostly share their clip, but not always.
+            self.moving_cover(ui, a, t.uri.clone(), [&t.title, &t.artist_names, album])
+        }
     }
     /// Opens `pane` over the dock, or goes back to it.
     pub fn flip(&mut self, pane: Pane) {

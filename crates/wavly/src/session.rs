@@ -103,7 +103,6 @@ impl Desk {
         let player = Player::spawn_with(api, cache);
         let audio = player.snapshot();
         player.set_volume(prefs.volume);
-        player.send(PlayerCommand::SetCrossfade(extra.crossfade as u64 * 1000));
         player.equalizer().configure(extra.eq_config());
         player.send(PlayerCommand::SetOutput(extra.output.clone()));
         player.set_auto_advance(prefs.auto_advance);
@@ -142,6 +141,7 @@ impl Desk {
             v: View::default(),
             look: Look::default(),
         };
+        d.set_overlap();
         if language_first {
             d.save();
         }
@@ -203,13 +203,15 @@ impl Desk {
         }
         let a = self.player.snapshot();
         let p = &mut self.prefs;
-        if self.v.snapshot_ready {
+        // What a party plays, and how, is not how the listener left it.
+        let party = self.player.party().active() || a.context_uri == wavly_player::PARTY;
+        if self.v.snapshot_ready && !party {
             p.volume = a.volume;
             p.shuffle = a.shuffle;
             p.auto_advance = a.auto_advance;
             p.repeat = format!("{:?}", a.repeat).to_lowercase();
         }
-        if let Some(t) = &a.now_playing {
+        if let Some(t) = a.now_playing.as_ref().filter(|_| !party) {
             p.last_track_uri = t.uri.clone();
             p.last_context_uri = a.context_uri.clone();
             p.last_context_label = a.context_label.clone();
@@ -229,7 +231,7 @@ impl Desk {
         }
     }
     pub fn reload(&mut self, r: Route) {
-        if r == Route::Downloads {
+        if matches!(r, Route::Downloads | Route::Party(_)) {
             return;
         }
         if r == Route::Settings {
@@ -246,7 +248,7 @@ impl Desk {
     }
     pub fn ensure(&mut self, r: &Route) {
         let door = *r == Route::Profile(String::new()) && self.jobs.api.account.session().is_none();
-        if !matches!(r, Route::Settings | Route::Downloads) && !door
+        if !matches!(r, Route::Settings | Route::Downloads | Route::Party(_)) && !door
             && !self.pages.contains_key(r)
             && !self.loading.contains_key(r)
             && !self.errors.contains_key(r)
@@ -538,6 +540,7 @@ impl Desk {
     pub fn set_sleep_minutes(&mut self, ctx: &mut Context, minutes: u64) {
         let until = Instant::now() + Duration::from_secs(minutes * 60);
         self.v.sleep = Some(SleepTimer::Minutes { until, minutes });
+        self.set_overlap();
         ctx.toast(
             Some(Icon::Clock),
             &tf(
@@ -553,14 +556,23 @@ impl Desk {
             return;
         };
         self.v.sleep = Some(SleepTimer::EndOfTrack { uri });
+        self.set_overlap();
         ctx.toast(
             Some(Icon::Clock),
             tr("Sleep timer set for the end of this track"),
         );
         ctx.request_repaint();
     }
+    /// Tells the player how songs follow each other. One that somebody wants to fall asleep to the
+    /// end of has to have one.
+    pub fn set_overlap(&self) {
+        let ends = matches!(self.v.sleep, Some(SleepTimer::EndOfTrack { .. }));
+        self.player.send(PlayerCommand::SetCrossfade(if ends { 0 } else { self.extra.crossfade as u64 * 1000 }));
+        self.player.send(PlayerCommand::SetAutomix((self.extra.automix && !ends).then(|| self.extra.bars() as u32)))
+    }
     pub fn clear_sleep(&mut self, ctx: Option<&mut Context>) {
         self.v.sleep = None;
+        self.set_overlap();
         if let Some(c) = ctx {
             c.toast(Some(Icon::Clock), tr("Sleep timer turned off"));
             c.request_repaint();
@@ -629,7 +641,7 @@ impl Desk {
             SleepTimer::Minutes { until, minutes } => {
                 if Instant::now() >= until {
                     if self.audio.is_playing() {
-                        self.player.send(PlayerCommand::SetPaused(true));
+                        self.player.rest();
                     }
                     ended = true;
                 } else {
@@ -643,7 +655,7 @@ impl Desk {
                         && self.audio.duration_ms > 0
                         && self.audio.position_ms + 900 >= self.audio.duration_ms
                     {
-                        self.player.send(PlayerCommand::SetPaused(true));
+                        self.player.rest();
                         ended = true;
                     } else {
                         self.v.sleep = Some(SleepTimer::EndOfTrack { uri });
@@ -656,6 +668,7 @@ impl Desk {
             }
         }
         if ended {
+            self.set_overlap();
             if let Some(c) = ctx {
                 c.toast(Some(Icon::Moon), tr("Sleep timer ended"));
                 c.request_repaint();
@@ -967,6 +980,8 @@ impl Desk {
         self.touch_library();
         self.accounts_tick(ctx.input.focused);
         self.sleep_poll(Some(ctx));
+        self.party_tick(ctx);
+        self.screens_tick(ctx);
         ctx.quality = if self.extra.eco {
             Quality::Low
         } else {
@@ -1115,6 +1130,8 @@ impl Desk {
                 Event::Changed(result) => self.finish_change(ctx, result),
                 Event::Import(id, news) => self.import_news(ctx, id, news),
                 Event::Account(news) => self.account_news(ctx, news),
+                Event::Party(news) => self.party_news(ctx, news),
+                Event::Clip(key, clip) => self.clip_found(key, clip),
                 Event::CardArt(uri, picture) => self.card_art(ctx, &uri, picture),
                 Event::Card(done) => self.card_done(ctx, done),
                 Event::Offers(q, offers) => {

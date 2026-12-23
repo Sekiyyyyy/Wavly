@@ -24,6 +24,8 @@ pub enum Route {
     Lyrics(String),
     /// Somebody by their username, or the listener without one.
     Profile(String),
+    /// Listen Together, with an invite if there is one.
+    Party(String),
 }
 impl Route {
     pub fn home() -> Self {
@@ -45,6 +47,9 @@ impl Route {
     /// The page of a uri of this app, or of a link to YouTube.
     pub fn link(raw: &str) -> Option<Self> {
         let raw = raw.trim();
+        if wavly_core::party::parse_invite(raw).is_some() {
+            return Some(Self::Party(raw.into()));
+        }
         if let Some(name) = raw.strip_prefix(accounts::PERSON).or_else(|| raw.strip_prefix(wavly_core::account::WEB)?.strip_prefix("/u/")) {
             let name = wavly_core::account::username(name.split(['?', '/', '#']).next()?);
             return (!name.is_empty()).then_some(Self::Profile(name));
@@ -402,6 +407,13 @@ pub struct Extras {
     pub output: Option<String>,
     /// Seconds a song and the next one overlap.
     pub crossfade: u8,
+    /// Covers stay still, and videos are not shown, or only up to so many lines.
+    pub still_covers: bool,
+    pub no_video: bool,
+    pub video_height: u32,
+    /// Songs go over into each other on the beat, for at most so many bars.
+    pub automix: bool,
+    pub automix_bars: u8,
     pub audio_quality: AudioQuality,
     /// Change it with [`Desk::set_artwork`].
     pub artwork: ArtworkQuality,
@@ -421,6 +433,9 @@ pub struct Extras {
     pub lyric_off: Vec<lyrics::Source>,
     /// The first source wins even if it only has the time of whole lines.
     pub lyric_order_only: bool,
+    /// The name others see in a party, if not that of the account, and the server of parties.
+    pub party_name: String,
+    pub party_server: String,
     /// What was opened from the search.
     #[serde(default)]
     pub local_recent: Vec<RecentItem>,
@@ -481,6 +496,9 @@ pub const EQ_PRESETS: &[(&str, [f32; EQ_BANDS])] = &[
     ("Vocal Booster", [-1.0, -2.0, 0.0, 3.0, 3.0, 2.0]),
 ];
 impl Extras {
+    pub fn bars(&self) -> u8 {
+        if self.automix_bars == 0 { 16 } else { self.automix_bars }
+    }
     pub fn toggle_mute(&mut self, current: f32) -> f32 {
         if current > 0.0 {
             self.last_volume = Some(current);
@@ -597,6 +615,8 @@ pub struct View {
     pub import: Option<importer::Sheet>,
     pub import_id: u64,
     pub account: accounts::State,
+    pub party: together::State,
+    pub screen: screen::State,
     pub lyric_sheet: bool,
     pub share: Option<share::Sheet>,
     pub search_rect: Rect,
@@ -730,7 +750,7 @@ pub fn sidebar_index(route: &Route) -> Option<usize> {
         Route::Home(_) => Some(1),
         Route::Item(u, _) if u == LIKED => Some(4),
         Route::New => Some(2),
-        Route::Recents(_) | Route::Replay(_) => Some(3),
+        Route::Recents(_) | Route::Replay(_) | Route::Party(_) => Some(3),
         Route::Downloads => Some(5),
         Route::Files => Some(6),
         Route::Library(_) => Some(7),
@@ -846,6 +866,7 @@ mod tests {
     }
     #[test]
     fn links() {
+        assert_eq!(Route::link(" https://wavly-web.vercel.app/invite/abc123 "), Some(Route::Party("https://wavly-web.vercel.app/invite/abc123".into())));
         let link = |s: &str| Route::link(s).map(|r| r.uri().to_owned());
         assert_eq!(link("https://music.youtube.com/watch?v=lYBUbBu4W08&si=x").unwrap(), "wavly:track:lYBUbBu4W08");
         assert_eq!(link("https://youtu.be/lYBUbBu4W08?t=3").unwrap(), "wavly:track:lYBUbBu4W08");

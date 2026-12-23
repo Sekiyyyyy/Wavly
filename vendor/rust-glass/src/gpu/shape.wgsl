@@ -112,11 +112,11 @@ fn fs(in: VOut) -> @location(0) vec4f {
         // Clamp to visible texel centres so the driver padding cannot bleed in.
         let dims = textureDimensions(image);
         let xy = clamp(in.t, vec2f(0.5), s.uv.zw - 0.5);
-        // Full-range BT.709, matching the native video processor.
-        let y = textureSampleLevel(image, samp, xy / vec2f(dims), 0.0).r;
+        // BT.709 in the range of video, 16 to 235, as streams have it.
+        let y = (textureSampleLevel(image, samp, xy / vec2f(dims), 0.0).r - 16.0/255.0) * 255.0/219.0;
         let uv = vec2i(i32(xy.x * 0.5)*2, i32(dims.y / 3u * 2u) + i32(xy.y * 0.5));
-        let u = textureLoad(image, uv, 0).r - 128.0/255.0;
-        let v = textureLoad(image, uv + vec2i(1,0), 0).r - 128.0/255.0;
+        let u = (textureLoad(image, uv, 0).r - 128.0/255.0) * 255.0/224.0;
+        let v = (textureLoad(image, uv + vec2i(1,0), 0).r - 128.0/255.0) * 255.0/224.0;
         let rgb = clamp(vec3f(y + 1.5748*v, y - 0.187324*u - 0.468124*v, y + 1.8556*u), vec3f(0.), vec3f(1.));
         return vec4f(rgb, 1.) * s.color.a * clip_coverage(s.clip, p) * mask_coverage(s.mask, p);
     }

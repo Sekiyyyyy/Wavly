@@ -1,9 +1,11 @@
 //! Decoding and audio playback.
 
+pub mod beats;
 pub mod download;
 pub mod eq;
 pub mod flac;
 pub mod local;
+pub mod mix;
 pub mod ogg;
 pub mod playback;
 #[cfg(target_os = "linux")]

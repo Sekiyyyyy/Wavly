@@ -19,6 +19,7 @@ mod sung;
 #[cfg(windows)]
 mod taskbar;
 mod theme;
+mod together;
 mod verse;
 use rust_glass::winit::window::{Fullscreen, Window};
 mod changes;
@@ -29,6 +30,7 @@ mod native;
 mod offline;
 mod pages;
 mod playback;
+mod screen;
 mod session;
 mod share;
 #[cfg(windows)]
@@ -166,6 +168,11 @@ impl Wavly {
     fn shutdown(&mut self) {
         if let Some(d) = self.desk.as_mut() {
             d.save();
+            // The party goes on without this device. It would pause for everybody otherwise.
+            let party = d.player.party().clone();
+            if party.active() {
+                let _ = tokio::runtime::Handle::current().block_on(async { tokio::time::timeout(Duration::from_millis(700), party.leave()).await });
+            }
             d.player.stop();
             if let Some(r) = &d.presence {
                 r.clear()

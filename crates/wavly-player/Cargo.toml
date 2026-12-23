@@ -7,4 +7,8 @@ license.workspace = true
 [dependencies]
 wavly-core = { path = "../wavly-core" }
 wavly-audio = { path = "../wavly-audio" }
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+wavly-audio = { path = "../wavly-audio", features = ["lab"] }
+tempfile = "3"

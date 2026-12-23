@@ -19,6 +19,9 @@ pub enum Event {
     Changed(Result<Option<String>, &'static str>),
     Import(u64, importer::News),
     Account(accounts::News),
+    Party(together::News),
+    /// Where the clip for a cover is, if there is one.
+    Clip(String, Option<String>),
     /// The cover for a card, and its colors.
     CardArt(String, Option<share::Picture>),
     /// A card was saved or copied, or could not be.
@@ -114,7 +117,7 @@ impl Jobs {
                 _ => Page::List(load_playlist(api, u).await?),
             },
             Route::Recents(_) => Page::Recent(api.library.history()),
-            Route::Downloads | Route::Settings => return Err(CoreError::Status { status: 404, body: "not a page to load".into() }),
+            Route::Downloads | Route::Settings | Route::Party(_) => return Err(CoreError::Status { status: 404, body: "not a page to load".into() }),
             Route::Replay(period) => Page::Replay(api.library.replay.summary(*period, local_ms())),
             Route::Profile(name) => Page::Profile(Box::new(api.account.view(name).await.map_err(|e| match e {
                 wavly_core::account::Trouble::BadName => CoreError::Status { status: 404, body: "no such person".into() },

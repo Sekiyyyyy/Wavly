@@ -1334,7 +1334,8 @@ impl Context {
     }
 
     /// Stream a decoded NV12 surface to the GPU without creating mipmaps or
-    /// converting it on the UI thread. Reuse an ID allocated by this method.
+    /// converting it on the UI thread. Reuse an ID allocated by this method, but not the one that
+    /// was drawn last: only what is drawn with another image than before is painted again.
     pub fn upload_nv12(&mut self, reuse: Option<ImageId>, pitch: u32, rows: u32,
                        data: std::sync::Arc<Vec<u8>>) -> Option<ImageId> {
         if self.paint.software || pitch < 2 || rows < 2 || rows % 2 != 0 ||

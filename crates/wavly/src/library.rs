@@ -657,9 +657,30 @@ impl Desk {
         let labels = [tr("Off"), "3 s", "6 s", "9 s", "12 s"];
         if ui.in_rect("crossfade", b, |ui| ui.add(Segmented::new(&mut n, &labels).width(b.width()))).changed() {
             self.extra.crossfade = OVERLAPS[n];
-            self.player.send(PlayerCommand::SetCrossfade(OVERLAPS[n] as u64 * 1000));
+            self.set_overlap();
             self.save()
         }
+        if self.setting_switch(ui, "AutoMix", self.extra.automix) {
+            self.extra.automix ^= true;
+            self.set_overlap();
+            self.save()
+        }
+        if self.extra.automix {
+            const BARS: [u8; 4] = [4, 8, 16, 32];
+            let mut n = BARS.iter().position(|b| *b == self.extra.bars()).unwrap_or(2);
+            let b = self.setting(ui, tr("Length of a mix"));
+            let labels = [tr("4 bars"), tr("8 bars"), tr("16 bars"), tr("32 bars")];
+            if ui.in_rect("automix-bars", b, |ui| ui.add(Segmented::new(&mut n, &labels).width(b.width()))).changed() {
+                self.extra.automix_bars = BARS[n];
+                self.set_overlap();
+                self.save()
+            }
+        }
+        para(ui, if self.extra.automix {
+            tr("Mixes are that long at most, shorter where the beat is hard to hear. After AutoMix by David Finnegan (AGPL-3.0).")
+        } else {
+            tr("AutoMix finds the beat and the phrases of each song and goes over into the next one like a DJ, in place of the crossfade.")
+        });
         if self.setting_switch(ui, tr("Media keys"), !self.extra.no_keys) {
             self.extra.no_keys ^= true;
             self.save()
@@ -746,6 +767,20 @@ impl Desk {
         ) {
             self.extra.offset = 0;
             self.save()
+        }
+        group(ui, tr("Moving pictures"));
+        if self.setting_switch(ui, tr("Moving covers"), !self.extra.still_covers) {
+            self.extra.still_covers ^= true;
+            self.save()
+        }
+        if self.setting_switch(ui, tr("Music videos in the full screen player"), !self.extra.no_video) {
+            self.extra.no_video ^= true;
+            self.save()
+        }
+        para(ui, tr("Covers move where Apple Music has a clip of the album. Both rest while the energy saver is on."));
+        group(ui, "Listen Together");
+        if self.doing(ui, "party", Icon::Radio, 0x7c3aed, "Listen Together", &self.party_line()) {
+            self.go(Route::Party(String::new()))
         }
         group(ui, tr("Discord Rich Presence"));
         if self.setting_switch(ui, tr("Share listening activity"), self.extra.discord) {

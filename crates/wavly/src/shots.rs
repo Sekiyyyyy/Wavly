@@ -361,3 +361,87 @@ async fn every_page_in_every_look() {
         }
     }
 }
+
+/// Seconds of processor time this process took.
+#[cfg(windows)]
+fn busy() -> f64 {
+    use windows::Win32::{Foundation::FILETIME, System::Threading::{GetCurrentProcess, GetProcessTimes}};
+    let mut t = [FILETIME::default(); 4];
+    let [a, b, c, d] = &mut t;
+    // SAFETY: four places to write to.
+    unsafe { GetProcessTimes(GetCurrentProcess(), a, b, c, d).unwrap() };
+    [t[2], t[3]].iter().map(|t| ((t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64) as f64 / 1e7).sum()
+}
+
+/// The page of a party, on the server in WAVLY_PARTY_TEST, a video, and a cover that moves.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs the network and a GPU"]
+async fn parties_videos_and_moving_covers() {
+    let (_own, mut host, mut app, dir, size) = demo();
+    let api = app.0.jobs.api.clone();
+    let save = |host: &Headless, name: &str| {
+        image::RgbaImage::from_raw(size.0, size.1, host.pixels()).unwrap().save(dir.join(format!("{name}.png"))).unwrap()
+    };
+    host.step(&mut app, 0.02, &[E::Focus(true)]);
+    app.0.player.set_volume(0.);
+    until(&mut host, &mut app, "the last song", |d| d.audio.now_playing.is_some()).await;
+    if let Ok(server) = std::env::var("WAVLY_PARTY_TEST") {
+        (app.0.extra.party_name, app.0.extra.party_server) = ("Rani".into(), server.clone());
+        app.0.go(Route::Party(String::new()));
+        until(&mut host, &mut app, "party", |_| true).await;
+        save(&host, "party-start");
+        app.0.enter_party(None);
+        until(&mut host, &mut app, "in a party", |d| d.player.party().with(|s| s.synced())).await;
+        let guest = wavly_core::party::Party::default();
+        let code = app.0.player.party().state().code.unwrap();
+        guest.join(&server, &code, "Bima", None).await.unwrap();
+        until(&mut host, &mut app, "a guest", |d| d.player.party().with(|s| s.members.len() == 2 && s.members.iter().all(|m| m.connected))).await;
+        save(&host, "party");
+        guest.leave().await;
+        app.0.player.party().leave().await;
+        app.0.go(Route::home())
+    }
+    let own = app.0.audio.now_playing.clone();
+    // Real time, about as often as a window would draw. Returns the share of one core.
+    async fn watch(host: &mut Headless, app: &mut Demo, secs: f64) -> f64 {
+        let (start, cpu) = (Instant::now(), busy());
+        while start.elapsed().as_secs_f64() < secs {
+            let at = Instant::now();
+            host.step(app, 0.0333, &[]);
+            tokio::time::sleep(Duration::from_millis(33).saturating_sub(at.elapsed())).await
+        }
+        (busy() - cpu) / start.elapsed().as_secs_f64() * 100.
+    }
+    let video = load_track(&api, "wavly:track:dQw4w9WgXcQ").await.unwrap();
+    assert!(video.album.is_none(), "{:?}", video.album);
+    app.0.start("Video", "", &[video], 0);
+    until(&mut host, &mut app, "video plays", |d| d.audio.is_playing() && d.audio.context_label == "Video").await;
+    app.0.expand_player();
+    until(&mut host, &mut app, "video", |d| d.v.screen.shows_video()).await;
+    app.0.player.seek_ms(43_000);
+    let cost = watch(&mut host, &mut app, 2.).await;
+    save(&host, "video");
+    println!("video {:?}: {cost:.0} % of a core with its controls", app.0.video_heights());
+    println!("{:.0} % without", watch(&mut host, &mut app, 4.).await);
+    save(&host, "video-calm");
+    app.0.show_words();
+    println!("{:.0} % next to the words", watch(&mut host, &mut app, 3.).await);
+    save(&host, "video-words");
+    app.0.expand_player();
+    app.0.v.screen.picked = false;
+
+    // One with an album whose cover moves on Apple Music, or the last one that was played.
+    let song = own.filter(|t| t.album.is_some()).expect("a song with an album");
+    println!("{} on {:?}", song.title, song.album.as_ref().map(|a| &a.name));
+    app.0.start("Song", "", &[song], 0);
+    app.0.extra.still_covers = true;
+    until(&mut host, &mut app, "song", |d| d.audio.is_playing() && d.audio.position_ms > 500).await;
+    println!("still cover: {:.0} % of a core", watch(&mut host, &mut app, 4.).await);
+    app.0.extra.still_covers = false;
+    until(&mut host, &mut app, "moving cover", |d| d.v.screen.moves()).await;
+    println!("moving cover: {:.0} % of a core", watch(&mut host, &mut app, 5.).await);
+    save(&host, "cover-1");
+    watch(&mut host, &mut app, 1.5).await;
+    save(&host, "cover-2")
+}

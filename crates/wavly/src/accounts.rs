@@ -282,7 +282,7 @@ fn mark(ui: &mut Ui, a: Rect, s: Service) {
     }
 }
 /// A small button in a line of the settings. Returns its width too.
-fn small_button(ui: &mut Ui, key: impl std::hash::Hash, right: Vec2, label: &str, strong: bool) -> (bool, f32) {
+pub fn small_button(ui: &mut Ui, key: impl std::hash::Hash, right: Vec2, label: &str, strong: bool) -> (bool, f32) {
     let w = ui.ctx.measure(label, 12., Weight::Semibold).x + 28.;
     let a = rect(right.x - w, right.y - 16., w, 32.);
     let (r, h) = hit(ui, key, a, label);
@@ -304,7 +304,7 @@ impl Desk {
         self.v.account.waiting = Some(self.jobs.sign_in())
     }
     /// A line in the settings with room for a picture at its start. Returns the line.
-    fn line(&self, ui: &mut Ui, h: f32) -> Rect {
+    pub fn line(&self, ui: &mut Ui, h: f32) -> Rect {
         let a = row(ui, h);
         let theme = css::active();
         let bg = theme.surface_bg.unwrap_or_else(|| Color::white(0.044));
@@ -312,7 +312,7 @@ impl Desk {
         a
     }
     /// A line that does something. `detail` stands at its end.
-    fn doing(&self, ui: &mut Ui, key: &str, i: Icon, color: u32, label: &str, detail: &str) -> bool {
+    pub fn doing(&self, ui: &mut Ui, key: &str, i: Icon, color: u32, label: &str, detail: &str) -> bool {
         let a = self.line(ui, 48.);
         let (r, h) = hit(ui, key, a, label);
         ui.painter().fill(a, 13., Color::white(0.05 * h));
@@ -324,7 +324,7 @@ impl Desk {
         r.clicked()
     }
     /// The picture of a person, or the first letter of their name.
-    fn person(&mut self, ui: &mut Ui, a: Rect, name: &str, picture: &str) {
+    pub fn person(&mut self, ui: &mut Ui, a: Rect, name: &str, picture: &str) {
         if picture.is_empty() {
             let first = name.trim().chars().next().unwrap_or('W').to_uppercase().to_string();
             ui.painter().fill(a, Corner::Capsule, Color::white(0.11));

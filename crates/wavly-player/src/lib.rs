@@ -3,6 +3,9 @@
 //! read immutable snapshots.
 
 mod ab_repeat;
+mod automix;
+mod together;
+pub use together::PARTY;
 pub use ab_repeat::{AbRepeat, AbRepeatAction, MIN_AB_GAP_MS};
 
 use wavly_audio::{Player as AudioOutput, StreamDecoder};
@@ -86,6 +89,8 @@ pub struct PlayerState {
     /// What the last track was played through. Empty before the first one.
     pub audio_backend: &'static str,
     pub upcoming: Arc<Vec<UpcomingItem>>,
+    /// From where to where in this song AutoMix goes over into the next one.
+    pub mix: Option<(u64, u64)>,
 }
 
 impl Default for PlayerState {
@@ -116,6 +121,7 @@ impl Default for PlayerState {
             format_label: String::new(),
             audio_backend: "",
             upcoming: Arc::new(Vec::new()),
+            mix: None,
         }
     }
 }
@@ -162,6 +168,8 @@ pub enum PlayerCommand {
     SetAutoAdvance(bool),
     /// How long a song and the next one overlap. 0 plays them one after the other.
     SetCrossfade(u64),
+    /// Lets songs go over into each other on the beat, for at most this many bars.
+    SetAutomix(Option<u32>),
     SetBlockedArtists(Vec<String>),
     SetOutput(Option<String>),
     ClearQueue,
@@ -181,6 +189,8 @@ pub enum PlayerCommand {
         position_ms: u64,
         volume: f32,
     },
+    /// What a party plays before and after the song that plays, which plays on.
+    Follow { tracks: Vec<Track>, index: usize },
 }
 
 /// A handle to the background player service.
@@ -189,6 +199,7 @@ pub struct Player {
     eq: Arc<EqShared>,
     tx: Sender<PlayerCommand>,
     shared: Arc<Mutex<Arc<PlayerState>>>,
+    together: Arc<together::Together>,
 }
 
 impl Player {
@@ -202,7 +213,7 @@ impl Player {
         let eq = Arc::new(EqShared::new());
         let engine = Engine::new(shared.clone(), rx, api, cache, tokio::runtime::Handle::current(), eq.clone());
         std::thread::spawn(move || engine.run());
-        Self { tx, shared, eq }
+        Self { tx, shared, eq, together: Default::default() }
     }
 
     /// Cheap snapshot of the full player state.
@@ -210,8 +221,25 @@ impl Player {
         self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    /// The party this player is in, if any.
+    pub fn party(&self) -> &wavly_core::party::Party {
+        &self.together.party
+    }
+    /// Plays what the party plays from now on, until it is over.
+    pub fn follow_party(&self, api: ApiClient) {
+        together::Follower::start(self.clone(), api)
+    }
+
+    /// Pauses this device, whatever a party does.
+    pub fn rest(&self) {
+        self.together.rest();
+        let _ = self.tx.send(PlayerCommand::SetPaused(true));
+    }
+
     pub fn send(&self, cmd: PlayerCommand) {
-        let _ = self.tx.send(cmd);
+        if let Some(cmd) = self.together.take(&self.snapshot(), cmd) {
+            let _ = self.tx.send(cmd);
+        }
     }
 
     pub fn play_context(&self, label: String, uri: String, tracks: Vec<Track>, start: usize) {
@@ -307,6 +335,7 @@ impl Player {
 }
 
 /// Pure queue/context state machine, independent of audio I/O.
+#[derive(Clone)]
 pub struct QueueModel {
     pub context_tracks: Vec<Track>,
     pub context_label: String,
@@ -875,6 +904,9 @@ struct Engine {
     crossfade_ms: u64,
     /// The next song starts under the end of this one, and takes this many seconds to come in.
     fade_in: Option<f32>,
+    automix: Option<u32>,
+    mixing: Option<automix::Mixing>,
+    shapes: automix::Shapes,
 }
 
 impl Engine {
@@ -909,6 +941,9 @@ impl Engine {
             device_losses: Vec::new(),
             crossfade_ms: 0,
             fade_in: None,
+            automix: None,
+            mixing: None,
+            shapes: Default::default(),
         }
     }
 
@@ -1291,6 +1326,7 @@ impl Engine {
         self.state.playback_generation = self.state.playback_generation.wrapping_add(1);
         self.state.ab_repeat_available = false;
         self.state.ab_repeat.clear();
+        self.state.mix = None;
         self.state.now_playing = Some(track.clone());
         self.state.audio_loading = true;
         self.state.playing = false;
@@ -1410,6 +1446,7 @@ impl Engine {
         match cmd {
             PlayerCommand::Prefetch(uri) => self.prefetch_uri(&uri),
             PlayerCommand::SetCrossfade(ms) => self.crossfade_ms = ms,
+            PlayerCommand::SetAutomix(bars) => self.automix = bars,
             PlayerCommand::SetBlockedArtists(artists) => {
                 self.queue.set_blocked_artists(artists);
                 self.sync_queue_state();
@@ -1560,6 +1597,12 @@ impl Engine {
                 // Handled by the active/idle loops.
             }
             PlayerCommand::SeekMs(_) | PlayerCommand::SetAbRepeat { .. } => {}
+            PlayerCommand::Follow { tracks, index } => {
+                self.queue.set_context("Listen Together".into(), PARTY.into(), tracks, index);
+                self.autoplay = None;
+                self.sync_queue_state();
+                self.publish();
+            }
             PlayerCommand::Restore {
                 label,
                 uri,
@@ -1589,10 +1632,16 @@ impl Engine {
         false
     }
 
-    fn run_active(&mut self, duration_ms: u64) {
+    fn run_active(&mut self, mut duration_ms: u64) {
+        self.mixing = None;
         let mut warmed = false;
         let (mut tick, mut heard) = (std::time::Instant::now(), 0);
         loop {
+            let pos = self.player.as_ref().map_or(0, |p| p.position_ms());
+            if self.mix(pos, duration_ms) {
+                duration_ms = self.state.duration_ms;
+                (warmed, heard) = (false, 0)
+            }
             // Drain pending commands.
             loop {
                 let cmd = match self.rx.try_recv() {
@@ -1632,6 +1681,10 @@ impl Engine {
                         self.publish();
                     }
                     PlayerCommand::SetAbRepeat { generation, action } => {
+                        if self.unmix().is_some() {
+                            // A jump to where it is lets go of the other song.
+                            let _ = self.player.as_ref().map(|p| p.seek_ms(p.position_ms()));
+                        }
                         if generation == self.state.playback_generation && self.state.ab_repeat_available {
                             if let Some(player) = self.player.as_ref() {
                                 let position = player.position_ms();
@@ -1650,6 +1703,7 @@ impl Engine {
                         }
                     }
                     PlayerCommand::SeekMs(ms) => {
+                        self.unmix();
                         let target = self.state.ab_repeat.seek_target(ms.min(duration_ms));
                         if let Some(player) = self.player.as_ref() {
                             if player.seek_ms(target).is_err() && self.state.ab_repeat != AbRepeat::Off {
@@ -1662,6 +1716,7 @@ impl Engine {
                         self.publish();
                     }
                     PlayerCommand::Stop => {
+                        self.unmix();
                         self.stop_requested = true;
                         self.autoplay = None;
                         self.state.playing = false;
@@ -1676,7 +1731,7 @@ impl Engine {
                         return;
                     }
                     PlayerCommand::Next => {
-                        if let Some(t) = self.queue.next_track(false) {
+                        if let Some(t) = self.mixed_in().or_else(|| self.queue.next_track(false)) {
                             self.sync_queue_state();
                             self.pending = Some(t);
                             self.pending_seek = None;
@@ -1689,6 +1744,7 @@ impl Engine {
                         }
                     }
                     PlayerCommand::Previous => {
+                        self.unmix();
                         self.state.ab_repeat.clear();
                         let pos = self
                             .player
@@ -1718,11 +1774,13 @@ impl Engine {
                         }
                     }
                     other => {
+                        let mixing = self.unmix();
                         let changes_track = self.apply_meta_command(other);
                         if changes_track {
                             self.fade_player();
                             return;
                         }
+                        self.remix(mixing)
                     }
                 }
             }
@@ -1738,6 +1796,7 @@ impl Engine {
             let pos = player.position_ms();
             // Open the output again at the same place: now, or on the next press of play.
             if player.is_lost() {
+                self.unmix();
                 self.reopen_output(pos);
                 return;
             }
@@ -1761,6 +1820,9 @@ impl Engine {
                 self.publish();
             }
             if finished {
+                if let Some(m) = self.mixing.take() {
+                    self.queue = m.into_before()
+                }
                 if let Some(error) = player.stream_error() {
                     self.fail(format!("Decode error: {error}"));
                     return;
@@ -1869,9 +1931,11 @@ impl Engine {
     /// loading it would turn the overlap into a gap.
     fn crossfade_due(&self, pos: u64, duration_ms: u64) -> bool {
         let left = duration_ms.saturating_sub(pos);
+        // What AutoMix could not make sense of in time fades over at its end.
+        let overlap = if self.automix.is_some() { self.crossfade_ms.max(6000) } else { self.crossfade_ms };
         // Songs shorter than three overlaps would be mostly fading.
-        let due = self.crossfade_ms > 0 && left <= self.crossfade_ms && left > 500 && duration_ms >= self.crossfade_ms * 3;
-        due && self.state.playing
+        let due = overlap > 0 && left <= overlap && left > 500 && duration_ms >= overlap * 3;
+        due && self.mixing.is_none() && self.state.playing
             && self.queue.auto_advance
             && self.queue.repeat != RepeatMode::Track
             && self.state.ab_repeat == AbRepeat::Off

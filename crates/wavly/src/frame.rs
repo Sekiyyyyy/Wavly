@@ -131,7 +131,8 @@ impl Desk {
             self.cinema(ctx, s, expand)
         }
         self.volume_popup(ctx);
-        self.more_menu(ctx)
+        self.more_menu(ctx);
+        self.video_menu(ctx)
     }
     /// Washes the top of a panel in the color of the cover.
     fn tint(&mut self, ui: &mut Ui, a: Rect, k: f32) {
@@ -220,10 +221,11 @@ impl Desk {
     }
     fn sidebar_list(&mut self, ui: &mut Ui, folded: bool) {
         let liked = self.likes.len();
-        let places: [(Icon, &str, Route, usize); 7] = [
+        let places: [(Icon, &str, Route, usize); 8] = [
             (Icon::HomeLine, "Home", Route::home(), 0),
             (Icon::Tiles, "Explore", Route::New, 0),
             (Icon::Chart, "Replay", Route::Replay(Period::Month), 0),
+            (Icon::Radio, "Listen Together", Route::Party(String::new()), self.player.party().with(|s| s.members.len())),
             (Icon::Clock, "Recently Played", Route::Recents(0), 0),
             (Icon::HeartLine, "Liked Songs", Route::item(LIKED), liked),
             (Icon::Drive, "Downloads", Route::Downloads, self.downloads.playlists.len()),
@@ -233,7 +235,7 @@ impl Desk {
         let rule = |ui: &mut Ui| { let a = row(ui, 21.); ui.painter().fill(Rect::from_center_size(a.center(), vec2(24., 1.)), 0., Color::white(0.09)) };
         let step = if folded { 44. } else { 38. };
         for (n, (i, label, route, count)) in places.into_iter().enumerate() {
-            if n == 3 {
+            if n == 4 {
                 if folded { rule(ui) } else {
                     ui.space(16.);
                     let a = slot(ui, 24.);
@@ -241,7 +243,7 @@ impl Desk {
                 }
             }
             let b = slot(ui, step);
-            let on = self.route == route || matches!((&self.route, &route), (Route::Home(_), Route::Home(_)) | (Route::Replay(_), Route::Replay(_)));
+            let on = self.route == route || matches!((&self.route, &route), (Route::Home(_), Route::Home(_)) | (Route::Replay(_), Route::Replay(_)) | (Route::Party(_), Route::Party(_)));
             if self.nav(ui, sub(b, 0., 0., b.width(), step - 2.), i, tr(label), on, folded, count) {
                 self.visit(route)
             }
@@ -469,6 +471,11 @@ impl Desk {
         let line = Rect::from_center_size(vec2(a.center().x, a.top() + 7.), vec2(a.width(), thick));
         let mut p = ui.painter();
         p.fill(line, Corner::Capsule, Color::white(0.13));
+        // Where AutoMix goes over into the next song.
+        if let Some((from, to)) = self.audio.mix.filter(|_| duration > 0) {
+            let x = |ms: u64| line.width() * (ms as f32 / duration as f32).min(1.);
+            p.fill(sub(line, x(from), 0., x(to) - x(from), thick), Corner::Capsule, Color::white(0.2))
+        }
         if pos > 0. {
             let done = sub(line, 0., 0., line.width() * pos, thick);
             p.gradient(done, Corner::Capsule, accent_color(), accent_color().lerp(if accent_color() == ROSE { VIOLET } else { accent_color() }, pos), vec2(1., 0.))
@@ -702,6 +709,21 @@ impl Desk {
         ui.painter().fill(s, 0., Color::hex(0x0c0a14));
         let playing = self.audio.is_playing() || self.audio.audio_loading;
         self.art.wave(ui, s, &song.art, &mut self.v.flow, playing);
+        let high = s.height() * ui.ctx.pixels_per_point;
+        let video = self.video(ui.ctx, &song, high);
+        let mode = self.stage_mode();
+        let column = mode != stage::Mode::Cover && s.width() >= 760.;
+        let theater = video.filter(|_| !column);
+        if let Some((image, size, since)) = theater {
+            ui.opacity = t * (since * 3.).min(1.) as f32;
+            ui.painter().fill(s, 0., Color::hex(0x000001));
+            screen::film_in(ui, s, 0., image, size, false);
+            let calm = self.undisturbed(ui.ctx);
+            ui.opacity = t * (1. - ui.ctx.animate_bool(id.with("calm"), calm, Tuning::SMOOTH));
+            let veil = Color::hex(0x000001);
+            ui.painter().gradient(sub(s, 0., 0., s.width(), 110.), 0., veil.fade(0.55), veil.fade(0.), vec2(0., 1.));
+            ui.painter().gradient(sub(s, 0., s.height() - 260., s.width(), 260.), 0., veil.fade(0.), veil.fade(0.78), vec2(0., 1.))
+        }
         let top = if cfg!(windows) && !self.v.fullscreen { STRIP } else { GAP };
         if plain(ui, "leave", sub(s, 20., top + 8., 32., 32.), Icon::Close, 19., tr("Close player"), 0.65) {
             self.expand_player()
@@ -713,7 +735,19 @@ impl Desk {
         if song.uri.starts_with("wavly:track:") && plain(ui, "card", sub(s, s.width() - 92., top + 8., 32., 32.), Icon::Share, 18., tr("Share this song"), 0.65) {
             self.share_song(&song)
         }
-        let column = self.v.stage.mode != stage::Mode::Cover && s.width() >= 760.;
+        if video.is_some() {
+            if let Some((now, all)) = self.video_heights().filter(|h| h.1.len() > 1) {
+                let b = sub(s, s.width() - 156., top + 10., 54., 28.);
+                let name = screen::height_name(now);
+                let (r, h) = hit(ui, "video-height", b, tr("Video quality"));
+                ui.painter().fill(b, 8., Color::white(0.12 + 0.1 * h));
+                center(ui, b, &name, 11., Weight::Bold, Color::white(0.8));
+                self.v.screen.heights = (b, all);
+                if r.clicked() {
+                    ui.ctx.toggle_popup(screen::menu_id())
+                }
+            }
+        }
         let z = (s.width() * 0.32).min(s.height() - 330.).clamp(160., 720.);
         let gap = (s.width() * 0.07).clamp(48., 144.);
         let words = (s.width() * 0.38).min(s.width() - z - gap - 96.);
@@ -721,12 +755,18 @@ impl Desk {
         // The cover, 28 of air, the names, the line with its times, and the buttons.
         let below = (s.height() * 0.032).clamp(20., 32.);
         let tall = z + below + 44. + 14. + 32. + (s.height() * 0.016).clamp(8., 16.) + 56.;
-        let a = rect(s.left() + left, s.top() + (s.height() - tall) * 0.5 + 6., z, tall);
+        let high = if theater.is_some() { s.bottom() - 26. - tall } else { s.top() + (s.height() - tall) * 0.5 + 6. };
+        let a = rect(s.left() + left, high, z, tall);
         let art = sub(a, 0., 0., z, z);
         // The cover steps back a little while the music is paused.
         let rest = ui.ctx.animate_bool(id.with("rest"), !playing, Tuning::SMOOTH);
         let shown = art.shrink(z * 0.04 * rest);
-        self.now_cover(ui, shown);
+        if theater.is_none() {
+            self.now_cover(ui, shown);
+            if let Some((image, size, _)) = video {
+                screen::film_in(ui, shown, cover_radius(shown.width()), image, size, true)
+            }
+        }
         let r = hit(ui, "art", art, if self.audio.is_playing() { tr("Pause") } else { tr("Play") }).0;
         if r.clicked() {
             self.toggle()
@@ -752,20 +792,21 @@ impl Desk {
         self.big_controls(ui, vec2(a.center().x, a.bottom() - 28.), z.min(315.));
         if column {
             let w = rect(a.right() + gap, top + 56., words, s.bottom() - top - 56. - 64.);
-            match self.v.stage.mode {
+            match mode {
                 stage::Mode::Queue => ui.in_rect("big-queue", w, |ui| { ui.spacing = 8.; self.queue(ui) }),
                 _ => self.verse(ui, w, &song, self.audio.position_ms, verse::Size::Cinema),
             }
         }
         let y = s.bottom() - 52.;
-        for (x, i, label, mode) in [(20., Icon::Lyrics, "Lyrics", stage::Mode::Lyrics), (s.width() - 92., Icon::ListDots, "Up Next", stage::Mode::Queue)] {
-            let on = self.v.stage.mode == mode;
+        for (x, i, label, this) in [(20., Icon::Lyrics, "Lyrics", stage::Mode::Lyrics), (s.width() - 92., Icon::ListDots, "Up Next", stage::Mode::Queue)] {
+            let on = mode == this;
             if plain(ui, label, rect(s.left() + x, y, 32., 32.), i, 18., tr(label), if on { 0.94 } else { 0.65 }) {
-                self.v.stage.mode = if on { stage::Mode::Cover } else { mode }
+                self.v.stage.mode = if on { stage::Mode::Cover } else { this };
+                self.v.screen.picked = true
             }
         }
         self.speaker(ui, rect(s.right() - 52., y, 32., 32.));
-        if column && self.v.stage.mode == stage::Mode::Lyrics {
+        if column && mode == stage::Mode::Lyrics {
             self.lyric_tools(ui, rect(s.left() + 60., y - 2., 236., 36.), &song)
         }
         ui.opacity = 1.;

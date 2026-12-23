@@ -24,9 +24,14 @@ impl Desk {
             self.player.next()
         }
     }
+    /// What stands next to the cover. A video opens on its own, and the words come with a press.
+    pub fn stage_mode(&self) -> Mode {
+        if self.v.screen.shows_video() && !self.v.screen.picked { Mode::Cover } else { self.v.stage.mode }
+    }
     /// Shows the lyrics next to the big cover, or takes them away.
     pub fn show_words(&mut self) {
-        self.v.stage.mode = if self.v.stage.mode == Mode::Lyrics { Mode::Cover } else { Mode::Lyrics }
+        self.v.stage.mode = if self.stage_mode() == Mode::Lyrics { Mode::Cover } else { Mode::Lyrics };
+        self.v.screen.picked = true
     }
     pub fn devices(&mut self, ui: &mut Ui) {
         let a = row(ui, 54.);

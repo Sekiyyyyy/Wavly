@@ -1257,8 +1257,6 @@ impl Renderer {
         }
         let t = self.images[&id].0.clone();
         self.write_texture(&t, 0, 0, 0, w, h, 1, &data);
-        // Pixel content changed under the same ID, including behind the glass.
-        self.damage.valid = false;
     }
 
     /// Draws what [`Context::wave`](crate::Context::wave) asked for, or gives its texture back.

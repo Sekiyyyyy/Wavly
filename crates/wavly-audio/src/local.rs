@@ -75,6 +75,12 @@ impl StreamDecoder {
             source.rewind().map_err(|e| e.to_string())?;
             return Self::probe(source, "m4a");
         }
+        // Songs that tests make up.
+        #[cfg(any(test, feature = "lab"))]
+        if header.starts_with(b"RIFF") {
+            source.rewind().map_err(|e| e.to_string())?;
+            return Self::probe(source, "wav");
+        }
         // Skip any leading Ogg metadata pages without reading the whole episode.
         let mut offset = 0;
         while header.starts_with(b"OggS") {
