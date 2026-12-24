@@ -45,6 +45,7 @@ const ALLOWED_EXACT_HOSTS: &[&str] = &[
     "lh3.googleusercontent.com",
     "yt3.ggpht.com",
     "i.ytimg.com",
+    "wavly.kyverse.my.id",
     "wavly-web.vercel.app",
 ];
 

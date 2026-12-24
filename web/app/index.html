@@ -3,9 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <script>
-      // The extension trusts https://wavly.app only (web/extension/site.config.ts),
-      // so www goes there before anything loads, keeping its path and query.
-      if (location.hostname === 'www.wavly.app') location.replace('https://wavly.app' + location.pathname + location.search + location.hash);
+      // Wavly has another address now. What this browser keeps for somebody without an account comes
+      // along, in a part of the link that no server sees. Sign-ins stay behind.
+      (function () {
+        var from = 'https://wavly-web.vercel.app', to = 'https://wavly.kyverse.my.id', mark = '#moved=';
+        var library = 'wavly:local-library:v1';
+        var keys = [library].concat(['preferences', 'theme', 'surface', 'lyrics', 'eq:v1', 'video-quality', 'player', 'recent-contexts:v1', 'history', 'listening-stats:v1'].map(function (k) { return 'wavly:' + k; }));
+        try {
+          if (location.origin === from) {
+            var kept = {}, size = 0;
+            for (var i = 0; i < keys.length && !location.hash; i++) {
+              var value = localStorage.getItem(keys[i]);
+              if (value === null) continue;
+              // Firefox takes links of up to a million letters. The library comes first, and nobody
+              // moves without it.
+              var packed = btoa(unescape(encodeURIComponent(value)));
+              if (size + packed.length > 900000) {
+                if (keys[i] === library) return;
+                continue;
+              }
+              size += packed.length;
+              kept[keys[i]] = packed;
+            }
+            location.replace(to + location.pathname + location.search + (size ? mark + JSON.stringify(kept) : location.hash));
+          } else if (location.origin === to && location.hash.indexOf(mark) === 0) {
+            var brought = location.hash.slice(mark.length);
+            history.replaceState(null, '', location.pathname + location.search);
+            // Only from there, and never over what somebody already keeps here.
+            if (document.referrer !== from + '/' || localStorage.getItem(library) !== null) return;
+            brought = JSON.parse(decodeURIComponent(brought));
+            keys.forEach(function (key) {
+              if (typeof brought[key] === 'string') localStorage.setItem(key, decodeURIComponent(escape(atob(brought[key]))));
+            });
+          }
+        } catch (e) {
+          // Storage is blocked: there is nothing to bring.
+          if (location.origin === from) location.replace(to + location.pathname + location.search + location.hash);
+        }
+      })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />

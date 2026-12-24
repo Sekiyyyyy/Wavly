@@ -36,6 +36,7 @@ final class WavlyLocalServer: ObservableObject {
         "www.last.fm",
         "ws.audioscrobbler.com",
         "lrclib.net",
+        "wavly.kyverse.my.id",
         "wavly-web.vercel.app",
     ]
 

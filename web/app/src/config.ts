@@ -19,8 +19,8 @@ export const config = {
     ios: (import.meta.env.VITE_IOS_VERSION ?? '').trim() || '1.16.3',
   },
   /** Public Wavly Download Portal URL used by in-app update notifications. */
-  downloadPortalUrl: 'https://wavly-web.vercel.app/download',
-  downloadInfoApiUrl: 'https://wavly-web.vercel.app/api/download?info=1',
+  downloadPortalUrl: 'https://wavly.kyverse.my.id/download',
+  downloadInfoApiUrl: 'https://wavly.kyverse.my.id/api/download?info=1',
   /** Wavly's Listen Together party server: `backend/cloudflare`. */
-  partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL || 'https://wavly-party.webpreview-id.workers.dev',
+  partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL || 'https://wavly-party.kyverse.my.id',
 } as const;

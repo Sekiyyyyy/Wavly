@@ -89,9 +89,9 @@ test('what is not allowed is refused', async () => {
   assert.equal((await post(who('A'), from(1))).status, 201);
 
   assert.equal((await call('OPTIONS', '/api/parties', { headers: { Origin: 'https://evil.example' } })).status, 403);
-  const site = await call('OPTIONS', '/api/parties', { headers: { Origin: 'https://wavly-web.vercel.app' } });
-  assert.deepEqual([site.status, site.headers.get('Access-Control-Allow-Origin')], [204, 'https://wavly-web.vercel.app']);
-  assert.equal((await call('GET', '/invite/ABC123')).headers.get('Location'), 'https://wavly-web.vercel.app/invite/ABC123?server=https%3A%2F%2Fparty.test');
+  const site = await call('OPTIONS', '/api/parties', { headers: { Origin: 'https://wavly.kyverse.my.id' } });
+  assert.deepEqual([site.status, site.headers.get('Access-Control-Allow-Origin')], [204, 'https://wavly.kyverse.my.id']);
+  assert.equal((await call('GET', '/invite/ABC123')).headers.get('Location'), 'https://wavly.kyverse.my.id/invite/ABC123?server=https%3A%2F%2Fparty.test');
 });
 
 test('a full party takes nobody else until its host makes room', async () => {

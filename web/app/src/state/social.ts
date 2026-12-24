@@ -8,7 +8,7 @@ import {
   useSupabaseAuth,
 } from '@/state/supabaseSync';
 
-export const PUBLIC_WEB_ORIGIN = 'https://wavly-web.vercel.app';
+export const PUBLIC_WEB_ORIGIN = 'https://wavly.kyverse.my.id';
 
 export interface UserProfile {
   userId: string;
@@ -476,7 +476,7 @@ function parseSharedPlaylistRow(row: Record<string, unknown>, owner: UserProfile
 
 /**
  * Publishes or updates a local playlist into Supabase `shared_playlists` so anyone can open
- * `https://wavly-web.vercel.app/p/<shareId>` or `wavly://playlist/<shareId>` Spotify-style.
+ * `https://wavly.kyverse.my.id/p/<shareId>` or `wavly://playlist/<shareId>` Spotify-style.
  */
 export async function publishSharedPlaylist(
   playlist: LocalPlaylist,

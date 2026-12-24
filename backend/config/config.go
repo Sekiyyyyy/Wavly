@@ -106,7 +106,7 @@ var (
 	ConnectionIdleMs     = int64(getInt("JAM_CONNECTION_IDLE_MS", 15*60*1000))
 	FrameRatePerSecond   = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
 	// Wavly's site, and the page inside the iOS app and the first Windows app.
-	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "https://wavly-web.vercel.app,http://127.0.0.1:48219")
+	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "https://wavly.kyverse.my.id,https://wavly-web.vercel.app,http://127.0.0.1:48219")
 	TrustProxy           = getBool("JAM_TRUST_PROXY", onRender)
 	// The header our proxy overwrites with the client's address, if it has one.
 	ClientIPHeader       = clientIPHeader()

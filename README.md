@@ -9,11 +9,11 @@ Press play without an account. Lyrics move word by word, and the whole app takes
 
 <br/>
 
-[![Windows](https://img.shields.io/github/v/release/Sekiyyyyy/Wavly?filter=native-v*&label=Windows&style=flat-square&labelColor=0A0A0E&color=FA2D55)](https://wavly-web.vercel.app/download)
-[![Android](https://img.shields.io/github/v/release/Sekiyyyyy/Wavly?filter=android-v*&label=Android&style=flat-square&labelColor=0A0A0E&color=C22A78)](https://wavly-web.vercel.app/download)
+[![Windows](https://img.shields.io/github/v/release/Sekiyyyyy/Wavly?filter=native-v*&label=Windows&style=flat-square&labelColor=0A0A0E&color=FA2D55)](https://wavly.kyverse.my.id/download)
+[![Android](https://img.shields.io/github/v/release/Sekiyyyyy/Wavly?filter=android-v*&label=Android&style=flat-square&labelColor=0A0A0E&color=C22A78)](https://wavly.kyverse.my.id/download)
 [![License](https://img.shields.io/badge/License-GPLv3-7C3AED?style=flat-square&labelColor=0A0A0E)](LICENSE)
 
-[**Open the web player**](https://wavly-web.vercel.app) &nbsp;·&nbsp; [**Download**](https://wavly-web.vercel.app/download) &nbsp;·&nbsp; [Features](#what-it-does) &nbsp;·&nbsp; [Build it](#build-it-yourself) &nbsp;·&nbsp; [Contribute](CONTRIBUTING.md)
+[**Open the web player**](https://wavly.kyverse.my.id) &nbsp;·&nbsp; [**Download**](https://wavly.kyverse.my.id/download) &nbsp;·&nbsp; [Features](#what-it-does) &nbsp;·&nbsp; [Build it](#build-it-yourself) &nbsp;·&nbsp; [Contribute](CONTRIBUTING.md)
 
 <br/>
 
@@ -29,10 +29,10 @@ Press play without an account. Lyrics move word by word, and the whole app takes
 
 | Platform | Get it | Needs |
 | :--- | :--- | :--- |
-| **Web** | [wavly-web.vercel.app](https://wavly-web.vercel.app), installable as an app | A current browser |
-| **Windows** | [Installer](https://wavly-web.vercel.app/api/download?file=windows-setup) or [portable `.exe`](https://wavly-web.vercel.app/api/download?file=windows-portable) | Windows 10 or 11, 64-bit |
-| **Android** | [APK](https://wavly-web.vercel.app/api/download?file=android-apk), or the [universal APK](https://wavly-web.vercel.app/api/download?file=android-apk-universal) for 32-bit phones | Android 8.0 |
-| **iPhone, iPad** | [IPA](https://wavly-web.vercel.app/api/download?file=ios-ipa), installed with Sideloadly, TrollStore or the like | iOS 16 |
+| **Web** | [wavly.kyverse.my.id](https://wavly.kyverse.my.id), installable as an app | A current browser |
+| **Windows** | [Installer](https://wavly.kyverse.my.id/api/download?file=windows-setup) or [portable `.exe`](https://wavly.kyverse.my.id/api/download?file=windows-portable) | Windows 10 or 11, 64-bit |
+| **Android** | [APK](https://wavly.kyverse.my.id/api/download?file=android-apk), or the [universal APK](https://wavly.kyverse.my.id/api/download?file=android-apk-universal) for 32-bit phones | Android 8.0 |
+| **iPhone, iPad** | [IPA](https://wavly.kyverse.my.id/api/download?file=ios-ipa), installed with Sideloadly, TrollStore or the like | iOS 16 |
 | **Android TV, Wear OS** | [Build from source](#build-it-yourself) | |
 
 > [!TIP]

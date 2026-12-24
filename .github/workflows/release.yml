@@ -331,7 +331,7 @@ jobs:
           {
             echo "Android update release (${DST_TAG}) — published as latest so existing Wavly Android users (v1.16.3+) receive the in-app update prompt."
             echo ""
-            echo "Downloads for every platform (including latest Windows Desktop & iOS): https://wavly-web.vercel.app/download"
+            echo "Downloads for every platform (including latest Windows Desktop & iOS): https://wavly.kyverse.my.id/download"
           } > alias-notes.md
 
       - name: Publish latest v* alias for Android
@@ -402,7 +402,7 @@ jobs:
               f"Android update release ({dst_tag}) — promoted as latest so existing "
               "Wavly Android users (v1.16.3+) immediately receive the in-app update prompt.\n\n"
               "Downloads for every platform (including latest Windows Desktop & iOS): "
-              "https://wavly-web.vercel.app/download\n"
+              "https://wavly.kyverse.my.id/download\n"
           )
           if body:
               notes += f"\n---\n{body}\n"

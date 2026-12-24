@@ -1,10 +1,10 @@
 /**
- * Party invites (JamInviteLink.kt): `https://wavly-web.vercel.app/invite/<CODE>`,
+ * Party invites (JamInviteLink.kt): `https://wavly.kyverse.my.id/invite/<CODE>`,
  * optionally `?server=<custom server>`, and `wavly://party/<CODE>`. On the
  * web the first is a route of this app (`/invite/:code`).
  */
 
-export const INVITE_ORIGIN = 'https://wavly-web.vercel.app';
+export const INVITE_ORIGIN = 'https://wavly.kyverse.my.id';
 export const CODE_LENGTH = 6;
 
 /** Letters and digits only, upper case; null unless it's six of them. */
