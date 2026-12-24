@@ -1,0 +1,14 @@
+# Wavly's Listen Together server, on the free plan of Cloudflare Workers. Deploy from here:
+#   npx wrangler login
+#   npx wrangler deploy
+name = "wavly-party"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "PARTIES"
+class_name = "PartyServer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PartyServer"]

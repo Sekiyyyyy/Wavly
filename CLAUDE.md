@@ -15,7 +15,7 @@ Music streaming app for Android, Android TV, Wear OS, web, Windows and iOS. GPLv
 | `desktop-tauri/` | **Current Windows app** (Rust, Tauri 2). Releases are built from here |
 | `desktop/` | Older Electron shell. The release workflow does not build it |
 | `ios/` | Swift WebView shell around the web build |
-| `backend/` | Go server for Listen Together |
+| `backend/` | Go server for Listen Together. `backend/cloudflare` is the same for Cloudflare Workers, and the one Wavly uses |
 | `supabase/social_schema.sql` | Tables and RLS policies for library sync, profiles, follows, shared playlists |
 
 In `shared` and `sharedUi`, most code is in `src/jvmSharedMain`, not `commonMain`.
@@ -54,7 +54,7 @@ Android, from the repo root. Needs JDK 17 and `ANDROID_HOME`. Flavors are `dev` 
 ./gradlew :app:assembleDevDebug
 ```
 
-Backend, from `backend/`: `go test ./...` and `go run .`
+Backend, from `backend/`: `go test ./...` and `go run .`; from `backend/cloudflare/`: `node --test`
 
 Run only the checks for the area you changed.
 
@@ -62,6 +62,7 @@ Run only the checks for the area you changed.
 
 - **Proxy host allowlist:** `web/app/wavlyProxy.mjs` (dev, self-hosted and Vercel all import it), `desktop-tauri/src-tauri/src/proxy.rs` (Windows), `ios/Wavly/WavlyLocalServer.swift` (iOS).
 - **Android and web share Supabase data:** `app/.../data/WavlyAccountLibrary.kt` and `app/.../social/WavlySocialRepository.kt` pair with `web/app/src/state/supabaseSync.ts` and `social.ts`.
+- **Listen Together protocol and rules:** `backend/party`, `backend/main.go` and `backend/cloudflare/`.
 - **Editing `app/src/main` can break `tv`.** Compile both.
 
 ## Releasing

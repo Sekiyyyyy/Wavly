@@ -4,8 +4,8 @@ The party server behind **Listen together**: create a six-character code, share
 it, and up to five signed-in devices listen to the same thing at the same time.
 Anyone in the party can control the music.
 
-Go + a WebSocket per device, no database, deployed as a single Render web
-service.
+Go + a WebSocket per device, no database, one instance. Wavly itself uses the
+same server written for Cloudflare, in `cloudflare/`.
 
 ```bash
 go run .
@@ -244,6 +244,21 @@ To keep memory, bandwidth, and latency strictly bounded:
   entirely such tracks succeeds without changing the queue. Hand-queued tracks
   are never filtered.
 
+## On Cloudflare (Wavly's own)
+
+`cloudflare/` is the same server for Cloudflare Workers, whose free plan needs no
+payment card and answers at once after a pause: same routes, frames and limits. All parties live in one
+Durable Object, which stays inside the free allowance even if it runs all day.
+It does not count open apps, and its invite links lead to the web player. **A
+change of the protocol or its rules belongs in both servers.**
+
+```sh
+cd backend/cloudflare
+node --test            # the rules, without Cloudflare
+npx wrangler login     # once
+npx wrangler deploy
+```
+
 ## Deploying to Oracle Cloud (Always Free)
 
 This is what runs `https://api.wavly.app`: one Always Free
@@ -275,9 +290,9 @@ Check it with `curl https://<domain>/healthz`. Logs are in
 
 ## Deploying to Render
 
-Render asks for a payment card before it applies a blueprint (`render.yaml`), also
-for a free service. Creating the service by hand is one screen and needs no
-environment variables:
+Render asks for a payment card, also for a free service. With one, apply the
+blueprint (`render.yaml`) or create the service by hand — which is one screen and
+needs no environment variables:
 
 - **New → Web Service**, connect this repo
 - **Root Directory** `backend`
