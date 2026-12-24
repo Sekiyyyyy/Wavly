@@ -275,10 +275,9 @@ Check it with `curl https://<domain>/healthz`. Logs are in
 
 ## Deploying to Render
 
-The blueprint is `render.yaml` at the repository root: open
-[render.com/deploy](https://render.com/deploy?repo=https://github.com/Sekiyyyyy/Wavly),
-sign in and apply it. Or create the service by hand — which is one screen, plus
-the environment variables listed in that file:
+Render asks for a payment card before it applies a blueprint (`render.yaml`), also
+for a free service. Creating the service by hand is one screen and needs no
+environment variables:
 
 - **New → Web Service**, connect this repo
 - **Root Directory** `backend`
@@ -336,9 +335,9 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_REQUEST_MAX_BYTES` | `16384` | Maximum REST request size. |
 | `JAM_WEBSOCKET_MAX_BYTES` | `16384` | Maximum incoming WebSocket message size. |
 | `JAM_CONNECTION_IDLE_MS` | `900000` | Close a WebSocket that sends no message for 15 minutes. |
-| `JAM_ALLOWED_ORIGINS` | *(none)* | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
-| `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
-| `JAM_CLIENT_IP_HEADER` | *(none)* | With `JAM_TRUST_PROXY`: the header in which the proxy itself writes the client's address, e.g. `CF-Connecting-IP` behind Cloudflare (Render). Never name one the proxy passes through from the client. |
+| `JAM_ALLOWED_ORIGINS` | Wavly’s site and the page inside its iOS app | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
+| `JAM_TRUST_PROXY` | `true` on Render, else `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
+| `JAM_CLIENT_IP_HEADER` | `CF-Connecting-IP` on Render, else *(none)* | With `JAM_TRUST_PROXY`: the header in which the proxy itself writes the client's address, e.g. `CF-Connecting-IP` behind Cloudflare (Render). Never name one the proxy passes through from the client. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |
 

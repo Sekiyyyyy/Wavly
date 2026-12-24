@@ -74,6 +74,18 @@ func IsAllowedOrigin(origin string) bool {
 	return false
 }
 
+// Render sets RENDER on everything it runs. There Cloudflare stands in front and
+// overwrites CF-Connecting-IP with the client's address, while the last entry of
+// X-Forwarded-For is one of Render's own machines.
+var onRender = getBool("RENDER", false)
+
+func clientIPHeader() string {
+	if val := strings.TrimSpace(os.Getenv("JAM_CLIENT_IP_HEADER")); val != "" || !onRender {
+		return val
+	}
+	return "CF-Connecting-IP"
+}
+
 var (
 	MaxMembers           = getInt("JAM_MAX_MEMBERS", 5)
 	StateHeartbeatMs     = getInt("JAM_STATE_HEARTBEAT_MS", 5000)
@@ -93,10 +105,11 @@ var (
 	WebSocketMaxBytes    = int64(getInt("JAM_WEBSOCKET_MAX_BYTES", 16*1024))
 	ConnectionIdleMs     = int64(getInt("JAM_CONNECTION_IDLE_MS", 15*60*1000))
 	FrameRatePerSecond   = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
-	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "")
-	TrustProxy           = getBool("JAM_TRUST_PROXY", false)
+	// Wavly's site, and the page inside the iOS app and the first Windows app.
+	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "https://wavly-web.vercel.app,http://127.0.0.1:48219")
+	TrustProxy           = getBool("JAM_TRUST_PROXY", onRender)
 	// The header our proxy overwrites with the client's address, if it has one.
-	ClientIPHeader       = strings.TrimSpace(os.Getenv("JAM_CLIENT_IP_HEADER"))
+	ClientIPHeader       = clientIPHeader()
 	PublicOrigin         = getOrigin("JAM_PUBLIC_ORIGIN")
 	Port                 = getInt("PORT", 8000)
 )
