@@ -256,7 +256,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="wavly.app"
+                    android:host="wavly-web.vercel.app"
                     android:pathPattern="/invite/......" />
             </intent-filter>
 

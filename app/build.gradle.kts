@@ -50,7 +50,7 @@ val lastfmSecret: String = (
 val listenTogetherServer: String = (
     localProps.getProperty("LISTEN_TOGETHER_SERVER")
         ?: System.getenv("LISTEN_TOGETHER_SERVER")
-        ?: "https://party.wavly.app"
+        ?: "https://wavly-party.webpreview-id.workers.dev"
     ).trim().trimEnd('/')
 
 /*

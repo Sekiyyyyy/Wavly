@@ -9,7 +9,7 @@ package com.wavly.music.data.listentogether
  */
 object JamInvite {
 
-    const val ORIGIN = "https://wavly.app"
+    const val ORIGIN = "https://wavly-web.vercel.app"
 
     /** How many characters a party code carries. */
     const val CODE_LENGTH = 6

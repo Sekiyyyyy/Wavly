@@ -255,6 +255,7 @@ change of the protocol or its rules belongs in both servers.**
 ```sh
 cd backend/cloudflare
 node --test            # the rules, without Cloudflare
+npx wrangler dev       # a server on this computer
 npx wrangler login     # once
 npx wrangler deploy
 ```

@@ -16,10 +16,10 @@ data class ParsedJamInvite(
 /** Relays a Wavly web or scheme invite from [com.wavly.music.MainActivity] to Compose. */
 object JamInviteLink {
 
-    const val ORIGIN = "https://wavly.app"
+    const val ORIGIN = "https://wavly-web.vercel.app"
 
     private const val EXTRA_CONSUMED = "wavly.jamInviteConsumed"
-    private const val HOST = "wavly.app"
+    private const val HOST = "wavly-web.vercel.app"
     private const val CUSTOM_SCHEME = "wavly"
     private const val CUSTOM_HOST = "party"
 
@@ -50,7 +50,7 @@ object JamInviteLink {
     /**
      * Parses an incoming invite:
      * 1. wavly://party/<CODE>?server=<SERVER>
-     * 2. https://wavly.app/invite/<CODE>?server=<SERVER>
+     * 2. https://wavly-web.vercel.app/invite/<CODE>?server=<SERVER>
      */
     fun parseInvite(value: String?): ParsedJamInvite? {
         val uri = runCatching { URI(value ?: return null) }.getOrNull() ?: return null
@@ -67,7 +67,7 @@ object JamInviteLink {
             return ParsedJamInvite(code = code, serverUrl = server)
         }
 
-        // 2. Official web domain: https://wavly.app/invite/<CODE>
+        // 2. Official web domain: https://wavly-web.vercel.app/invite/<CODE>
         if (scheme == "https" && host == HOST) {
             val match = INVITE_PATH.matchEntire(uri.path.orEmpty()) ?: return null
             val code = match.groupValues[1].uppercase()
