@@ -1,5 +1,3 @@
-import { config } from '@/config';
-
 /**
  * Tells the Wavly server this tab is open, so it can count the web player
  * beside the phone and PC apps (`GET /api/stats/live`), as the apps do
@@ -10,6 +8,8 @@ import { config } from '@/config';
  *
  * Only a random per-browser UUID and the platform are sent, never anything
  * about the listener or what they play.
+ *
+ * Only the Go server counts, so only a build that names one of those sends anything.
  */
 
 const ID_KEY = 'wavly:presence-id';
@@ -32,7 +32,7 @@ function installId(): string {
 }
 
 export function startLivePresence(): () => void {
-  const server = config.partyServerUrl.replace(/\/+$/, '');
+  const server = (import.meta.env.VITE_PARTY_SERVER_URL ?? '').replace(/\/+$/, '');
   if (!server) return () => {};
   const endpoint = `${server}/api/presence`;
   const id = installId();

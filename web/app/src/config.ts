@@ -21,6 +21,6 @@ export const config = {
   /** Public Wavly Download Portal URL used by in-app update notifications. */
   downloadPortalUrl: 'https://wavly-web.vercel.app/download',
   downloadInfoApiUrl: 'https://wavly-web.vercel.app/api/download?info=1',
-  /** Wavly's Listen Together party server (optional; works without it for solo playback). */
-  partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
+  /** Wavly's Listen Together party server: `backend/cloudflare`. */
+  partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL || 'https://wavly-party.webpreview-id.workers.dev',
 } as const;

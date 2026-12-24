@@ -181,6 +181,9 @@ function InviteCard({ code, server, signedIn }: { code: string; server: string |
       >
         {data?.isFull ? 'This party is full' : join.isPending ? 'Joining…' : 'Tap to Join'}
       </button>
+      <a className="type-callout text-secondary underline" href={`wavly://party/${code}?server=${encodeURIComponent(server ?? DEFAULT_SERVER)}`}>
+        Open in the Wavly app
+      </a>
     </div>
   );
 }

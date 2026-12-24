@@ -36,7 +36,6 @@ import {
  * the server's 45 s grace, so a refresh is invisible to everyone else.
  */
 
-/** Empty only in a dev build run without VITE_PARTY_SERVER_URL; parties then need a custom server. */
 export const DEFAULT_SERVER = sanitizeServerUrl(config.partyServerUrl) ?? '';
 export const MAX_UPCOMING = 25;
 const PING_INTERVAL_MS = 15_000;
