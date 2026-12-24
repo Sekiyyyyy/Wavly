@@ -56,16 +56,19 @@ pub fn startup() -> Option<Result<(), String>> {
     if remove && !install::installed(&exe) {
         return Some(Err(tr("Wavly is not installed here.").into()));
     }
+    let older = if remove { None } else { older::find() };
     let dir = existing
         .as_deref()
         .and_then(Path::parent)
+        .or(older.as_ref().map(older::Older::dir))
         .map(Path::to_owned)
+        .or_else(install::last_dir)
         .unwrap_or_else(install::default_dir);
     let app = Setup {
         dir: dir.to_string_lossy().into_owned(),
         desktop: install::desktop_selected(),
         existing: existing.is_some(),
-        older: if remove { None } else { older::find() },
+        older,
         replace: true,
         remove,
         ..Default::default()
@@ -227,9 +230,15 @@ impl Setup {
             ui.checkbox(&mut self.desktop, tr("Create a desktop shortcut"));
         });
         if let Some(older) = &self.older {
-            ui.in_rect("older", sub(a, 0., lines[1], w - 230., 28.), |ui| {
-                ui.checkbox(&mut self.replace, &tf("Replace Wavly {version}", &[("version", &older.version)]));
+            let changed = ui.in_rect("older", sub(a, 0., lines[1], w - 230., 28.), |ui| {
+                ui.checkbox(&mut self.replace, &tf("Replace Wavly {version}", &[("version", &older.version)])).changed
             });
+            // Its folder is only free if it goes.
+            let (old, own) = (older.dir().display().to_string(), install::default_dir().display().to_string());
+            let (from, to) = if self.replace { (own, old) } else { (old, own) };
+            if changed && !self.existing && self.dir == from {
+                self.dir = to
+            }
         }
         self.drives.button(
             ui,

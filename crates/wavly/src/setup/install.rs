@@ -14,6 +14,8 @@ use windows::{
 use windows_registry::{Transaction, CURRENT_USER};
 
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WavlyNative";
+/// Stays when Wavly is uninstalled, so that the next Setup suggests the folder it had.
+const LEFT: &str = r"Software\WavlyNative";
 const TRAILER: &[u8; 16] = b"Wavly.Setup.v1.0";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -99,6 +101,12 @@ pub fn default_dir() -> PathBuf {
         .join(r"Programs\Wavly Native")
 }
 
+/// Where Wavly was before it was uninstalled, if that drive is still there.
+pub fn last_dir() -> Option<PathBuf> {
+    let dir = PathBuf::from(CURRENT_USER.open(LEFT).ok()?.get_string("Folder").ok()?);
+    dir.ancestors().last().is_some_and(Path::exists).then_some(dir)
+}
+
 pub fn sync_version(exe: &Path) -> bool {
     if !installed(exe) {
         return false;
@@ -163,6 +171,8 @@ fn shortcut(path: &Path, exe: &Path, create: bool) -> Result<bool> {
 struct Locations {
     key: String,
     name: &'static str,
+    /// The folder of the older Wavly, which is about to leave it.
+    shared: Option<PathBuf>,
     menu: PathBuf,
     desktop: Option<PathBuf>,
 }
@@ -177,7 +187,7 @@ impl Locations {
             Ok(n) => NAMES[(n != NAMES[0]) as usize],
             Err(_) => NAMES[places.iter().any(|p| link(p, NAMES[0]).exists()) as usize],
         };
-        Ok(Self { key: KEY.into(), name, menu: link(&places[0], name), desktop: desktop.then(|| link(&places[1], name)) })
+        Ok(Self { key: KEY.into(), name, shared: None, menu: link(&places[0], name), desktop: desktop.then(|| link(&places[1], name)) })
     }
 
     fn install(&self, source: &Path, dir: &Path) -> Result<()> {
@@ -204,7 +214,8 @@ impl Locations {
             }
         }
         let fresh = !dir.try_exists()?;
-        if !fresh && previous.is_none() && fs::read_dir(dir)?.next().is_some() {
+        let shared = self.shared.as_deref().is_some_and(|d| same_target(&d.join("Wavly.exe"), &exe)) && !exe.exists();
+        if !fresh && !shared && previous.is_none() && fs::read_dir(dir)?.next().is_some() {
             return Err(tr("Choose an empty folder or create a new one.").into());
         }
         super::drives::check_space(dir, source.metadata()?.len())?;
@@ -284,7 +295,8 @@ pub fn install(dir: &Path, desktop: bool, older: Option<super::older::Older>) ->
         let source = std::env::current_exe()?;
         let dir = std::path::absolute(dir)?;
         let old_link = !desktop && desktop_selected() && registered().is_some();
-        let locations = Locations::user(desktop)?;
+        let mut locations = Locations::user(desktop)?;
+        locations.shared = older.as_ref().map(|o| o.dir().to_owned());
         locations.install(&source, &dir)?;
         crate::instance::close_running(None).map_err(|error| {
             tf(
@@ -325,6 +337,8 @@ fn remove_installed() -> Result<()> {
         return Err(tr("This copy is not the installed version.").into());
     }
     let locations = Locations::user(desktop_selected())?;
+    // Open in the tray it would keep its file from being deleted.
+    crate::instance::close_running(Some(&exe)).map_err(io::Error::other)?;
     let helper = folder(&FOLDERID_System)?.join(r"WindowsPowerShell\v1.0\powershell.exe");
     let retired = exe.with_file_name(format!("{}.uninstall", uuid::Uuid::new_v4()));
     fs::rename(&exe, &retired)?;
@@ -350,6 +364,9 @@ fn remove_installed() -> Result<()> {
     if let Err(e) = cleanup {
         fs::rename(retired, exe)?;
         return Err(e.into());
+    }
+    if let (Ok(key), Some(dir)) = (CURRENT_USER.create(LEFT), exe.parent()) {
+        let _ = key.set_string("Folder", dir.to_string_lossy());
     }
     if let Err(e) = CURRENT_USER.remove_tree(KEY) {
         fs::rename(retired, exe)?;
@@ -378,6 +395,7 @@ mod tests {
         let mut locations = Locations {
             key: format!(r"Software\WavlyTest-{id}"),
             name: NAMES[0],
+            shared: None,
             menu: tmp.join("Start.lnk"),
             desktop: None,
         };
@@ -386,8 +404,16 @@ mod tests {
             fs::write(&exe, "unrelated")?;
             assert!(locations.install(&setup, &dir).is_err());
             assert_eq!(fs::read(&exe)?, b"unrelated");
+            locations.shared = Some(dir.clone());
+            assert!(locations.install(&setup, &dir).is_err(), "somebody else's Wavly.exe");
             fs::remove_file(&exe)?;
+            let other = dir.join("wavly-desktop.exe");
+            fs::write(&other, "the older one")?;
+            locations.shared = None;
+            assert!(locations.install(&setup, &dir).is_err());
+            locations.shared = Some(dir.clone());
             locations.install(&setup, &dir)?;
+            assert_eq!(fs::read(&other)?, b"the older one");
             assert_eq!(fs::read(&exe)?, payload);
             assert!(locations.menu.is_file() && !desktop.exists());
             let key = CURRENT_USER.open(&locations.key)?;

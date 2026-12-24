@@ -4128,7 +4128,7 @@ dependencies = [
 
 [[package]]
 name = "wavly"
-version = "1.17.2"
+version = "1.17.3"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
@@ -4157,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "wavly-audio"
-version = "1.17.2"
+version = "1.17.3"
 dependencies = [
  "claxon",
  "cpal",
@@ -4170,7 +4170,7 @@ dependencies = [
 
 [[package]]
 name = "wavly-core"
-version = "1.17.2"
+version = "1.17.3"
 dependencies = [
  "base64 0.22.1",
  "icu_normalizer",
@@ -4185,7 +4185,7 @@ dependencies = [
 
 [[package]]
 name = "wavly-player"
-version = "1.17.2"
+version = "1.17.3"
 dependencies = [
  "tempfile",
  "tokio",
