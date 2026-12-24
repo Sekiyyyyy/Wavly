@@ -17,12 +17,6 @@ Press play without an account. Lyrics move word by word, and the whole app takes
 
 <br/>
 
-<a href="https://cdn.jsdelivr.net/gh/Sekiyyyyy/Wavly@main/docs/wavly.mp4"><img src="docs/images/film.webp" alt="Parts of the Wavly film: a wave folds into the logo, a bus drives out of its cover, and five people listen to the same song" width="100%" /></a>
-
-<sub><a href="https://cdn.jsdelivr.net/gh/Sekiyyyyy/Wavly@main/docs/wavly.mp4"><b>Watch it with sound</b></a>, 42 seconds. Music: <a href="https://freemusicarchive.org/music/beat-mekanik/single/drift-away">“Drift Away”</a> by JMHBM (Beat Mekanik), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened.</sub>
-
-<br/>
-
 <img src="docs/images/app.jpg" alt="A playlist in Wavly, with the song that plays and its lyrics on the right" width="100%" />
 
 <sub>Songs and covers in these pictures are made up.</sub>
