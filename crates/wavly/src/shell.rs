@@ -267,6 +267,9 @@ impl Desk {
                     self.popup(ctx, menus::Menu::Older(older.version))
                 }
             }
+            if self.v.menu.is_none() && !cfg!(test) {
+                self.updater.look()
+            }
         }
     }
     /// The page of the current route with its transitions, in `stage`. It is `body` wide, shows

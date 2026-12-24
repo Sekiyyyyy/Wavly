@@ -101,7 +101,8 @@ fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, String> {
         .map_err(|e| format!("network client: {e}"))
 }
 
-fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
+/// What is newer than `current`, if anything is.
+fn fetch_latest(current: &str) -> Result<Option<UpdateRelease>, String> {
     let client = http_client(18)?;
     let releases: Vec<ReleaseJson> = client
         .get(RELEASES_API)
@@ -115,7 +116,7 @@ fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
         .map_err(|e| format!("update check: {e}"))?;
     let version = |r: &ReleaseJson| r.tag_name.strip_prefix(TAG).map(str::to_owned);
     let newest = releases.into_iter().filter_map(|r| Some((version(&r)?, r))).max_by_key(|(v, _)| parse_version(v));
-    let Some((version, release)) = newest.filter(|(v, _)| version_newer(v, CURRENT_VERSION)) else {
+    let Some((version, release)) = newest.filter(|(v, _)| version_newer(v, current)) else {
         return Ok(None);
     };
     let wanted = asset_name(&version);
@@ -647,6 +648,10 @@ pub struct Updater {
     opened: f64,
     closing_at: Option<f64>,
     restarting: bool,
+    /// When Wavly looks by itself again.
+    next: Option<Instant>,
+    /// The version that was put off. It is not offered again until Wavly starts anew.
+    later: Option<String>,
 }
 
 impl Default for Updater {
@@ -663,6 +668,8 @@ impl Default for Updater {
             opened: 0.,
             closing_at: None,
             restarting: false,
+            next: None,
+            later: None,
         }
     }
 }
@@ -676,7 +683,21 @@ impl Drop for Updater {
 }
 
 impl Updater {
-    pub fn check(&mut self, manual: bool) {
+    /// Looks for a new version by itself: after the start, and every few hours from then on.
+    pub fn look(&mut self) {
+        if self.due() {
+            self.check(false)
+        }
+    }
+    fn due(&mut self) -> bool {
+        let due = self.offer.is_none() && self.next.is_none_or(|at| Instant::now() >= at);
+        if due {
+            self.next = Some(Instant::now() + Duration::from_secs(6 * 3600))
+        }
+        due
+    }
+
+    fn check(&mut self, manual: bool) {
         if self.check_rx.is_some() || self.transfer.is_some() {
             return;
         }
@@ -698,7 +719,7 @@ impl Updater {
                 std::thread::sleep(Duration::from_secs(2));
             }
             prune_previous();
-            let _ = tx.send(fetch_latest());
+            let _ = tx.send(fetch_latest(CURRENT_VERSION));
         });
     }
 
@@ -767,6 +788,7 @@ impl Updater {
         self.ready = None;
         self.failed = None;
         self.status.clear();
+        self.later = self.offer.as_ref().map(|r| r.version.clone());
         self.closing_at = Some(now);
     }
 
@@ -810,7 +832,9 @@ impl Updater {
                                 "Update available: Wavly {version}",
                                 &[("version", &release.version)],
                             );
-                            self.offer = Some(release);
+                            if self.manual || self.later.as_ref() != Some(&release.version) {
+                                self.offer = Some(release)
+                            }
                             self.opened = now;
                             self.closing_at = None;
                             self.failed = None;
@@ -824,6 +848,8 @@ impl Updater {
                         }
                         Ok(Err(_)) | Err(_) => {
                             self.status = tr("Couldn’t check for updates").into();
+                            // The computer may not be online yet.
+                            self.next = Some(Instant::now() + Duration::from_secs(600));
                             if self.manual {
                                 ctx.toast(Some(Icon::Warning), tr("Couldn’t check for updates"));
                             }
@@ -1377,6 +1403,24 @@ mod tests {
         assert!(include_str!("../../../RELEASE_NOTES.md")
             .starts_with(&format!("# Wavly {CURRENT_VERSION}")));
         assert!((1..=3).contains(&highlights().count()));
+    }
+
+    #[test]
+    fn looks_by_itself_after_the_start_and_then_now_and_again() {
+        let mut u = Updater::default();
+        assert!(u.due() && !u.due());
+        u.next = Some(Instant::now());
+        assert!(u.due());
+        (u.next, u.offer) = (None, Some(UpdateRelease { version: "9.9.9".into(), asset: String::new(), url: String::new(), size: 1, sha256: String::new() }));
+        assert!(!u.due(), "one is offered already");
+    }
+
+    #[test]
+    #[ignore = "asks GitHub"]
+    fn finds_what_is_newer_on_github() {
+        let found = fetch_latest("1.17.0").unwrap().expect("there are newer ones");
+        assert!(version_newer(&found.version, "1.17.3") && found.sha256.len() == 64, "{}", found.version);
+        assert!(fetch_latest(&found.version).unwrap().is_none());
     }
 
     #[test]
