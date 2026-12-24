@@ -37,9 +37,9 @@ class Socket extends EventTarget {
   }
   last = (type) => this.frames.findLast((f) => f.type === type);
 }
-async function connect(seat, headers = { Authorization: `Bearer ${seat.token}` }) {
+async function connect(seat, headers = { Authorization: `Bearer ${seat.token}` }, host = 'party.test') {
   const socket = new Socket();
-  const response = await server.handle(new Request(`https://party.test/ws/parties/${seat.code}`, { headers: { Upgrade: 'websocket', ...headers } }), () => ({ socket, response: new Response() }));
+  const response = await server.handle(new Request(`https://${host}/ws/parties/${seat.code}`, { headers: { Upgrade: 'websocket', ...headers } }), () => ({ socket, response: new Response() }));
   return { socket, status: response.status };
 }
 async function party(...names) {
@@ -193,6 +193,15 @@ test('a lost connection keeps its place for 45 seconds, and a party goes when al
   assert.equal(newer.socket.closed, true);
   mock.timers.tick(125_000);
   assert.equal((await call('GET', '/')).body.parties, 0);
+});
+
+test('only a Wavly that cannot find updates by itself is told of one, once', async () => {
+  const seat = (await call('POST', '/api/parties', { body: who('A') })).body;
+  const told = async (host, more) => (await connect(seat, { Authorization: `Bearer ${seat.token}`, ...more }, host)).socket.last('error')?.error;
+  assert.equal(await told('party.test'), undefined);
+  assert.equal(await told('wavly-party.x.workers.dev', { 'User-Agent': 'okhttp' }), undefined);
+  assert.equal(await told('wavly-party.x.workers.dev'), 'update_available');
+  assert.equal(await told('wavly-party.x.workers.dev'), undefined);
 });
 
 test('nobody floods a party', async () => {

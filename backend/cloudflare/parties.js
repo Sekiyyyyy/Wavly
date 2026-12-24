@@ -409,6 +409,12 @@ export class Parties {
         const member = party.withToken(bearer(request) || offered(request));
         const { socket, response } = upgrade();
         this.#attach(party, member, socket);
+        // Wavly for Windows up to 1.17.3 never looks for updates by itself. It is all that still asks
+        // at this address without naming itself, and it shows what the server refuses as a notice.
+        if (url.hostname.endsWith('.workers.dev') && !request.headers.has('User-Agent') && !member.told) {
+          member.told = true;
+          party.send(member, { type: 'error', error: 'update_available', message: 'There is a new Wavly. Open Settings and press “Check for updates”.' });
+        }
         return response;
       }
     }
