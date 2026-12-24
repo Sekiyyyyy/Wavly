@@ -1323,7 +1323,7 @@ private suspend fun encodeUriToDataUrl(
 }
 
 /**
- * Shared Playlist preview sheet for incoming `wavly://playlist/<shareId>` or `https://wavly-web.vercel.app/p/<shareId>` links.
+ * Shared Playlist preview sheet for incoming `wavly://playlist/<shareId>` or `https://wavly.kyverse.my.id/p/<shareId>` links.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

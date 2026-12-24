@@ -54,7 +54,7 @@ object AppUpdateChecker {
     private const val CACHE_SUBDIR = "updates"
 
     /** Public Wavly Download Portal opened whenever a newer version is available. */
-    const val DOWNLOAD_PORTAL_URL = "https://wavly-web.vercel.app/download"
+    const val DOWNLOAD_PORTAL_URL = "https://wavly.kyverse.my.id/download"
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Sekiyyyyy/Wavly/releases/latest"

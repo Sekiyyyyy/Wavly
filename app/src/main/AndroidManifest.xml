@@ -186,7 +186,7 @@
                     android:host="auth-callback" />
             </intent-filter>
 
-            <!-- Wavly Shared Playlists & User Profiles (wavly://playlist/*, wavly://u/*, https://wavly-web.vercel.app/p/*, /u/*) -->
+            <!-- Wavly Shared Playlists & User Profiles (wavly://playlist/*, wavly://u/*, https://wavly.kyverse.my.id/p/*, /u/*) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -198,7 +198,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="wavly.kyverse.my.id" android:pathPrefix="/p/" />
                 <data android:scheme="https" android:host="wavly-web.vercel.app" android:pathPrefix="/p/" />
+                <data android:scheme="https" android:host="wavly.kyverse.my.id" android:pathPrefix="/u/" />
                 <data android:scheme="https" android:host="wavly-web.vercel.app" android:pathPrefix="/u/" />
             </intent-filter>
 
@@ -257,6 +259,10 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="wavly.kyverse.my.id"
+                    android:pathPattern="/invite/......" />
                 <data
                     android:scheme="https"
                     android:host="wavly-web.vercel.app"

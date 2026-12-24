@@ -54,7 +54,10 @@ data class WavlySharedPlaylist(
  * - Spotify-style Shared Playlists (`public.shared_playlists`)
  */
 object WavlySocialRepository {
-    const val PUBLIC_WEB_ORIGIN = "https://wavly-web.vercel.app"
+    const val PUBLIC_WEB_ORIGIN = "https://wavly.kyverse.my.id"
+
+    /** The site, and where it was before. */
+    private val WEB_HOSTS = setOf("wavly.kyverse.my.id", "wavly-web.vercel.app")
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -91,7 +94,7 @@ object WavlySocialRepository {
                 return true
             }
         }
-        if ((scheme == "https" || scheme == "http") && host == "wavly-web.vercel.app") {
+        if ((scheme == "https" || scheme == "http") && host in WEB_HOSTS) {
             if (segs.size >= 2 && segs[0] == "p") {
                 _pendingSharedPlaylistId.value = segs[1]
                 return true
