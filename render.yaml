@@ -1,0 +1,25 @@
+# Listen Together (the Go server in backend/) on Render's free plan. Deploy it with
+# https://render.com/deploy?repo=https://github.com/Sekiyyyyy/Wavly
+# The settings that are not named here have their defaults, see backend/README.md.
+services:
+  - type: web
+    name: wavly-listen-together
+    runtime: go
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: go build -o server .
+    startCommand: ./server
+    healthCheckPath: /healthz
+    # Parties live in memory, so a second instance would hold other parties.
+    numInstances: 1
+    envVars:
+      # Render terminates TLS behind Cloudflare. Cloudflare writes the address of the client itself
+      # into this header; the last entry of X-Forwarded-For is one of Render's own machines.
+      - key: JAM_TRUST_PROXY
+        value: "true"
+      - key: JAM_CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      # The site, and the page inside the iOS app and the first Windows app.
+      - key: JAM_ALLOWED_ORIGINS
+        value: https://wavly-web.vercel.app,http://127.0.0.1:48219

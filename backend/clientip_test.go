@@ -82,3 +82,30 @@ func TestClientIPIgnoresTheHeaderWhenNoProxyIsTrusted(t *testing.T) {
 		t.Fatalf("clientIP = %q, want the socket address when no proxy is trusted", got)
 	}
 }
+
+// Behind Cloudflare the nearest hop is a machine of the host, the same for
+// everybody, so the header Cloudflare overwrites names the client instead.
+func TestClientIPReadsTheHeaderTheProxyOverwrites(t *testing.T) {
+	trust, header := config.TrustProxy, config.ClientIPHeader
+	config.TrustProxy, config.ClientIPHeader = true, "CF-Connecting-IP"
+	defer func() { config.TrustProxy, config.ClientIPHeader = trust, header }()
+
+	request := httptest.NewRequest(http.MethodGet, "/api/parties", nil)
+	request.RemoteAddr = "10.0.0.1:40000"
+	request.Header.Set("X-Forwarded-For", "198.51.100.4, 10.20.0.9")
+	request.Header.Set("CF-Connecting-IP", "198.51.100.4")
+	if got := clientIP(request); got != "198.51.100.4" {
+		t.Fatalf("clientIP = %q, want the client 198.51.100.4", got)
+	}
+
+	request.Header.Set("CF-Connecting-IP", "not an address")
+	if got := clientIP(request); got != "10.20.0.9" {
+		t.Fatalf("clientIP = %q, want the nearest hop 10.20.0.9", got)
+	}
+
+	config.TrustProxy = false
+	request.Header.Set("CF-Connecting-IP", "198.51.100.4")
+	if got := clientIP(request); got != "10.0.0.1" {
+		t.Fatalf("clientIP = %q, want the socket address when no proxy is trusted", got)
+	}
+}

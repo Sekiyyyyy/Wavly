@@ -95,6 +95,8 @@ var (
 	FrameRatePerSecond   = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
 	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "")
 	TrustProxy           = getBool("JAM_TRUST_PROXY", false)
+	// The header our proxy overwrites with the client's address, if it has one.
+	ClientIPHeader       = strings.TrimSpace(os.Getenv("JAM_CLIENT_IP_HEADER"))
 	PublicOrigin         = getOrigin("JAM_PUBLIC_ORIGIN")
 	Port                 = getInt("PORT", 8000)
 )

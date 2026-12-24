@@ -275,9 +275,10 @@ Check it with `curl https://<domain>/healthz`. Logs are in
 
 ## Deploying to Render
 
-The blueprint is `render.yaml`, but Render reads blueprints from the repository
-root and this one lives in `backend/`. Either copy it up a level, or create the
-service by hand — which is one screen:
+The blueprint is `render.yaml` at the repository root: open
+[render.com/deploy](https://render.com/deploy?repo=https://github.com/Sekiyyyyy/Wavly),
+sign in and apply it. Or create the service by hand — which is one screen, plus
+the environment variables listed in that file:
 
 - **New → Web Service**, connect this repo
 - **Root Directory** `backend`
@@ -308,7 +309,7 @@ Two things about Render specifically:
   parties, and a join lands in whichever one the load balancer picked. Outgrowing
   that is a Redis pub/sub swap behind `PartyStore` — nothing above it moves.
 - **The free plan spins down after ~15 minutes idle**, which closes every
-  WebSocket and drops every party, and the next request then waits ~30 s for a
+  WebSocket and drops every party, and the next request then waits a minute for a
   cold start. Fine for development; for real use this wants the paid instance
   type, where the process stays up (or a free uptime monitor pinging `/healthz`
   every 12 minutes).
@@ -337,6 +338,7 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_CONNECTION_IDLE_MS` | `900000` | Close a WebSocket that sends no message for 15 minutes. |
 | `JAM_ALLOWED_ORIGINS` | *(none)* | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
 | `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
+| `JAM_CLIENT_IP_HEADER` | *(none)* | With `JAM_TRUST_PROXY`: the header in which the proxy itself writes the client's address, e.g. `CF-Connecting-IP` behind Cloudflare (Render). Never name one the proxy passes through from the client. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |
 

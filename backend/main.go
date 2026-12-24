@@ -165,6 +165,11 @@ func (l *ipRateLimiter) Allow(ip string) bool {
 
 func clientIP(r *http.Request) string {
 	if config.TrustProxy {
+		if config.ClientIPHeader != "" {
+			if ip := strings.TrimSpace(r.Header.Get(config.ClientIPHeader)); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
 		if forwarded := forwardedClientIP(r.Header.Get("X-Forwarded-For")); forwarded != "" {
 			return forwarded
 		}
