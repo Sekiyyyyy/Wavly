@@ -4,6 +4,9 @@
 name = "wavly-party"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+# Apps from before 1.17.4 ask at the address of the account.
+workers_dev = true
+routes = [{ pattern = "wavly-party.kyverse.my.id", custom_domain = true }]
 
 [[durable_objects.bindings]]
 name = "PARTIES"

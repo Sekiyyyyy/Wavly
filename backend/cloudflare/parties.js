@@ -9,8 +9,8 @@ import { MAX_UPCOMING, nowMs, Playback, trackOf, tracksOf } from './playback.js'
 export const SOCKET_PROTOCOL = 'wavly.v1';
 const TOKEN_PROTOCOL = 'wavly.token.';
 const SITE = 'https://wavly-web.vercel.app';
-/** The site, and the page inside the iOS app and the first Windows app. Apps send no Origin. */
-const ORIGINS = [SITE, 'http://127.0.0.1:48219'];
+/** The site at its new and its old address, and the page inside the iOS app and the first Windows app. Apps send no Origin. */
+const ORIGINS = ['https://wavly.kyverse.my.id', 'https://wavly-web.vercel.app', 'http://127.0.0.1:48219'];
 
 const HEARTBEAT_MS = 5_000;
 const DISCONNECT_GRACE_MS = 45_000;
