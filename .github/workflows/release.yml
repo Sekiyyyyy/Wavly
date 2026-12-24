@@ -22,9 +22,6 @@ jobs:
       - name: Try the installer
         run: "cargo test --locked -p wavly setup::"
       - name: Build
-        # The server of Listen Together, once there is one: a variable of the repository.
-        env:
-          WAVLY_PARTY_SERVER: ${{ vars.WAVLY_PARTY_SERVER }}
         run: cargo build --release --locked -p wavly
       - name: Package
         shell: pwsh

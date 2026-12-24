@@ -19,7 +19,7 @@ pub enum News {
 
 fn say(t: &Trouble) -> String {
     match t {
-        Trouble::NoServer => tr("There is no party server yet. Enter the address of one below."),
+        Trouble::NoServer => tr("The address of the party server is not a valid one."),
         Trouble::Offline => tr("The party server can’t be reached."),
         Trouble::Gone => tr("This party is over, or its code is wrong."),
         Trouble::Full => tr("This party is full."),
@@ -143,17 +143,13 @@ impl Desk {
         let b = self.setting(ui, tr("Name in parties"));
         let r = field(ui, "party-name", b, &mut self.extra.party_name, tr("Name in parties"), &name);
         let b = self.setting(ui, tr("Party server"));
-        let hint = if party::SERVER.is_empty() { "party.example.com" } else { party::SERVER.trim_start_matches("https://") };
+        let hint = party::SERVER.trim_start_matches("https://");
         let s = field(ui, "party-server", b, &mut self.extra.party_server, tr("Party server"), hint);
         self.v.editing |= r.focused || s.focused;
         if r.changed || s.changed {
             self.save()
         }
-        para(ui, if party::SERVER.is_empty() {
-            tr("Wavly runs no party server of its own yet. The one in the backend folder of its source code can run on any computer the others can reach.")
-        } else {
-            tr("Leave the server empty to use that of Wavly. Whoever joins you uses the server your party is on.")
-        })
+        para(ui, tr("Leave the server empty to use that of Wavly. Whoever joins you uses the server your party is on."))
     }
     fn invited(&mut self, ui: &mut Ui, invite: &str, found: (String, Option<String>)) {
         if self.v.party.looked.as_ref().is_none_or(|l| l.0 != invite) {

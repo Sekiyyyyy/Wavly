@@ -27,7 +27,7 @@ cargo test -p wavly-core -- --ignored # asks YouTube, the lyrics services and th
 
 ## Listen Together
 
-Parties need the server in `backend/` of the main branch. Its address is entered on the page of Listen Together, or built in with `WAVLY_PARTY_SERVER=https://… cargo build`. To test against one on this computer, start it with `PORT=8123 go run .`, and then:
+Parties run on the server in `backend/` of the main branch. Wavly’s is on Cloudflare (`SERVER` in `crates/wavly-core/src/party.rs`), another one can be entered on the page of Listen Together. To test against one on this computer, start it with `PORT=8123 go run .`, and then:
 
 ```powershell
 $env:WAVLY_FIXTURE = 1; $env:WAVLY_PARTY_TEST = 'http://127.0.0.1:8123'

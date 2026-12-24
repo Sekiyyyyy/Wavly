@@ -16,11 +16,8 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
-/// The server parties are made on when the listener named none. Set while building.
-pub const SERVER: &str = match option_env!("WAVLY_PARTY_SERVER") {
-    Some(server) => server,
-    None => "",
-};
+/// The server parties are made on when the listener named none: `backend/cloudflare` of the main branch.
+pub const SERVER: &str = "https://wavly-party.webpreview-id.workers.dev";
 /// Songs a party keeps waiting. The server drops the rest.
 pub const UPCOMING: usize = 25;
 const TRACK: &str = "wavly:track:";
