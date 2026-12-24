@@ -50,7 +50,7 @@ impl Route {
         if wavly_core::party::parse_invite(raw).is_some() {
             return Some(Self::Party(raw.into()));
         }
-        if let Some(name) = raw.strip_prefix(accounts::PERSON).or_else(|| raw.strip_prefix(wavly_core::account::WEB)?.strip_prefix("/u/")) {
+        if let Some(name) = raw.strip_prefix(accounts::PERSON).or_else(|| wavly_core::account::own_link(raw)?.strip_prefix("/u/")) {
             let name = wavly_core::account::username(name.split(['?', '/', '#']).next()?);
             return (!name.is_empty()).then_some(Self::Profile(name));
         }
@@ -67,7 +67,7 @@ fn uri_of(link: &str) -> Option<String> {
     let (host, path) = rest.split_once('/')?;
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let value = |name: &str| query.split('#').next()?.split('&').find_map(|p| p.strip_prefix(name)?.strip_prefix('='));
-    if link.starts_with(wavly_core::account::WEB) {
+    if wavly_core::account::own_link(link).is_some() {
         let (kind, id) = path.split_once('/')?;
         return match kind {
             "track" => Some(format!("wavly:track:{id}")),
@@ -868,6 +868,10 @@ mod tests {
     }
     #[test]
     fn links() {
+        for (path, at) in [("u/budi", Route::Profile("budi".into())), ("track/abc", Route::item("wavly:track:abc"))] {
+            assert_eq!(Route::link(&format!("https://wavly.kyverse.my.id/{path}")), Some(at.clone()));
+            assert_eq!(Route::link(&format!("https://wavly-web.vercel.app/{path}")), Some(at), "the address before");
+        }
         assert_eq!(Route::link(" https://wavly-web.vercel.app/invite/abc123 "), Some(Route::Party("https://wavly-web.vercel.app/invite/abc123".into())));
         let link = |s: &str| Route::link(s).map(|r| r.uri().to_owned());
         assert_eq!(link("https://music.youtube.com/watch?v=lYBUbBu4W08&si=x").unwrap(), "wavly:track:lYBUbBu4W08");

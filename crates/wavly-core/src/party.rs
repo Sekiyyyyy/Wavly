@@ -17,7 +17,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 /// The server parties are made on when the listener named none: `backend/cloudflare` of the main branch.
-pub const SERVER: &str = "https://wavly-party.webpreview-id.workers.dev";
+pub const SERVER: &str = "https://wavly-party.kyverse.my.id";
 /// Songs a party keeps waiting. The server drops the rest.
 pub const UPCOMING: usize = 25;
 const TRACK: &str = "wavly:track:";

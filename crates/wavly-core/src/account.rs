@@ -21,7 +21,13 @@ const SUPABASE: &str = "https://rfzbapbrsirnvddklzuk.supabase.co";
 /// Public by design. What it may read and write is up to the rules of each table.
 const KEY: &str = "sb_publishable_mtjapOuo9DQK55r9a7Jd-Q_ar9JBPTO";
 /// Where the web version lives. Links to songs, profiles and playlists open there.
-pub const WEB: &str = "https://wavly-web.vercel.app";
+pub const WEB: &str = "https://wavly.kyverse.my.id";
+/// Where the site was until 1.17.3. Its links are still around.
+const OLD_WEB: &str = "https://wavly-web.vercel.app";
+/// The path of a link to the site.
+pub fn own_link(link: &str) -> Option<&str> {
+    link.strip_prefix(WEB).or_else(|| link.strip_prefix(OLD_WEB)).filter(|path| path.starts_with('/'))
+}
 /// The addresses the account server sends a signed-in browser back to.
 const PORTS: std::ops::RangeInclusive<u16> = 48219..=48229;
 /// Marks a playlist somebody shared.
