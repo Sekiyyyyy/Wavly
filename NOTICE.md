@@ -9,4 +9,5 @@ Wavly is built upon the open-source codebase of **BitChord** (`https://github.co
 - **NewPipeExtractor** & **InnerTubeX** — Stream resolution and client cataloging
 - **am-lyrics** (`@uimaxbai/am-lyrics`, binimum) — Word-synced TTML lyrics rendering
 - **Shaka Player**, **hls.js**, **Media3 / ExoPlayer**, **Haze** — Media playback and glass UI foundations
+- [**DM Sans**](https://github.com/googlefonts/dm-fonts), [**Plus Jakarta Sans**](https://github.com/tokotype/PlusJakartaSans) — The typefaces of the song cards, [SIL Open Font License 1.1](LICENSES/Fonts-OFL-1.1.txt)
 - **LRCLIB**, **lrc.red**, **BetterLyrics**, **LyricsPlus** — Community lyrics metadata providers

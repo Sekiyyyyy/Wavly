@@ -91,6 +91,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation("junit:junit:4.13.2")
+            // Skia for this computer, for the tests that draw.
+            implementation(compose.desktop.currentOs.substringBeforeLast(':') + ":$CMP_DESKTOP")
         }
         androidMain.dependencies {
             // The phone's own versions, so nothing here moves them.

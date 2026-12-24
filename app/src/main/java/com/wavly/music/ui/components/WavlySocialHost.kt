@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -213,8 +214,11 @@ fun WavlyAccountAndSocialHost(
     }
 
     state.shareCardSong?.let { targetSong ->
+        val player = remember(targetSong) { controller?.takeIf { it.currentMediaItem?.mediaId == targetSong.videoId } }
         AestheticShareCardSheet(
             song = targetSong,
+            positionMs = remember(targetSong) { player?.currentPosition ?: 0L },
+            durationMs = remember(targetSong) { player?.duration?.takeIf { it > 0 } ?: durationOf(targetSong.durationText) },
             onDismiss = { state.shareCardSong = null },
         )
     }
@@ -231,3 +235,7 @@ fun WavlyAccountAndSocialHost(
         )
     }
 }
+
+/** "3:34" in milliseconds, and 0 for what is not a length. */
+private fun durationOf(text: String?): Long =
+    text.orEmpty().split(':').fold(0L) { sum, part -> sum * 60 + (part.trim().toLongOrNull() ?: return 0L) } * 1000L
