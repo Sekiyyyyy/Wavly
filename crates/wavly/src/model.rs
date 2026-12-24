@@ -403,6 +403,8 @@ pub struct Extras {
     pub eco: bool,
     pub fps_limit: FpsLimit,
     pub close_behavior: CloseBehavior,
+    /// Was asked whether the older Wavly should go.
+    pub asked_older: bool,
     pub plain: bool,
     pub output: Option<String>,
     /// Seconds a song and the next one overlap.

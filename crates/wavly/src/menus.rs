@@ -19,6 +19,8 @@ pub enum Menu {
     Clear,
     /// The library on this device, asked before it goes.
     Forget,
+    /// The older Wavly of this version is still installed.
+    Older(String),
     Song(Box<Track>, Option<(String, String)>),
     Artist {
         uri: String,
@@ -64,6 +66,7 @@ impl Menu {
             Delete(u, _) => format!("delete:{u}"),
             Clear => "clear".into(),
             Forget => "forget".into(),
+            Older(_) => "older".into(),
         }
     }
     pub fn same_target(&self, other: &Self) -> bool {
@@ -154,6 +157,7 @@ enum Do {
     /// A playlist from here gets a link everybody can open.
     Publish(String),
     Forget,
+    RemoveOlder,
     Next(Menu),
     PlayTrack,
     Queue(bool),
@@ -544,7 +548,7 @@ impl Desk {
     }
 
     fn menu_dims(&self, ctx: &Context, m: &Menu, entries: &[Entry]) -> (f32, f32, f32) {
-        let dialog = matches!(m, Edit { .. } | Delete(..) | Clear | Forget);
+        let dialog = matches!(m, Edit { .. } | Delete(..) | Clear | Forget | Older(_));
         let w = if dialog {
             428.
         } else if matches!(m, Song(..)) || matches!(m, Artist { .. }) {
@@ -561,7 +565,7 @@ impl Desk {
         let h = match m {
             Edit { uri, .. } if !uri.is_empty() => 300.,
             Edit { .. } => 200.,
-            Delete(..) | Clear | Forget => 206.,
+            Delete(..) | Clear | Forget | Older(_) => 206.,
             _ => (content + pad * 2. + 2.).clamp(62., (ctx.screen.height() - 24.).max(62.)),
         };
         (w, h, pad)
@@ -636,7 +640,7 @@ impl Desk {
                 .find(|(rect, _)| rect.contains(pointer))
                 .map(|(_, menu)| menu.clone());
             let (w, h, _) = self.menu_dims(ctx, &m, &entries);
-            let area = if matches!(m, Edit { .. } | Delete(..) | Clear | Forget) {
+            let area = if matches!(m, Edit { .. } | Delete(..) | Clear | Forget | Older(_)) {
                 Rect::from_center_size(ctx.screen.center(), vec2(w, h))
             } else {
                 Rect::from_min_size(self.v.menu_pos, vec2(w, h))
@@ -706,7 +710,7 @@ impl Desk {
             ctx.set_focus(None);
             ctx.request_repaint();
         }
-        let dialog = matches!(m, Edit { .. } | Delete(..) | Clear | Forget);
+        let dialog = matches!(m, Edit { .. } | Delete(..) | Clear | Forget | Older(_));
         let (w, h, pad) = self.menu_dims(ctx, &m, &entries);
         let area = if dialog {
             Rect::from_center_size(ctx.screen.center(), vec2(w, h))
@@ -795,7 +799,7 @@ impl Desk {
                             }))
                         }
                     }
-                    Delete(..) | Clear | Forget => {
+                    Delete(..) | Clear | Forget | Older(_) => {
                         let (label, body, ok) = match &m {
                             Delete(_, n) => (
                                 tr("Remove from library?"),
@@ -810,6 +814,11 @@ impl Desk {
                                     tr("Liked songs, playlists and history are deleted. Save a backup first.").into()
                                 },
                                 tr("Clear"),
+                            ),
+                            Older(version) => (
+                                tr("Remove the older Wavly?"),
+                                tf("Wavly {version} is still installed, and this one replaces it. What it saved stays on this PC.", &[("version", version)]),
+                                tr("Remove"),
                             ),
                             _ => (
                                 tr("Clear audio cache?"),
@@ -826,6 +835,7 @@ impl Desk {
                                     selected = Some(Do::Change(Change::Delete(u.clone())))
                                 }
                                 Forget => selected = Some(Do::Forget),
+                                Older(_) => selected = Some(Do::RemoveOlder),
                                 _ => self.jobs.cache(true),
                             }
                             close = true
@@ -1048,6 +1058,16 @@ impl Desk {
                 Do::Card(t) => self.share_song(&t),
                 Do::Publish(u) => self.publish(ctx, u),
                 Do::Forget => self.forget_library(ctx),
+                Do::RemoveOlder => {
+                    let jobs = self.jobs.clone();
+                    #[cfg(windows)]
+                    tokio::task::spawn_blocking(move || {
+                        let Some(older) = crate::setup::older::find() else { return };
+                        let done = older.remove();
+                        crate::setup::settle_name();
+                        jobs.send(Event::OlderGone(done))
+                    });
+                }
                 Do::Play(r) => self.play_route(ctx, r),
                 Do::Pin(u, on) => self.change(ctx, Change::Pin(u, on)),
                 Do::Next(menu) => self.popup(ctx, menu),

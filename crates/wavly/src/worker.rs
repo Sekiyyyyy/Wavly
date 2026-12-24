@@ -20,6 +20,8 @@ pub enum Event {
     Import(u64, importer::News),
     Account(accounts::News),
     Party(together::News),
+    /// The older Wavly was uninstalled, or could not be.
+    OlderGone(Result<(), String>),
     /// Where the clip for a cover is, if there is one.
     Clip(String, Option<String>),
     /// The cover for a card, and its colors.

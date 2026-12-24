@@ -268,6 +268,7 @@ impl App for Wavly {
         self.css.poll();
         css::apply_to_context(ctx, ACCENT);
         if let Some(w) = self.window.as_deref() {
+            chrome::admit_shown(w);
             self.mini.observe(w);
         }
         let mut drew_mini = false;

@@ -1131,6 +1131,10 @@ impl Desk {
                 Event::Import(id, news) => self.import_news(ctx, id, news),
                 Event::Account(news) => self.account_news(ctx, news),
                 Event::Party(news) => self.party_news(ctx, news),
+                Event::OlderGone(done) => {
+                    let said = done.err().unwrap_or_else(|| tr("The older Wavly was removed.").into());
+                    ctx.toast(Some(Icon::Info), said)
+                }
                 Event::Clip(key, clip) => self.clip_found(key, clip),
                 Event::CardArt(uri, picture) => self.card_art(ctx, &uri, picture),
                 Event::Card(done) => self.card_done(ctx, done),

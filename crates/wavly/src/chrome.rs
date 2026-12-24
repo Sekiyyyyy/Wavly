@@ -37,6 +37,15 @@ pub fn show_minimized(w: &Window) {
     w.set_minimized(true);
 }
 
+/// Another start of Wavly brings the window back from the tray, and Windows restores one that began
+/// minimized. winit hears of neither. It would hide the window again with the next thing it is asked
+/// to do, which is what "minimize" and "maximize" did.
+pub fn admit_shown(w: &Window) {
+    if w.is_visible() == Some(true) && w.is_minimized() != Some(true) {
+        w.set_visible(true)
+    }
+}
+
 /// Zoom of the interface in percent. The title strip grows with it, and the hit test below
 /// learns it from here.
 #[cfg(windows)]
@@ -171,6 +180,36 @@ pub fn app_icon() -> rust_glass::WindowIcon {
         width: 64,
         height: 64,
         rgba,
+    }
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "opens a window for a moment"]
+fn a_window_that_another_start_showed_stays() {
+    use rust_glass::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
+    let events = EventLoop::builder().with_any_thread(true).build().unwrap();
+    let look = Window::default_attributes().with_title("Wavly window test").with_decorations(false).with_active(false).with_visible(false);
+    #[allow(deprecated)]
+    let w = events.create_window(look).unwrap();
+    let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else { unreachable!() };
+    let hwnd = HWND(raw.hwnd.get() as _);
+    let show = || unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+    };
+    show();
+    w.set_maximized(true);
+    assert_eq!(w.is_visible(), Some(false), "winit does what this is about");
+    for maximize in [true, false] {
+        w.set_maximized(false);
+        show();
+        admit_shown(&w);
+        if maximize { w.set_maximized(true) } else { w.set_minimized(true) }
+        assert_eq!(w.is_visible(), Some(true));
+        assert_eq!((w.is_maximized(), w.is_minimized()), (maximize, Some(!maximize)));
+        w.set_minimized(false);
+        // To the tray, for the next round.
+        w.set_visible(false);
     }
 }
 

@@ -39,6 +39,27 @@ fn copy_payload(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What the shortcuts and the list of apps call it: the second one next to the older Wavly, whose
+/// shortcuts have the first.
+const NAMES: [&str; 2] = ["Wavly", "Wavly Native"];
+
+/// Takes the plain name once no older Wavly has it.
+pub fn settle_name() {
+    let Ok(key) = CURRENT_USER.options().read().write().open(KEY) else { return };
+    if super::older::find().is_some() || key.get_string("DisplayName").ok().as_deref() == Some(NAMES[0]) {
+        return;
+    }
+    for place in [FOLDERID_Programs, FOLDERID_Desktop] {
+        let Ok(dir) = folder(&place) else { return };
+        let [plain, native] = NAMES.map(|n| dir.join(format!("{n}.lnk")));
+        // Something else may have the plain name. Ours keeps the longer one then.
+        if native.is_file() && (plain.exists() || fs::rename(native, plain).is_err()) {
+            return;
+        }
+    }
+    let _ = key.set_string("DisplayName", NAMES[0]);
+}
+
 fn folder(id: &GUID) -> Result<PathBuf> {
     unsafe {
         let ptr = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)?;
@@ -82,6 +103,7 @@ pub fn sync_version(exe: &Path) -> bool {
     if !installed(exe) {
         return false;
     }
+    settle_name();
     if let Ok(key) = CURRENT_USER.options().read().write().open(KEY) {
         if key.get_string("DisplayVersion").ok().as_deref() != Some(CURRENT_VERSION) {
             let _ = key.set_string("DisplayVersion", CURRENT_VERSION);
@@ -140,20 +162,22 @@ fn shortcut(path: &Path, exe: &Path, create: bool) -> Result<bool> {
 
 struct Locations {
     key: String,
+    name: &'static str,
     menu: PathBuf,
     desktop: Option<PathBuf>,
 }
 
 impl Locations {
+    /// With the name it has, or with the plain one if that is free.
     fn user(desktop: bool) -> Result<Self> {
-        Ok(Self {
-            key: KEY.into(),
-            menu: folder(&FOLDERID_Programs)?.join("Wavly Native.lnk"),
-            desktop: desktop
-                .then(|| folder(&FOLDERID_Desktop))
-                .transpose()?
-                .map(|p| p.join("Wavly Native.lnk")),
-        })
+        let places = [folder(&FOLDERID_Programs)?, folder(&FOLDERID_Desktop)?];
+        let link = |place: &PathBuf, name: &str| place.join(format!("{name}.lnk"));
+        let named = CURRENT_USER.open(KEY).and_then(|k| k.get_string("DisplayName"));
+        let name = match named {
+            Ok(n) => NAMES[(n != NAMES[0]) as usize],
+            Err(_) => NAMES[places.iter().any(|p| link(p, NAMES[0]).exists()) as usize],
+        };
+        Ok(Self { key: KEY.into(), name, menu: link(&places[0], name), desktop: desktop.then(|| link(&places[1], name)) })
     }
 
     fn install(&self, source: &Path, dir: &Path) -> Result<()> {
@@ -205,7 +229,7 @@ impl Locations {
                     created.push(link);
                 }
             }
-            key.set_string("DisplayName", "Wavly Native")?;
+            key.set_string("DisplayName", self.name)?;
             key.set_string("Publisher", "Wavly")?;
             key.set_string("DisplayVersion", CURRENT_VERSION)?;
             key.set_string("InstallLocation", dir.to_string_lossy())?;
@@ -251,7 +275,8 @@ pub fn desktop_selected() -> bool {
         != 0
 }
 
-pub fn install(dir: &Path, desktop: bool) -> std::result::Result<(), String> {
+/// `older` is what this Wavly replaces.
+pub fn install(dir: &Path, desktop: bool, older: Option<super::older::Older>) -> std::result::Result<(), String> {
     if !dir.is_absolute() || dir.file_name().is_none() || dir.to_string_lossy().contains('"') {
         return Err(tr("Enter a full folder path, including the drive.").into());
     }
@@ -259,7 +284,8 @@ pub fn install(dir: &Path, desktop: bool) -> std::result::Result<(), String> {
         let source = std::env::current_exe()?;
         let dir = std::path::absolute(dir)?;
         let old_link = !desktop && desktop_selected() && registered().is_some();
-        Locations::user(desktop)?.install(&source, &dir)?;
+        let locations = Locations::user(desktop)?;
+        locations.install(&source, &dir)?;
         crate::instance::close_running(None).map_err(|error| {
             tf(
                 "Wavly is installed. Close the open app and start Wavly again. {error}",
@@ -268,8 +294,12 @@ pub fn install(dir: &Path, desktop: bool) -> std::result::Result<(), String> {
         })?;
         if old_link {
             if let (Ok(_apt), Ok(folder)) = (apartment(), folder(&FOLDERID_Desktop)) {
-                let _ = shortcut(&folder.join("Wavly Native.lnk"), &dir.join("Wavly.exe"), false);
+                let _ = shortcut(&folder.join(format!("{}.lnk", locations.name)), &dir.join("Wavly.exe"), false);
             }
+        }
+        if let Some(older) = older {
+            older.remove()?;
+            settle_name()
         }
         Ok(())
     })();
@@ -347,6 +377,7 @@ mod tests {
         fs::write(&setup, [payload.as_slice(), TRAILER].concat())?;
         let mut locations = Locations {
             key: format!(r"Software\WavlyTest-{id}"),
+            name: NAMES[0],
             menu: tmp.join("Start.lnk"),
             desktop: None,
         };

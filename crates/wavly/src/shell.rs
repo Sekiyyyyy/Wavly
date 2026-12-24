@@ -258,6 +258,15 @@ impl Desk {
             }
         } else {
             self.updater.show(ctx, self.extra.reduce);
+            // Once, and not over anything else. The settings have it too.
+            #[cfg(windows)]
+            if !self.extra.asked_older && self.v.menu.is_none() && !cfg!(test) {
+                self.extra.asked_older = true;
+                self.save();
+                if let Some(older) = crate::setup::older::find() {
+                    self.popup(ctx, menus::Menu::Older(older.version))
+                }
+            }
         }
     }
     /// The page of the current route with its transitions, in `stage`. It is `body` wide, shows

@@ -892,6 +892,12 @@ impl Desk {
         }
         #[cfg(windows)]
         crate::setup::portable_action(ui, &mut self.setup_child);
+        #[cfg(windows)]
+        if let Some(older) = crate::setup::older::find() {
+            if action(ui, tr("Remove the older Wavly?"), Icon::Trash, false) {
+                self.popup(ui.ctx, Menu::Older(older.version))
+            }
+        }
         ui.hyperlink(
             tr("View license"),
             "https://www.gnu.org/licenses/gpl-3.0.html",

@@ -21,6 +21,14 @@ jobs:
           if ($env:GITHUB_REF_NAME -ne "native-v$version") { throw "$env:GITHUB_REF_NAME is not native-v$version" }
       - name: Try the installer
         run: "cargo test --locked -p wavly setup::"
+      - name: Try it on the Wavly it replaces
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Sekiyyyyy/Wavly/releases/download/win-v1.16.6/Wavly-Setup.exe -OutFile older.exe
+          Start-Process -Wait ./older.exe /S
+          cargo test --locked -p wavly removes_the_older_wavly -- --ignored --nocapture
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --locked -p wavly a_window_that_another -- --ignored --nocapture
       - name: Build
         run: cargo build --release --locked -p wavly
       - name: Package

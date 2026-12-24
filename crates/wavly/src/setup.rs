@@ -11,7 +11,8 @@ use updater::{update_primary, update_secondary, CURRENT_VERSION};
 
 mod drives;
 mod install;
-pub(crate) use install::same_target;
+pub mod older;
+pub(crate) use install::{same_target, settle_name};
 
 static INSTALLED: OnceLock<bool> = OnceLock::new();
 
@@ -64,6 +65,8 @@ pub fn startup() -> Option<Result<(), String>> {
         dir: dir.to_string_lossy().into_owned(),
         desktop: install::desktop_selected(),
         existing: existing.is_some(),
+        older: if remove { None } else { older::find() },
+        replace: true,
         remove,
         ..Default::default()
     };
@@ -90,6 +93,9 @@ struct Setup {
     dir: String,
     desktop: bool,
     existing: bool,
+    older: Option<older::Older>,
+    /// The older one goes.
+    replace: bool,
     remove: bool,
     window: Option<Arc<Window>>,
     glow: Option<ImageId>,
@@ -107,6 +113,7 @@ impl Setup {
         let dir = PathBuf::from(self.dir.trim());
         let desktop = self.desktop;
         let remove = self.remove;
+        let older = self.older.take_if(|_| self.replace);
         self.dir = dir.to_string_lossy().into_owned();
         self.error.clear();
         self.started = ctx.time;
@@ -116,7 +123,7 @@ impl Setup {
             let result = if remove {
                 install::uninstall()
             } else {
-                install::install(&dir, desktop)
+                install::install(&dir, desktop, older)
             };
             let _ = tx.send(result);
         });
@@ -157,7 +164,11 @@ impl Setup {
                     ctx.host_commands.push(HostCommand::Close);
                 }
             }
-            Err(error) => self.error = error,
+            Err(error) => {
+                self.error = error;
+                self.existing = install::registered().is_some();
+                self.older = older::find();
+            }
         }
     }
 
@@ -211,9 +222,15 @@ impl Setup {
                 }
             }
         }
-        ui.in_rect("desktop", sub(a, 0., 234., w, 32.), |ui| {
+        let lines = if self.older.is_some() { [220., 250.] } else { [234.; 2] };
+        ui.in_rect("desktop", sub(a, 0., lines[0], w - 230., 28.), |ui| {
             ui.checkbox(&mut self.desktop, tr("Create a desktop shortcut"));
         });
+        if let Some(older) = &self.older {
+            ui.in_rect("older", sub(a, 0., lines[1], w - 230., 28.), |ui| {
+                ui.checkbox(&mut self.replace, &tf("Replace Wavly {version}", &[("version", &older.version)]));
+            });
+        }
         self.drives.button(
             ui,
             sub(a, w - 222., 224., 222., 48.),
@@ -286,7 +303,7 @@ impl Setup {
         if !self.error.is_empty() {
             center(
                 ui,
-                sub(a, 0., 273., w, 29.),
+                sub(a, 0., 279., w, 25.),
                 &self.error,
                 14.,
                 Weight::Medium,
@@ -384,6 +401,12 @@ fn setup_screens() {
     host.step(&mut app, 0.02, &[E::Focus(true)]);
     host.settle(&mut app, 1.);
     save(&host, "install.png");
+    app.older = older::Older::preview();
+    app.replace = true;
+    host.settle(&mut app, 0.1);
+    save(&host, "replace.png");
+    app.older = None;
+    host.settle(&mut app, 0.1);
     let before = host.pixels();
     host.step(&mut app, 0.21, &[]);
     let after = host.pixels();
