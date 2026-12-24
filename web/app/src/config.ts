@@ -14,7 +14,7 @@ export const config = {
   androidApkUrl: (import.meta.env.VITE_ANDROID_APK_URL ?? '').trim(),
   iosIpaUrl: (import.meta.env.VITE_IOS_IPA_URL ?? '').trim(),
   appVersion: {
-    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.17.2',
+    windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.17.3',
     android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.16.8',
     ios: (import.meta.env.VITE_IOS_VERSION ?? '').trim() || '1.16.3',
   },
