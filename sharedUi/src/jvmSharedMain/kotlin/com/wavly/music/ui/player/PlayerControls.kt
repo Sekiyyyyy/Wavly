@@ -788,6 +788,7 @@ internal fun PlayerActionRow(
     onOpenListenTogetherMembers: () -> Unit,
 ) {
     val showPartyButton by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
+    val automixEnabled by PlayerSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val inParty = rememberPartyBadge().inParty
     // Just the output glyph in the middle.
     val compact = !queueOpen && !showPartyButton && !inParty
@@ -840,8 +841,8 @@ internal fun PlayerActionRow(
                 label = "playerBottomPill",
             ) { showQueueModes ->
                 if (showQueueModes) {
-                    // Spaced the same as the output/party capsule, so the two
-                    // read as one control growing a segment.
+                    // As wide as three segments of the output/party capsule, so
+                    // the glyphs beside it hold still.
                     Pill {
                         PillSegment(
                             icon = WavlyIcons.Shuffle,
@@ -852,6 +853,7 @@ internal fun PlayerActionRow(
                             highlighted = shuffleEnabled,
                             haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
                             tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
+                            width = QUEUE_MODE_WIDTH,
                         )
                         PillDivider()
                         PillSegment(
@@ -873,6 +875,7 @@ internal fun PlayerActionRow(
                                 RepeatModes.ONE -> Haptic.ToggleOff
                                 else -> Haptic.Select
                             },
+                            width = QUEUE_MODE_WIDTH,
                         )
                         PillDivider()
                         PillSegment(
@@ -884,6 +887,18 @@ internal fun PlayerActionRow(
                             highlighted = autoplayEnabled,
                             haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
                             tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+                            width = QUEUE_MODE_WIDTH,
+                        )
+                        PillDivider()
+                        PillSegment(
+                            icon = WavlyIcons.Automix,
+                            contentDescription = stringResource(
+                                if (automixEnabled) Res.string.automix_on else Res.string.automix_off,
+                            ),
+                            onClick = { PlayerSettings.setSmartFadeEnabled(!automixEnabled) },
+                            highlighted = automixEnabled,
+                            haptic = if (automixEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+                            width = QUEUE_MODE_WIDTH,
                         )
                     }
                 } else {
@@ -1273,6 +1288,9 @@ private const val BOTTOM_ACTIVE_TILE_ALPHA = 0.62f
 // The count reserve is kept on both halves, so entering a party never makes
 // the capsule lopsided or shifts the queue control beside it.
 private val PILL_SEGMENT_WIDTH = 64.dp
+
+/** Shuffle, repeat, AutoPlay and AutoMix: four in the room of three. */
+private val QUEUE_MODE_WIDTH = 48.dp
 
 /**
  * Optical sizes, not equal ones.

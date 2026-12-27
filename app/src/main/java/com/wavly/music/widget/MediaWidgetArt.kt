@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
 import android.util.LruCache
@@ -124,6 +125,38 @@ internal object MediaWidgetArt {
         return ColorUtils.LABToColor(minOf(lab[0], GLOW_MAX_LIGHTNESS), lab[1], lab[2])
     }
 
+    /**
+     * What a notification lies on: [tone], with the cover far out of focus in the middle of it.
+     * Nothing of the cover reaches the edges, so where the system paints the notification in
+     * [tone] as well, the two are one card. [aspect] is its width by its height.
+     */
+    fun backdrop(cover: Bitmap?, tone: Int, aspect: Float): Bitmap {
+        val (width, height) = BACKDROP_PX.toFloat() to BACKDROP_PX / aspect
+        val out = Bitmap.createBitmap(BACKDROP_PX, height.roundToInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.color = tone
+        canvas.drawRoundRect(0f, 0f, width, height, width * 0.05f, width * 0.05f, paint)
+        if (cover == null) return out
+
+        val layer = canvas.saveLayer(0f, 0f, width, height, null)
+        // A handful of pixels drawn large is a blur that needs no RenderScript.
+        val tiny = Bitmap.createScaledBitmap(cover, 6, 6, true)
+        val soft = Bitmap.createScaledBitmap(tiny, 48, 48, true)
+        paint.alpha = 255
+        canvas.drawBitmap(soft, null, RectF(0f, (height - width) / 2f, width, (height + width) / 2f), paint)
+        // Dark enough for white text on any cover.
+        canvas.drawColor(ColorUtils.setAlphaComponent(tone, 150))
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        val clear = intArrayOf(0, 0xFF000000.toInt(), 0xFF000000.toInt(), 0)
+        paint.shader = LinearGradient(0f, 0f, width, 0f, clear, floatArrayOf(0f, 0.3f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width, height, paint)
+        paint.shader = LinearGradient(0f, 0f, 0f, height, clear, floatArrayOf(0f, 0.35f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width, height, paint)
+        canvas.restoreToCount(layer)
+        return out
+    }
+
     /** Drops every remembered cover: the last widget has just been removed. */
     fun clear() {
         composites.evictAll()
@@ -227,6 +260,9 @@ internal object MediaWidgetArt {
     private val failures = ConcurrentHashMap<String, Long>()
 
     private const val GLOW_MAX_LIGHTNESS = 45.0
+
+    /** Enough for a gradient, and small enough to send with every update. */
+    private const val BACKDROP_PX = 640
 
     /** @see isCoolingOff */
     private const val FAILURE_COOLDOWN_MS = 30_000L

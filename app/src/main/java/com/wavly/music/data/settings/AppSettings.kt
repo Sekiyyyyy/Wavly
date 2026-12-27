@@ -504,6 +504,9 @@ object AppSettings {
 
     val showQueueHistory = MutableStateFlow(false)
 
+    /** Wavly draws the playback notification itself. @see com.wavly.music.playback.WavlyNotificationProvider */
+    val styledNotification = MutableStateFlow(true)
+
     /** Swiping a song row plays it next instead of adding it to the end of the queue. */
     val swipeToPlayNext = MutableStateFlow(false)
 
@@ -1121,6 +1124,7 @@ object AppSettings {
         hideLyricsPreview.value = prefs.getBoolean(KEY_HIDE_LYRICS_PREVIEW, false)
         lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)
         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
+        styledNotification.value = prefs.getBoolean(KEY_STYLED_NOTIFICATION, true)
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
@@ -1592,6 +1596,11 @@ object AppSettings {
     fun setLyricsCardLogo(value: Boolean) {
         lyricsCardLogo.value = value
         prefs.edit().putBoolean(KEY_LYRICS_CARD_LOGO, value).apply()
+    }
+
+    fun setStyledNotification(value: Boolean) {
+        styledNotification.value = value
+        prefs.edit().putBoolean(KEY_STYLED_NOTIFICATION, value).apply()
     }
 
     fun setShowQueueHistory(value: Boolean) {
@@ -2460,6 +2469,7 @@ object AppSettings {
     private const val KEY_HIDE_LYRICS_PREVIEW = "hide_lyrics_preview"
     private const val KEY_LYRICS_CARD_LOGO = "lyrics_card_logo"
     private const val KEY_SHOW_QUEUE_HISTORY = "show_queue_history"
+    private const val KEY_STYLED_NOTIFICATION = "styled_notification"
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
     private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"

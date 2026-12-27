@@ -51,9 +51,31 @@ internal class StableSessionPlayer(
      */
     private var playWhenReadyReason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
 
+    /**
+     * The player of the active deck. Its state is live, while this one's is the
+     * snapshot of its last event: a listener on the deck that asks here, during
+     * that very event, still hears the old answer.
+     */
+    val current: Player get() = delegate
+
+    /** Where the playhead jumped to within the track, until the next snapshot reports it. */
+    private var jumpedToMs = C.TIME_UNSET
+
     private val relay = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             playWhenReadyReason = reason
+        }
+
+        // SimpleBasePlayer notices seeks and new tracks by itself, but not a
+        // loop mix moving the playhead of the track that plays.
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_INTERNAL && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) {
+                jumpedToMs = newPosition.positionMs
+            }
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -117,6 +139,12 @@ internal class StableSessionPlayer(
             .setContentPositionMs { delegate.currentPosition }
             .setContentBufferedPositionMs { delegate.bufferedPosition }
             .setTotalBufferedDurationMs { delegate.totalBufferedDuration }
+            .apply {
+                if (jumpedToMs != C.TIME_UNSET) {
+                    setPositionDiscontinuity(Player.DISCONTINUITY_REASON_INTERNAL, jumpedToMs)
+                    jumpedToMs = C.TIME_UNSET
+                }
+            }
             .build()
     }
 

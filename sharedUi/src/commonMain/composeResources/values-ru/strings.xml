@@ -11,6 +11,8 @@
     <string name="automix_stopped_in_party">Automix: остановлен в режиме «Слушать вместе»</string>
     <string name="autoplay">Автовоспроизведение</string>
     <string name="autoplay_empty_description">Похожая музыка будет продолжать играть</string>
+    <string name="automix_off">AutoMix выключен</string>
+    <string name="automix_on">AutoMix включён</string>
     <string name="autoplay_off">Автовоспроизведение выключено</string>
     <string name="autoplay_on">Автовоспроизведение включено</string>
     <string name="autoplay_queue_description">Похожая музыка, выбранная для воспроизведения следующей</string>

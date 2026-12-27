@@ -392,6 +392,8 @@
     <string name="hide_status_bar_in_player">플레이어에서 상태 표시줄 숨기기</string>
     <string name="hide_status_bar_in_player_subtitle">메인 플레이어를 열었을 때 시계, 배터리, 알림 아이콘을 숨깁니다</string>
     <string name="hide_song_status">음악 상태 숨김</string>
+    <string name="styled_notification">Wavly 알림</string>
+    <string name="styled_notification_subtitle">Wavly가 커버 색상으로 그리는 재생 알림입니다. 시스템 미디어 카드를 대신하므로 탐색 막대가 없습니다.</string>
     <string name="show_queue_history">대기열 기록 표시</string>
     <string name="show_queue_history_subtitle">이전에 재생한 최대 25곡을 대기열의 지금 재생 중인 곡 위에 표시합니다</string>
     <string name="hide_song_status_subtitle">메인 플레이어에서 “—에서 재생”, “—님이 재생함” 등의 문구를 숨깁니다</string>

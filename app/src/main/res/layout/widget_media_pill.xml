@@ -87,16 +87,33 @@
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_widget_previous" />
 
-                <ImageView
+                <ViewFlipper
                     android:id="@+id/widget_toggle"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_transport_button"
+                    android:animateFirstView="false"
                     android:contentDescription="@string/widget_play"
-                    android:paddingVertical="2dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
+                    android:inAnimation="@anim/widget_glyph_in"
+                    android:outAnimation="@anim/widget_glyph_out">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:paddingVertical="2dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_play" />
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:paddingVertical="2dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_pause" />
+                </ViewFlipper>
 
                 <ImageView
                     android:id="@+id/widget_next"

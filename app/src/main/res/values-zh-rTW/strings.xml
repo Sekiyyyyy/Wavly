@@ -1328,6 +1328,8 @@
     <string name="search_addons_none">尚未啟用任何外掛。請在「設定 → 來源」中新增。</string>
     <string name="app_icon">應用程式圖示</string>
     <string name="app_icon_default">預設</string>
+    <string name="styled_notification">Wavly 通知</string>
+    <string name="styled_notification_subtitle">由 Wavly 繪製、採用封面配色的播放通知。它會取代系統的媒體卡片，因此沒有進度列。</string>
     <string name="show_queue_history">顯示佇列記錄</string>
     <string name="show_queue_history_subtitle">在佇列中「正在播放」上方顯示最多 25 首已播放的歌曲</string>
     <string name="not_enough_this_week">本週再多播放幾首歌曲即可解鎖你的 Replay。</string>

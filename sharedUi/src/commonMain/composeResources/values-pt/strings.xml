@@ -11,6 +11,8 @@
     <string name="automix_stopped_in_party">Automix: parado no Ouvir junto</string>
     <string name="autoplay">Reprodução Automática</string>
     <string name="autoplay_empty_description">Músicas semelhantes continuarão tocando</string>
+    <string name="automix_off">AutoMix desativado</string>
+    <string name="automix_on">AutoMix ativado</string>
     <string name="autoplay_off">Reprodução Automática desativada</string>
     <string name="autoplay_on">Reprodução Automática ativada</string>
     <string name="autoplay_queue_description">Música semelhante, selecionada para tocar a seguir</string>

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wavly.music.R
 import com.wavly.music.data.canvas.CanvasArtwork
 import com.wavly.music.data.canvas.CanvasRepository
 import com.wavly.music.data.listentogether.ListenTogether
@@ -30,6 +31,7 @@ import com.wavly.music.playback.AutoMixVisualFeed
 import com.wavly.music.playback.audio.bitperfect.BitPerfectOutput
 import com.wavly.music.playback.audio.bitperfect.DacVolume
 import com.wavly.music.playback.cast.CastController
+import com.wavly.music.playback.smart.AutomixModels
 import com.wavly.music.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.wavly.music.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
 import com.wavly.music.ui.components.backdrop.backdrops.snapshotBackdropSource
@@ -120,6 +122,14 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
+        override fun setSmartFadeEnabled(value: Boolean) {
+            AppSettings.setSmartFadeEnabled(value)
+            // The first time it has to fetch its models, which only the settings would tell.
+            if (value && AutomixModels.state.value != AutomixModels.State.Ready) {
+                val mb = (AutomixModels.totalBytes / 1_000_000).toInt()
+                Toast.makeText(app, app.getString(R.string.automix_models_downloading, mb, 0), Toast.LENGTH_LONG).show()
+            }
+        }
         override fun setMixViewOpen(open: Boolean) {
             AppSettings.mixViewOpen.value = open
         }

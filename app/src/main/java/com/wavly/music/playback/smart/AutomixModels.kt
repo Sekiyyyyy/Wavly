@@ -20,7 +20,7 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Automix's two ONNX models, fetched once from a GitHub release instead of
+ * Automix's two ONNX models, fetched once from GitHub instead of
  * riding in every APK.
  *
  * They are 31 MB between them, and most installs never turn Automix on, so
@@ -38,16 +38,14 @@ object AutomixModels {
     class Model(val fileName: String, val bytes: Long, val sha256: String)
 
     /**
-     * The weights come from the latest app release, attached as
-     * `model_<file>` so they list below the APKs. Every release must attach
-     * both files under those names, or Automix cannot download them until one
-     * does (the update checker only picks up `.apk` assets, so they never
-     * confuse it). A copy is only kept if it matches the size and SHA-256
-     * below, so new weights need a new app version, not just new assets. On
-     * disk they keep the plain names.
+     * The weights come from the repository, at the commit that added them. They
+     * used to be assets of the latest release, which every release of any
+     * platform had to repeat: the first one that did not left Automix with a
+     * 404 and nothing but plain crossfades. A copy is only kept if it matches
+     * the size and SHA-256 below, so new weights need a new commit here too.
      */
-    private const val RELEASE_URL =
-        "https://github.com/Sekiyyyyy/Wavly/releases/latest/download/model_"
+    private const val WEIGHTS_URL =
+        "https://raw.githubusercontent.com/Sekiyyyyy/Wavly/bb97e0957ed7015c2aefeb9ca4d40bfe0985a133/app/src/main/assets/"
 
     val BEAT = Model(
         BeatTracker.MODEL_ASSET,
@@ -191,7 +189,7 @@ object AutomixModels {
     private fun fetch(model: Model, progress: (Long) -> Unit) {
         val target = fileFor(model) ?: return
         val part = File(target.parentFile, "${model.fileName}.part")
-        val url = RELEASE_URL + model.fileName
+        val url = WEIGHTS_URL + model.fileName
         val request = Request.Builder().url(url).build()
         Log.i(TAG, "Fetching $url")
         Http.client.newCall(request).execute().use { response ->

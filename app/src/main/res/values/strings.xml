@@ -438,6 +438,8 @@
     <string name="hide_status_bar_in_player">Hide status bar in player</string>
     <string name="hide_status_bar_in_player_subtitle">Hides the clock, battery and notification icons while the main player is open</string>
     <string name="hide_song_status">Hide Song Status</string>
+    <string name="styled_notification">Wavly notification</string>
+    <string name="styled_notification_subtitle">A playback notification in the colours of the cover, drawn by Wavly. It replaces the system\'s media card, so there is no seek bar in it.</string>
     <string name="show_queue_history">Show queue history</string>
     <string name="show_queue_history_subtitle">Show up to 25 previously played songs above Now playing in the queue</string>
     <string name="hide_song_status_subtitle">Hides the “Playing from” or “Played by” text in the main player</string>

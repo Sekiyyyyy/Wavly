@@ -106,10 +106,8 @@ abstract class MediaWidget internal constructor(
         views.setTextViewText(R.id.widget_pos_text, clock(snapshot.positionMs))
         views.setTextViewText(R.id.widget_dur_text, clock(snapshot.durationMs))
 
-        views.setImageViewResource(
-            R.id.widget_toggle,
-            if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
-        )
+        // Play is the first of the two and pause the second. The flipper fades from one to the other.
+        views.setDisplayedChild(R.id.widget_toggle, if (snapshot.isPlaying) 1 else 0)
         views.setContentDescription(
             R.id.widget_toggle,
             context.getString(if (snapshot.isPlaying) R.string.widget_pause else R.string.widget_play),

@@ -1341,6 +1341,8 @@
     <string name="search_addons_none">ยังไม่ได้เปิดใช้แอดออน เพิ่มได้ที่ การตั้งค่า → แหล่งที่มา</string>
     <string name="app_icon">ไอคอนแอป</string>
     <string name="app_icon_default">ค่าเริ่มต้น</string>
+    <string name="styled_notification">การแจ้งเตือนของ Wavly</string>
+    <string name="styled_notification_subtitle">การแจ้งเตือนการเล่นในโทนสีของปก วาดโดย Wavly ใช้แทนการ์ดสื่อของระบบ จึงไม่มีแถบเลื่อนเวลา</string>
     <string name="show_queue_history">แสดงประวัติคิว</string>
     <string name="show_queue_history_subtitle">แสดงเพลงที่เล่นไปแล้วสูงสุด 25 เพลงเหนือ “กำลังเล่น” ในคิว</string>
     <string name="not_enough_this_week">ฟังเพลงอีกสักหน่อยในสัปดาห์นี้เพื่อปลดล็อก Replay ของคุณ</string>

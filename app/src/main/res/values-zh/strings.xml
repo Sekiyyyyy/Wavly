@@ -1329,6 +1329,8 @@
     <string name="search_addons_none">未启用任何插件。请在“设置 → 音源”中添加。</string>
     <string name="app_icon">应用图标</string>
     <string name="app_icon_default">默认</string>
+    <string name="styled_notification">Wavly 通知</string>
+    <string name="styled_notification_subtitle">由 Wavly 绘制、采用封面配色的播放通知。它会取代系统的媒体卡片，因此没有进度条。</string>
     <string name="show_queue_history">显示队列历史</string>
     <string name="show_queue_history_subtitle">在队列中“正在播放”上方显示最多 25 首已播放的歌曲</string>
     <string name="not_enough_this_week">本周再多播放几首歌曲即可解锁你的 Replay。</string>

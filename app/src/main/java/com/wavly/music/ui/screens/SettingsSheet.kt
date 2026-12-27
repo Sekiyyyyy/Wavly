@@ -298,6 +298,7 @@ fun SettingsScreen(
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
+    val styledNotification by AppSettings.styledNotification.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
@@ -1784,6 +1785,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHideStatusBarInPlayer(!hideStatusBarInPlayer) },
+                )
+            }
+            val styledNotificationTitle = stringResource(R.string.styled_notification)
+            row(styledNotificationTitle, "player", "notification", "mini player", "lock screen", "card") {
+                SettingsRow(
+                    icon = SfIcons.Gradient,
+                    title = styledNotificationTitle,
+                    subtitle = stringResource(R.string.styled_notification_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = styledNotification,
+                            onCheckedChange = AppSettings::setStyledNotification,
+                        )
+                    },
+                    onClick = { AppSettings.setStyledNotification(!styledNotification) },
                 )
             }
             val showQueueHistoryTitle = stringResource(R.string.show_queue_history)

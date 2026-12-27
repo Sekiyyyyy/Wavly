@@ -1330,6 +1330,8 @@
     <string name="search_addons_none">No hay addons activados. Añade uno en Ajustes → Fuentes.</string>
     <string name="app_icon">Icono de la app</string>
     <string name="app_icon_default">Predeterminado</string>
+    <string name="styled_notification">Notificación de Wavly</string>
+    <string name="styled_notification_subtitle">Una notificación de reproducción con los colores de la portada, dibujada por Wavly. Sustituye la tarjeta multimedia del sistema, así que no tiene barra de progreso.</string>
     <string name="show_queue_history">Mostrar historial de la cola</string>
     <string name="show_queue_history_subtitle">Muestra hasta 25 canciones reproducidas antes de «Reproduciendo ahora» en la cola</string>
     <string name="not_enough_this_week">Escucha unas cuantas canciones más esta semana para desbloquear tu Replay.</string>

@@ -141,7 +141,7 @@ android {
         create("dev") {
             dimension = "env"
             applicationId = "com.dev.wavly"
-            resValue("string", "app_name", "Wavly Dev")
+            resValue("string", "app_name", "Wavly")
         }
         create("prod") {
             dimension = "env"

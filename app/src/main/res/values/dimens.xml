@@ -2,4 +2,6 @@
 <resources>
     <!-- The launcher clips widgets to at most 16dp, so 28dp is never cut a second time. -->
     <dimen name="widget_corner_radius">28dp</dimen>
+    <!-- Up to Android 11 the card is the whole notification. Later the system adds its own margins. -->
+    <dimen name="notification_card_padding">14dp</dimen>
 </resources>

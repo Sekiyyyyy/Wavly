@@ -1,6 +1,7 @@
 package com.wavly.music.playback
 
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -47,7 +48,7 @@ class StableSessionDispatchTest {
 
         override fun handleSetMediaItems(items: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
             this.items = items
-            index = if (startIndex == androidx.media3.common.C.INDEX_UNSET) 0 else startIndex
+            index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
             invalidateState()
             return Futures.immediateVoidFuture()
         }
@@ -69,6 +70,31 @@ class StableSessionDispatchTest {
         }
         override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
             calls += "setMediaItems(index)"; super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        }
+    }
+
+    /** Plays and pauses, and can report a jump within the track, as SessionPlayer does during a loop mix. */
+    private class Deck(looper: Looper) : SimpleBasePlayer(looper) {
+        var wantsPlay = true
+        var jumpTo = C.TIME_UNSET
+
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
+            .setPlaybackState(Player.STATE_READY)
+            .setPlayWhenReady(wantsPlay, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaylist(listOf(MediaItemData.Builder("t").setDurationUs(200_000_000L).build()))
+            .setContentPositionMs(if (jumpTo == C.TIME_UNSET) 60_000L else jumpTo)
+            .apply { if (jumpTo != C.TIME_UNSET) setPositionDiscontinuity(Player.DISCONTINUITY_REASON_INTERNAL, jumpTo) }
+            .build()
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            wantsPlay = playWhenReady
+            return Futures.immediateVoidFuture()
+        }
+
+        fun jump(to: Long) {
+            jumpTo = to
+            invalidateState()
         }
     }
 
@@ -111,5 +137,46 @@ class StableSessionDispatchTest {
         onMain { facade.setMediaItems(shorter, /* resetPosition = */ true) }
         assertEquals(listOf("setMediaItems(reset=true)"), recorder.calls)
         assertEquals(0, onMain { facade.currentMediaItemIndex })
+    }
+
+    /** The widget is drawn from this callback. It went back to "playing" while it asked the facade. */
+    @Test
+    fun theActiveDeckAlreadyKnowsOfAPauseInsideItsOwnCallback() {
+        val heard = onMain {
+            val deck = Deck(Looper.getMainLooper())
+            val facade = StableSessionPlayer(deck, Looper.getMainLooper())
+            val heard = mutableListOf<Boolean>()
+            deck.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    heard += facade.current.playWhenReady
+                }
+            })
+            facade.pause()
+            heard
+        }
+        assertEquals(listOf(false), heard)
+    }
+
+    @Test
+    fun aJumpWithinTheTrackReachesTheControllersOnce() {
+        val jumps = mutableListOf<Pair<Int, Long>>()
+        val deck = onMain { Deck(Looper.getMainLooper()) }
+        val facade = onMain {
+            StableSessionPlayer(deck, Looper.getMainLooper()).apply {
+                addListener(object : Player.Listener {
+                    override fun onPositionDiscontinuity(
+                        oldPosition: Player.PositionInfo,
+                        newPosition: Player.PositionInfo,
+                        reason: Int,
+                    ) {
+                        jumps += reason to newPosition.positionMs
+                    }
+                })
+            }
+        }
+        onMain { deck.jump(20_000L) }
+        // The facade follows the events of the deck, which arrive after it.
+        onMain { facade.pause() }
+        assertEquals(listOf(Player.DISCONTINUITY_REASON_INTERNAL to 20_000L), onMain { jumps.toList() })
     }
 }

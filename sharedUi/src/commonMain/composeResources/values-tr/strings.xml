@@ -11,6 +11,8 @@
     <string name="automix_stopped_in_party">Automix: Birlikte dinle sırasında durduruldu</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">Benzer müzikler çalmaya devam edecek</string>
+    <string name="automix_off">AutoMix kapalı</string>
+    <string name="automix_on">AutoMix açık</string>
     <string name="autoplay_off">AutoPlay kapalı</string>
     <string name="autoplay_on">AutoPlay açık</string>
     <string name="autoplay_queue_description">Sonra çalmak üzere seçilen benzer müzikler</string>

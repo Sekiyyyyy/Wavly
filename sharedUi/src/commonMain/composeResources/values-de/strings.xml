@@ -11,6 +11,8 @@
     <string name="automix_stopped_in_party">Automix: bei „Gemeinsam hören“ gestoppt</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">Ähnliche Musik spielt danach automatisch weiter</string>
+    <string name="automix_off">AutoMix aus</string>
+    <string name="automix_on">AutoMix an</string>
     <string name="autoplay_off">AutoPlay aus</string>
     <string name="autoplay_on">AutoPlay an</string>
     <string name="autoplay_queue_description">Ähnliche Musik, ausgewählt, um als Nächstes zu spielen</string>

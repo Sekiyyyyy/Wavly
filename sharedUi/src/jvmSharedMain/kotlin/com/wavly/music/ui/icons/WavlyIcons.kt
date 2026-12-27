@@ -351,6 +351,24 @@ object WavlyIcons {
         }.build()
     }
 
+    /** AutoMix: one song going over into the next. */
+    val Automix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "wavly_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            for (left in floatArrayOf(3f, 9.6f)) {
+                path(stroke = stroke, strokeLineWidth = STROKE) {
+                    moveTo(left, 12f)
+                    arcToRelative(5.7f, 5.7f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11.4f, 0f)
+                    arcToRelative(5.7f, 5.7f, 0f, isMoreThanHalf = true, isPositiveArc = true, -11.4f, 0f)
+                    close()
+                }
+            }
+        }.build()
+    }
+
     /** Beamed pair of notes, for instrumental stretches in the lyrics. */
     val MusicNote: ImageVector by lazy {
         ImageVector.Builder(
