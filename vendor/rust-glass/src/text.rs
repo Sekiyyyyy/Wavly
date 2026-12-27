@@ -177,6 +177,27 @@ impl TextLayout {
     }
 }
 
+/// Splits `text` where Latin letters and those of other scripts meet. Tells which are the others.
+fn by_script(text: &str) -> Vec<(&str, bool)> {
+    let (mut out, mut from, mut other) = (Vec::new(), 0, false);
+    for (i, c) in text.char_indices() {
+        let now = match c {
+            // Spaces, accents and joiners stay with what they follow.
+            ' ' | '\u{300}'..='\u{36f}' | '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' => other,
+            '\u{370}'..='\u{1dff}' | '\u{1f00}'..='\u{1fff}' | '\u{2c00}'..='\u{ffff}' | '\u{20000}'..='\u{3ffff}' => true,
+            _ => false,
+        };
+        if now != other {
+            if i > from {
+                out.push((&text[from..i], other))
+            }
+            (from, other) = (i, now)
+        }
+    }
+    out.push((&text[from..], other));
+    out
+}
+
 /// Where a rasterized glyph lives in its atlas.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AtlasEntry {
@@ -406,7 +427,16 @@ impl TextEngine {
         b.set_metrics(Metrics::new(px, line_h));
         b.set_wrap(if st.wrap.is_some() { Wrap::WordOrGlyph } else { Wrap::None });
         b.set_size(st.wrap.map(|w| w * ppp), None);
-        b.set_text(text, &attrs, Shaping::Advanced, align);
+        // The fonts of Windows for other scripts are regular or bold. For any other weight
+        // cosmic-text takes whichever font has just that one, a serif or a wide one too.
+        let plain = if st.weight.value() < 600 { 400 } else { 700 };
+        let spans = if cfg!(windows) && st.weight.value() != plain { by_script(text) } else { Vec::new() };
+        if spans.iter().any(|s| s.1) {
+            let spans = spans.iter().map(|(s, other)| (*s, if *other { attrs.clone().weight(CtWeight(plain)) } else { attrs.clone() }));
+            b.set_rich_text(spans, &attrs, Shaping::Advanced, align)
+        } else {
+            b.set_text(text, &attrs, Shaping::Advanced, align)
+        }
         b.shape_until_scroll(&mut self.fonts, false);
 
         // Byte offset of each source line in the full text.
@@ -625,6 +655,30 @@ mod tests {
         let typed = t.layout("ab\nc", &TextStyle::new(16.0));
         assert_eq!(l.caret(3).1, typed.caret(3).1);
         assert_eq!(l.size.y, typed.size.y);
+    }
+
+    #[test]
+    fn scripts_are_told_apart_and_keep_their_accents() {
+        assert_eq!(by_script("Ab: Привет, x"), [("Ab: ", false), ("Привет", true), (", x", false)]);
+        assert_eq!(by_script("и\u{306} 한국어"), [("и\u{306} 한국어", true)]);
+        assert_eq!(by_script("Café – 🎶"), [("Café – 🎶", false)]);
+        assert_eq!(by_script(""), [("", false)]);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn other_scripts_have_the_same_font_in_every_weight() {
+        let mut t = TextEngine::new();
+        let mut families = |text: &str, weight| {
+            let l = t.layout(text, &TextStyle::new(16.0).weight(weight));
+            let name = |g: &Glyph| t.fonts.db().face(g.font).unwrap().families[0].0.clone();
+            l.glyphs.iter().map(name).collect::<Vec<_>>()
+        };
+        for text in ["Привет", "한국어", "音楽"] {
+            for (weight, like) in [(Weight::Medium, Weight::Regular), (Weight::Semibold, Weight::Bold), (Weight::ExtraBold, Weight::Bold)] {
+                assert_eq!(families(text, weight), families(text, like), "{text} {weight:?}");
+            }
+        }
     }
 
     #[test]

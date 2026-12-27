@@ -13,6 +13,16 @@ use crate::widgets::popup::{popup, popup_presence, popup_progress};
 use crate::widgets::press::PressEffect;
 use crate::widgets::scroll::ScrollArea;
 
+/// `text`, or its beginning with an ellipsis where it is wider than `room`.
+fn cut(ui: &mut Ui, text: &str, style: &TextStyle, room: f32) -> String {
+    let mut short = text.to_owned();
+    while short.chars().count() > 1 && ui.layout_text(&short, style).size.x > room {
+        let keep = short.trim_end_matches('…').chars().count().saturating_sub(1);
+        short = text.chars().take(keep).chain(['…']).collect();
+    }
+    short
+}
+
 /// Row inside a menu.
 pub struct MenuItem<'a> {
     label: &'a str,
@@ -71,8 +81,12 @@ impl Widget for MenuItem<'_> {
         }
         let h = ui.ctx.animate_bool(r.id, r.hovered, Tuning::SNAP);
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Medium);
-        let l = ui.layout_text(self.label, &st);
         let s = ui.layout_text(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
+        let taken = if self.icon.is_some() { 30.0 } else { 0.0 }
+            + if self.checked { 24.0 } else { 0.0 }
+            + if self.shortcut.is_empty() { 0.0 } else { s.size.x + 10.0 };
+        let label = cut(ui, self.label, &st, r.rect.width() - 24.0 - taken);
+        let l = ui.layout_text(&label, &st);
         let c = if self.destructive { Color::RED } else { ui.surface.text_color() };
         let (fill, sec) = (ui.surface.fill_color(), ui.surface.secondary_color());
         if r.hovered {
@@ -232,10 +246,17 @@ impl<'a> ComboBox<'a> {
     pub fn show(self, ui: &mut Ui) -> bool {
         let now = (*self.selected).min(self.options.len().saturating_sub(1));
         let label = self.options.get(now).copied().unwrap_or("");
+        // A long name is cut, or the button would grow over what is next to it.
+        let style = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Semibold);
+        let short = cut(ui, label, &style, self.width - 48.0);
+        // The menu has room for the longest one next to the check mark.
+        let item = style.weight(Weight::Medium);
+        let longest = self.options.iter().map(|o| ui.layout_text(o, &item).size.x).fold(0.0, f32::max);
+        let menu = self.width.max(longest + 66.0).min(ui.ctx.screen.width() - 16.0);
         let mut pick = None;
         let max_height = self.max_height;
         let r =
-            MenuButton::new(label).chevron().min_width(self.width).menu_width(self.width).show(ui, |ui| {
+            MenuButton::new(&short).chevron().min_width(self.width).menu_width(menu).show(ui, |ui| {
                 let mut draw = |ui: &mut Ui| {
                     for (i, o) in self.options.iter().enumerate() {
                         if ui.add(MenuItem::new(o).checked(i == now)).clicked {
@@ -254,6 +275,7 @@ impl<'a> ComboBox<'a> {
                     draw(ui);
                 }
             });
+        ui.ctx.access_label(r.id, label);
         if let Some(i) = pick {
             ui.ctx.set_popup(r.id, false);
             *self.selected = i;

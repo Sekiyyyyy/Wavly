@@ -556,13 +556,16 @@ pub fn bars(ui: &mut Ui, mid: Vec2, size: f32, playing: bool) {
 
 /// A centered message with its action right below it.
 pub fn state(ui: &mut Ui, i: Icon, title: &str, detail: &str, action: Option<(&str, Icon)>) -> bool {
-    let a = row(ui, if action.is_some() { 226. } else { 164. });
+    let l = ui.layout_text(detail, &TextStyle::new(13.).wrap(ui.available_width()).align(TextAlign::Center));
+    // What the detail needs beyond its one line, in a narrow page.
+    let more = (l.size.y - 24.).max(0.);
+    let a = row(ui, more + if action.is_some() { 226. } else { 164. });
     ui.painter().icon(vec2(a.center().x, a.top() + 56.), 34., i, muted_color());
     center(ui, sub(a, 0., 86., a.width(), 28.), title, 18., Weight::Semibold, text_color());
-    center(ui, sub(a, 0., 114., a.width(), 24.), detail, 13., Weight::Regular, muted_color());
+    ui.painter().text(vec2(a.left(), (a.top() + 126. - (l.size.y - more) * 0.5).round()), &l, muted_color());
     action.is_some_and(|(label, i)| {
         let w = ui.ctx.measure(label, 13., Weight::Semibold).x + 58.;
-        pill(ui, label, Rect::from_center_size(vec2(a.center().x, a.top() + 176.), vec2(w, 38.)), label, Some(i), true)
+        pill(ui, label, Rect::from_center_size(vec2(a.center().x, a.top() + 176. + more), vec2(w, 38.)), label, Some(i), true)
     })
 }
 
@@ -629,6 +632,11 @@ pub fn section_title(ui: &mut Ui, s: &str) {
 /// A button of a page head: `strong` ones are filled with the accent. Returns its width too.
 pub fn slab(ui: &mut Ui, key: impl Hash, at: Vec2, i: Icon, s: &str, strong: bool) -> (bool, f32) {
     let a = rect(at.x, at.y, ui.ctx.measure(s, 13., Weight::Semibold).x + 50., 36.);
+    (slab_in(ui, key, a, i, s, strong), a.width())
+}
+/// The same as large as `a`. One that is about square has only its icon, and the words as a tooltip.
+pub fn slab_in(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, s: &str, strong: bool) -> bool {
+    let words = a.width() > a.height() + 8.;
     let (r, h) = hit(ui, key, a, s);
     let d = press(ui, &r);
     let b = a.shrink(d);
@@ -641,10 +649,14 @@ pub fn slab(ui: &mut Ui, key: impl Hash, at: Vec2, i: Icon, s: &str, strong: boo
         p.fill(b, 10., Color::white(0.05 + 0.055 * h));
         p.stroke(b, 10., 1., Color::white(0.08))
     }
-    p.icon(vec2(b.left() + 21., b.center().y), 16., i, ink);
+    p.icon(vec2(if words { b.left() + 21. } else { b.center().x }, b.center().y), 16., i, ink);
     drop(p);
-    text(ui, sub(b, 35., 0., b.width() - 40., b.height()), s, 13., Weight::Semibold, ink);
-    (r.clicked(), a.width())
+    if words {
+        text(ui, sub(b, 35., 0., b.width() - 40., b.height()), s, 13., Weight::Semibold, ink)
+    } else if r.hovered {
+        tooltip(ui.ctx, r.id, a, s)
+    }
+    r.clicked()
 }
 
 /// A small choice in a line of choices. The chosen one is filled.

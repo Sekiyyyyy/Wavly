@@ -737,6 +737,7 @@ impl Desk {
         for (n, one, many, followers) in [(p.followers, "{count} follower", "{count} followers", Some(true)), (p.following.len(), "{count} following", "{count} following", Some(false)), (lists, "{count} playlist", "{count} playlists", None)] {
             let label = tf(if n == 1 { one } else { many }, &[("count", &n.to_string())]);
             let w = ui.ctx.measure(&label, 13., Weight::Medium).x + 1.;
+            if x + w > b.width() { break }
             let at = sub(b, x, y, w, 20.);
             match followers {
                 Some(f) => if link_text_ex(ui, ("follow-list", f), at, &label, 13., Weight::Medium, muted_color()).0 {
@@ -749,9 +750,16 @@ impl Desk {
             x += w + 16.
         }
         ui.space(18.);
-        let a = row(ui, 36.);
-        let mut x = a.left();
-        let mut button = |ui: &mut Ui, key: &str, i: Icon, label: &str, strong: bool| { let (on, w) = slab(ui, key, vec2(x, a.top()), i, label, strong); x += w + 8.; on };
+        let (mut a, mut x) = (row(ui, 36.), 0.);
+        let mut button = |ui: &mut Ui, key: &str, i: Icon, label: &str, strong: bool| {
+            if x > 0. && x + ui.ctx.measure(label, 13., Weight::Semibold).x + 50. > a.width() {
+                ui.space(8.);
+                (a, x) = (row(ui, 36.), 0.)
+            }
+            let (on, w) = slab(ui, key, vec2(a.left() + x, a.top()), i, label, strong);
+            x += w + 8.;
+            on
+        };
         if p.own {
             if button(ui, "edit", Icon::Pencil, tr("Edit profile"), false) { self.edit_profile(who) }
             if button(ui, "people", Icon::Search, tr("Find people"), false) {

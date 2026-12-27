@@ -509,16 +509,20 @@ impl Desk {
             raw
         };
         let on = self.audio.is_context_active(uri);
-        // In a narrow page the words make room for each other.
+        // In a narrow page the words make room for each other, and all of them for the menu.
         let sort = (order.is_some() && a.width() >= 620.).then(|| self.playlist_sort_control(ui, a, uri, h.liked));
-        let room = a.right() - if sort.is_some() { 220. } else { 0. };
+        let room = a.right() - 42. - if sort.is_some() { 216. } else { 0. };
         let mut x = a.left();
         let mut button = |ui: &mut Ui, key: &str, i: Icon, label: &str, strong: bool| {
-            let w = ui.ctx.measure(label, 13., Weight::Semibold).x + 50.;
+            let mut w = ui.ctx.measure(label, 13., Weight::Semibold).x + 50.;
             if x + w > room {
-                return false;
+                // What the menu does not have stays as an icon.
+                w = 38.;
+                if !strong && (key != "save" || x + w > room) {
+                    return false;
+                }
             }
-            let (pressed, w) = slab(ui, key, vec2(x, a.top()), i, label, strong);
+            let pressed = slab_in(ui, key, rect(x, a.top(), w, 36.), i, label, strong);
             x += w + 8.;
             pressed
         };
@@ -807,17 +811,23 @@ impl Desk {
         };
         let plays = |n: u32| tf(if n == 1 { "{count} play" } else { "{count} plays" }, &[("count", &n.to_string())]);
         let a = row(ui, 62.);
-        text(ui, sub(a, 0., 0., 300., 40.), tr("Replay"), 30., Weight::ExtraBold, text_color());
+        text(ui, sub(a, 0., 0., a.width(), 40.), tr("Replay"), 30., Weight::ExtraBold, text_color());
         text(ui, sub(a, 0., 41., a.width(), 20.), tr("What you listened to on this computer."), 13., Weight::Regular, muted_color());
         let labels = PERIODS.map(|p| tr(p.1));
         let widths = labels.map(|l| ui.ctx.measure(l, 12.5, Weight::Semibold).x + 26.);
         let w = widths.iter().sum::<f32>() + 6.;
-        let tabs = sub(a, a.width() - w, 4., w, 34.);
+        let tabs = if ui.ctx.measure(tr("Replay"), 30., Weight::ExtraBold).x + 24. + w <= a.width() {
+            sub(a, a.width() - w, 4., w, 34.)
+        } else {
+            let b = row(ui, 46.);
+            sub(b, 0., 8., w.min(b.width()), 34.)
+        };
+        let k = (tabs.width() - 6.) / (w - 6.);
         ui.painter().fill(tabs, Corner::Capsule, Color::white(0.055));
         let mut x = 3.;
         for ((to, _), (label, w)) in PERIODS.into_iter().zip(labels.into_iter().zip(widths)) {
-            let b = sub(tabs, x, 3., w, 28.);
-            x += w;
+            let b = sub(tabs, x, 3., w * k, 28.);
+            x += w * k;
             let (r, h) = hit(ui, ("period", label), b, label);
             let on = to == period;
             ui.painter().fill(b, Corner::Capsule, Color::white(if on { 0.16 } else { 0.05 * h }));

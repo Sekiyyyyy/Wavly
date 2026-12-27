@@ -70,7 +70,7 @@ impl Desk {
         let labels: Vec<&str> = std::iter::once(best.as_str()).chain(sources.iter().map(|s| s.name())).collect();
         let mut n = picked.and_then(|p| sources.iter().position(|s| *s == p)).map_or(0, |n| n + 1);
         let w = a.width() - 46.;
-        if ui.in_rect("lyric-source", sub(a, 0., (a.height() - 30.) * 0.5, w, 30.), |ui| ComboBox::new(&mut n, &labels).width(w).max_height(340.).show(ui)) {
+        if ui.in_rect("lyric-source", sub(a, 0., (a.height() - 36.) * 0.5, w, 36.), |ui| ComboBox::new(&mut n, &labels).width(w).max_height(340.).show(ui)) {
             {
                 let mut choice = self.jobs.lyrics.lock().unwrap_or_else(|e| e.into_inner());
                 match n { 0 => choice.picked.remove(&song.uri), n => choice.picked.insert(song.uri.clone(), sources[n - 1]) };

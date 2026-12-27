@@ -449,7 +449,28 @@ fn larger_monitors_get_a_larger_interface() {
     assert_eq!(at(8640.), 1.5);
 }
 
+/// Keeps what went wrong in `crash.log`: a released Wavly has no console, and Windows does not
+/// count a panic as a crash. Without its symbols a trace is only addresses, which mean something
+/// next to that of `main`.
+fn log_crashes() {
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let path = user_data::data_dir().join("crash.log");
+        let _ = path.parent().map(std::fs::create_dir_all);
+        let full = std::fs::metadata(&path).is_ok_and(|m| m.len() > 1 << 20);
+        let file = std::fs::OpenOptions::new().create(true).write(true).append(!full).truncate(full).open(&path);
+        if let Ok(mut file) = file {
+            let (time, version) = (user_data::iso(user_data::now_ms()), env!("CARGO_PKG_VERSION"));
+            let (thread, trace) = (std::thread::current(), std::backtrace::Backtrace::force_capture());
+            let _ = writeln!(file, "{time} Wavly {version}, thread {}, main at {:p}\n{info}\n{trace:#}\n", thread.name().unwrap_or("without a name"), main as fn());
+        }
+        usual(info)
+    }));
+}
+
 fn main() {
+    log_crashes();
     native::tune_allocator();
     let _ = i18n::init_for_launch();
     if let Err(error) = run_app() {

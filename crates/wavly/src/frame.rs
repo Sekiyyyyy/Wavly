@@ -307,7 +307,8 @@ impl Desk {
             }
         }
         let w = (a.width() - 2. * 96.).min(420.);
-        ui.in_rect("search", sub(a, (a.width() - w) * 0.5, 9., w, 38.), |ui| self.search_box(ui, w, tr("Search songs, artists, albums…")));
+        let hint = if w < 240. { tr("Search") } else { tr("Search songs, artists, albums…") };
+        ui.in_rect("search", sub(a, (a.width() - w) * 0.5, 9., w, 38.), |ui| self.search_box(ui, w, hint));
         let open = self.side(ui.ctx.screen.width());
         let b = sub(a, a.width() - 32., y, 32., 32.);
         if open {
@@ -503,7 +504,8 @@ impl Desk {
                     self.v.pane = Pane::None
                 }
                 if let (Pane::Lyrics, Some(song)) = (pane, self.audio.now_playing.clone()) {
-                    self.lyric_tools(ui, sub(a, 78., 0., a.width() - 78. - 52., 54.), &song)
+                    let x = 32. + ui.ctx.measure(title, 17., Weight::Bold).x;
+                    self.lyric_tools(ui, sub(a, x, 0., a.width() - x - 52., 54.), &song)
                 }
                 let body = Rect { min: a.min + vec2(14., 54.), max: a.max - vec2(14., 12.) };
                 ui.in_rect("panel", body, |ui| {
@@ -774,7 +776,7 @@ impl Desk {
             self.song_menu(ui.ctx)
         }
         let b = sub(a, 0., z + below, z, 44.);
-        let names = z - 116.;
+        let names = z - 126.;
         self.title_line(ui, "big-title", sub(b, 0., 0., names, 24.), &song, 17.);
         self.artist_line(ui, ui.make_id("big-by"), sub(b, 0., 23., names, 20.), &song, 15.);
         let slot = |n: f32| sub(b, z - 32. - n * 42., 6., 32., 32.);

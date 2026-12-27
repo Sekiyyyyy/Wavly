@@ -397,15 +397,21 @@ impl Desk {
             }
         }
         ui.space(8.);
-        let a = row(ui, 36.);
-        if pill(ui, "add", sub(a, 0., 0., 126., 36.), tr("Add folder"), Some(Icon::Plus), false) {
+        let (add, again) = (tr("Add folder"), if self.v.scanning { tr("Scanning…") } else { tr("Rescan") });
+        let [add_w, again_w] = [add, again].map(|s| ui.ctx.measure(s, 13., Weight::Semibold).x + 56.);
+        let spare = ui.available_width() - add_w - again_w - 24.;
+        // Next to a side panel the filter gets a line of its own.
+        let w = if spare < 120. { ui.available_width() } else { spare.min(320.) };
+        let at = flow(&[add_w, again_w, w], 8., ui.available_width());
+        let a = row(ui, 36. + 44. * at[2].1 as f32);
+        let place = |n: usize, w: f32| sub(a, at[n].0, 44. * at[n].1 as f32, w, 36.);
+        if pill(ui, "add", place(0, add_w), add, Some(Icon::Plus), false) {
             self.jobs.pick_folder()
         }
-        if pill(ui, "rescan", sub(a, 134., 0., 118., 36.), if self.v.scanning { tr("Scanning…") } else { tr("Rescan") }, Some(Icon::Repeat), false) {
+        if pill(ui, "rescan", place(1, again_w), again, Some(Icon::Repeat), false) {
             self.scan()
         }
-        let w = (a.width() - 268.).clamp(120., 320.);
-        self.v.editing |= ui.in_rect("local-filter", sub(a, a.width() - w, 0., w, 36.), |ui| ui.add(TextEdit::new(&mut self.v.local_filter).search().hint(tr("Filter")).width(w)).focused);
+        self.v.editing |= ui.in_rect("local-filter", sub(a, a.width() - w, 44. * at[2].1 as f32, w, 36.), |ui| ui.add(TextEdit::new(&mut self.v.local_filter).search().hint(tr("Filter")).width(w)).focused);
         ui.space(12.);
         let q = self.v.local_filter.trim().to_lowercase();
         let filter: Vec<Track> = if q.is_empty() {

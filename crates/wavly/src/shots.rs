@@ -445,3 +445,90 @@ async fn parties_videos_and_moving_covers() {
     watch(&mut host, &mut app, 1.5).await;
     save(&host, "cover-2")
 }
+
+/// Every page with and without a column next to it, on songs that are made up. Zoom is only another
+/// size here: 1140x810 at 150 % is 760x540, the smallest window there is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs a GPU"]
+async fn pages_at_any_size() {
+    let (_own, mut host, mut app, dir, size) = demo();
+    let shot = |host: &mut Headless, app: &mut Demo, name: &str| {
+        for _ in 0..24 { host.step(app, 0.03, &[]) }
+        image::RgbaImage::from_raw(size.0, size.1, host.pixels()).unwrap().save(dir.join(format!("{}x{}-{name}.png", size.0, size.1))).unwrap()
+    };
+    let api = app.0.jobs.api.clone();
+    let by = |name: &str| ArtistRef { uri: format!("wavly:artist:UC{}", name.len()), name: name.into() };
+    let artists = [vec![by("Tulus")], vec![by("The Quiet Orchestra of the Northern Harbour"), by("Hindia")]];
+    let songs: Vec<Track> = (0..14).map(|n| Track {
+        uri: format!("wavly:track:song{n:07}"),
+        title: ["Monokrom", "A title that is much longer than any column could ever be wide", "Hati-Hati di Jalan"][n % 3].into(),
+        artists: artists[n % 2].clone(), artist_names: join_artists(&artists[n % 2]),
+        album: Some(AlbumRef { uri: "wavly:album:MPREb_a".into(), name: "Songs from a rather small room".into() }),
+        duration_ms: 214_000 + n as u64 * 1000, playable: true, explicit: n % 4 == 1, ..Default::default()
+    }).collect();
+    let mix = api.library.create("Late drive along the coast, with the windows down").unwrap();
+    for (n, t) in songs.iter().enumerate() {
+        api.library.add(&mix, t).unwrap();
+        api.library.like(t, true).unwrap();
+        for i in 0..20 - n as u64 { api.library.replay.heard(t, 15_000, local_ms() - i % 9 * 3_600_000) }
+    }
+    let card = |n: usize, kind: EntityKind| Card { uri: format!("wavly:x:{n}"), kind, title: songs[n].title.clone(), subtitle: "Playlist · Somebody".into(), art: Default::default(), color: None, round: kind == EntityKind::Artist, track: None };
+    let cards = |kind: EntityKind| (0..9).map(|n| card(n, kind)).collect::<Vec<_>>();
+    let words = |n: usize| lyrics::LyricLine { start_ms: n as u64 * 6000, words: songs[n % 3].title.clone(), translation: "Baris terjemahan".into(), ..Default::default() };
+    let (album, artist, search, person) = (Route::item("wavly:album:MPREb_a"), Route::item("wavly:artist:UC5"), Route::Search("tulus".into()), Route::Profile("listener".into()));
+    let pages = [
+        (album.clone(), Page::Album(AlbumPage { uri: album.uri().into(), title: songs[1].title.clone(), artists: artists[1].clone(), tracks: songs.clone(), total_ms: 3_000_000, year: "2026".into(), ..Default::default() })),
+        (artist.clone(), Page::Artist(ArtistPage { uri: artist.uri().into(), name: artists[1][0].name.clone(), monthly_listeners: 5_060_000, top_tracks: songs.clone(), albums: cards(EntityKind::Album), bio: songs[1].title.repeat(9), ..Default::default() })),
+        (search.clone(), Page::Search(SearchData { query: "tulus".into(), tracks: songs.clone(), albums: cards(EntityKind::Album), artists: cards(EntityKind::Artist), playlists: cards(EntityKind::Playlist), ..Default::default() })),
+        (Route::Files, Page::Files(songs.clone())),
+        (person.clone(), Page::Profile(Box::new(wavly_core::account::ProfileView { profile: wavly_core::account::Profile { user_id: "u".into(), username: "listener".into(), display_name: "Rani".into(), bio: "Pop, indie, and too much coffee".into(), is_public: true, ..Default::default() }, own: true, followers: 1200, ..Default::default() }))),
+        (Route::Lyrics(songs[1].uri.clone()), Page::Lyrics(lyrics::Lyrics { sync_type: "LINE_SYNCED".into(), lines: (0..30).map(words).collect(), ..Default::default() })),
+    ];
+    host.step(&mut app, 0.02, &[E::Focus(true)]);
+    app.0.prefs.local_folders = vec!["D:\\Music\\A folder with quite a long name\\And another one inside".into()];
+    app.0.player.send(PlayerCommand::Restore { label: "Late drive".into(), uri: mix.clone(), tracks: songs.clone(), index: 1, position_ms: 61_000, volume: 0. });
+    until(&mut host, &mut app, "the song", |d| d.audio.now_playing.is_some()).await;
+    for (r, p) in &pages { app.0.pages.insert(r.clone(), Arc::new(p.clone())); }
+    let all = [("playlist", Route::item(&mix)), ("liked", Route::item(LIKED)), ("album", album), ("artist", artist), ("search", search), ("files", Route::Files), ("replay", Route::Replay(Period::Month)), ("library", Route::library()), ("party", Route::Party(String::new())), ("profile", person), ("door", Route::Profile(String::new())), ("downloads", Route::Downloads), ("settings", Route::Settings)];
+    for (pane, column) in [(Pane::None, "alone"), (Pane::Queue, "column")] {
+        app.0.v.pane = pane;
+        app.0.extra.dock_hidden = pane == Pane::None;
+        for (name, route) in &all {
+            app.0.go(route.clone());
+            for (r, p) in pages.iter().filter(|p| p.0 == *route) { app.0.pages.insert(r.clone(), Arc::new(p.clone())); }
+            until(&mut host, &mut app, name, |d| d.pages.contains_key(route) || matches!(route, Route::Party(_) | Route::Profile(_) | Route::Downloads | Route::Settings)).await;
+            shot(&mut host, &mut app, &format!("{name}-{column}"))
+        }
+        // The rest of the settings, a window at a time.
+        for part in 1..7 {
+            let events = [E::PointerMoved(vec2(size.0 as f32 * 0.4, size.1 as f32 * 0.5)), E::Scroll(vec2(0., 110. - size.1 as f32))];
+            host.step(&mut app, 0.03, &events);
+            shot(&mut host, &mut app, &format!("settings{part}-{column}"))
+        }
+        host.step(&mut app, 0.03, &[E::PointerLeft])
+    }
+    app.0.v.pane = Pane::Lyrics;
+    // From a source with a long name, whose menu opens at the left end of the tools.
+    let named = Page::Lyrics(lyrics::Lyrics { source: Some(lyrics::Source::ALL[3]), lines: vec![lyrics::LyricLine { words: "Monokrom".into(), ..Default::default() }], ..Default::default() });
+    app.0.pages.insert(Route::Lyrics(songs[1].uri.clone()), Arc::new(named));
+    shot(&mut host, &mut app, "lyrics-column");
+    let at = vec2(size.0 as f32 - 180., 34. + 27.);
+    for e in [E::PointerMoved(at), E::PointerDown, E::PointerUp, E::PointerLeft] { host.step(&mut app, 0.03, &[e]) }
+    shot(&mut host, &mut app, "lyrics-sources-menu");
+    host.ctx.close_popups();
+    for (r, p) in &pages { app.0.pages.insert(r.clone(), Arc::new(p.clone())); }
+    app.0.expand_player();
+    for (mode, name) in [(stage::Mode::Lyrics, "words"), (stage::Mode::Queue, "queue"), (stage::Mode::Cover, "cover")] {
+        app.0.v.stage.mode = mode;
+        shot(&mut host, &mut app, &format!("full-{name}"))
+    }
+    app.0.expand_player();
+    app.0.share_song(&songs[1]);
+    shot(&mut host, &mut app, "share");
+    app.0.v.share = None;
+    app.0.v.lyric_sheet = true;
+    shot(&mut host, &mut app, "sources");
+    app.0.v.lyric_sheet = false;
+    app.0.open_import();
+    shot(&mut host, &mut app, "import")
+}

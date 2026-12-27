@@ -210,7 +210,8 @@ impl Desk {
                 self.seek_active(ms.saturating_add_signed(-(self.extra.offset as i64)))
             }
             if free {
-                ui.ctx.request_repaint_after(Duration::from_secs_f64(m.hands_off - time))
+                // A press on a line has just ended the wait, and a negative time would panic.
+                ui.ctx.request_repaint_after(Duration::from_secs_f64((m.hands_off - time).max(0.)))
             }
             if m.rows.iter().any(|r| r.moving(time)) || busy && self.audio.is_playing() {
                 ui.ctx.request_repaint_after(Duration::from_millis(if self.extra.eco { 33 } else { 16 }))
@@ -266,4 +267,36 @@ fn render_lyric_progress() {
             .sum::<u64>()
     };
     assert!(light(62) < light(127) && light(127) < light(192) && light(192) < light(257));
+}
+
+/// A line that is far away is reached by scrolling, which holds the lines still for a while. The
+/// press on it ends that in the middle of the frame.
+#[tokio::test]
+#[ignore = "opens the data of Wavly and asks the network"]
+async fn a_press_after_scrolling_jumps_to_the_line() {
+    let own = tempfile::tempdir().unwrap();
+    let library = wavly_core::library::Library::open(&own.path().join("library.json"), None);
+    let mut d = Desk::new(ApiClient::with_library(Arc::new(library)));
+    let song = Track { uri: "wavly:track:jump".into(), duration_ms: 300_000, ..Default::default() };
+    let line = |n: u64| lyrics::LyricLine { start_ms: n * 5000, words: format!("Line {n}"), ..Default::default() };
+    let words = lyrics::Lyrics { sync_type: "LINE_SYNCED".into(), lines: (0..60).map(line).collect(), ..Default::default() };
+    d.pages.insert(Route::Lyrics(song.uri.clone()), Arc::new(Page::Lyrics(words)));
+    for (size, at) in [(Size::Card, "card"), (Size::Panel, "panel"), (Size::Cinema, "cinema")] {
+        use rust_glass::input::Event as E;
+        let mut ctx = Context::new();
+        fonts(&mut ctx);
+        let mid = vec2(120., 250.);
+        let mut time = 1.;
+        let mut frame = |events: &[E]| {
+            time += 1. / 60.;
+            ctx.begin_frame(vec2(1280., 500.), 1., time, events);
+            region(&mut ctx, "words", rect(0., 0., 600., 500.), |ui| d.verse(ui, rect(0., 0., 600., 500.), &song, 1000, size));
+            ctx.end_frame();
+            ctx.repaint_deadline().is_some_and(|at| at <= time)
+        };
+        for events in [vec![], vec![E::PointerMoved(mid)], vec![E::Scroll(vec2(0., -900.))]] { frame(&events); }
+        for _ in 0..40 { frame(&[]); }
+        frame(&[E::PointerDown]);
+        assert!(frame(&[E::PointerUp]), "{at}: the next frame follows the song again");
+    }
 }
