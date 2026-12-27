@@ -1469,18 +1469,12 @@ class PlaybackService : MediaLibraryService() {
         QualityUpgrade.forgetLastSession()
 
         setMediaNotificationProvider(
-            WavlyNotificationProvider(
-                context = this,
-                system = DefaultMediaNotificationProvider.Builder(this)
-                    .setChannelId(CHANNEL_ID)
-                    .setChannelName(R.string.playback_channel_name)
-                    .build()
-                    .apply { setSmallIcon(R.drawable.ic_notification_logo) },
-                channelId = CHANNEL_ID,
-                scope = scope,
-            ),
+            DefaultMediaNotificationProvider.Builder(this)
+                .setChannelId(CHANNEL_ID)
+                .setChannelName(R.string.playback_channel_name)
+                .build()
+                .apply { setSmallIcon(R.drawable.ic_notification_logo) },
         )
-        scope.launch { AppSettings.styledNotification.drop(1).collect { triggerNotificationUpdate() } }
 
         // Both the player screen and notification route their Shuffle command
         // here. Observe its state so either surface's icon follows the queue
@@ -7132,8 +7126,6 @@ class PlaybackService : MediaLibraryService() {
         )
         MediaWidgetSnapshot.save(this, snapshot)
         MediaWidget.refresh(this)
-        // Media3 redraws it for play and pause, but not for a seek, a like or a shuffle.
-        if (playing == null && AppSettings.styledNotification.value) triggerNotificationUpdate()
         // The watch app follows the widget — same moments, same snapshot.
         WearBridge.publish(this, snapshot, reported, playing)
     }

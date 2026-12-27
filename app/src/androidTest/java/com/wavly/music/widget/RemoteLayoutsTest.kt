@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A launcher or the notification shade draws these, and only allows some kinds of views in them.
+ * A launcher draws these, and only allows some kinds of views in them.
  * One it refuses leaves "Can't load widget" on the home screen, which no build would tell.
  */
 @RunWith(AndroidJUnit4::class)
@@ -40,13 +40,6 @@ class RemoteLayoutsTest {
     fun everyWidgetShowsWhetherItPlays() {
         for (layout in WidgetLayout.entries) {
             assertEquals(layout.name, listOf(1, 0, 1), shown(layout.res, R.id.widget_toggle))
-        }
-    }
-
-    @Test
-    fun soDoTheNotifications() {
-        for (layout in listOf(R.layout.notification_player, R.layout.notification_player_small)) {
-            assertEquals(listOf(1, 0, 1), shown(layout, R.id.notification_toggle))
         }
     }
 }

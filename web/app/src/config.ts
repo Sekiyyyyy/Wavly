@@ -15,7 +15,7 @@ export const config = {
   iosIpaUrl: (import.meta.env.VITE_IOS_IPA_URL ?? '').trim(),
   appVersion: {
     windows: (import.meta.env.VITE_WINDOWS_VERSION ?? '').trim() || '1.17.6',
-    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.17.1',
+    android: (import.meta.env.VITE_ANDROID_VERSION ?? '').trim() || '1.17.2',
     ios: (import.meta.env.VITE_IOS_VERSION ?? '').trim() || '1.16.3',
   },
   /** Public Wavly Download Portal URL used by in-app update notifications. */

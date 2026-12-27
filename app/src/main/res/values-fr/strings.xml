@@ -1359,8 +1359,6 @@
     <string name="search_addons_none">Aucun addon n\'est activé. Ajoutez-en un dans Réglages → Sources.</string>
     <string name="app_icon">Icône de l\'app</string>
     <string name="app_icon_default">Par défaut</string>
-    <string name="styled_notification">Notification Wavly</string>
-    <string name="styled_notification_subtitle">Une notification de lecture aux couleurs de la pochette, dessinée par Wavly. Elle remplace la carte multimédia du système et n’a donc pas de barre de lecture.</string>
     <string name="show_queue_history">Afficher l\'historique de la file</string>
     <string name="show_queue_history_subtitle">Affiche jusqu\'à 25 titres déjà écoutés au-dessus de « En cours de lecture » dans la file</string>
     <string name="not_enough_this_week">Écoutez encore quelques titres cette semaine pour débloquer votre Replay.</string>
