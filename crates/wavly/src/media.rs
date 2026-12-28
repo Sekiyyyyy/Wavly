@@ -986,7 +986,9 @@ impl Media {
         } else {
             Status::Paused
         };
-        let changed = self.last.as_ref().is_none_or(|(u, _)| u != &song.uri);
+        // The name of an artist may be learned after their song has started.
+        let shown = format!("{}\n{}", song.uri, song.artist_names);
+        let changed = self.last.as_ref().is_none_or(|(u, _)| *u != shown);
         if changed {
             let d = self.controls.DisplayUpdater()?;
             d.ClearAll()?;
@@ -1002,7 +1004,7 @@ impl Media {
         }
         if changed || self.last.as_ref().is_none_or(|(_, s)| *s != status) {
             self.controls.SetPlaybackStatus(status)?;
-            self.last = Some((song.uri.clone(), status))
+            self.last = Some((shown, status))
         } else if self.at.abs_diff(a.position_ms) < 1000 {
             return Ok(());
         }

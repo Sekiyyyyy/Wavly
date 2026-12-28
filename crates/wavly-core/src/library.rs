@@ -3,6 +3,7 @@
 //! The file has the format of the web and Tauri versions of Wavly (`localLibrary.ts`), so the
 //! library of an installed Wavly is taken over on the first start. That one is only read.
 
+use crate::artist_names::shown;
 use crate::catalog::{
     art_from_url, join_artists, AlbumRef, ArtistRef, ImageSet, LibraryItem, LibraryKind, LibraryV3, PlaylistPage,
     Track, COLLECTION_TRACKS_URI,
@@ -80,7 +81,7 @@ impl StoredTrack {
     }
     fn track(&self) -> Track {
         let uri = |kind: &str, id: &Option<String>| id.as_ref().map(|id| format!("wavly:{kind}:{id}")).unwrap_or_default();
-        let artists: Vec<_> = self.artists.iter().map(|a| ArtistRef { uri: uri("artist", &a.id), name: a.name.clone() }).collect();
+        let artists: Vec<_> = self.artists.iter().map(|a| ArtistRef { uri: uri("artist", &a.id), name: shown(&a.name, a.id.as_deref().unwrap_or_default()) }).collect();
         Track {
             uri: format!("wavly:track:{}", self.video_id),
             title: self.title.clone(),

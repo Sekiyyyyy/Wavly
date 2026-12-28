@@ -1,6 +1,7 @@
 //! Everything Wavly knows that is not on screen: YouTube Music, streams, lyrics and the library.
 
 pub mod account;
+pub mod artist_names;
 pub mod cache;
 pub mod catalog;
 pub mod client;

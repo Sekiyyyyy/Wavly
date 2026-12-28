@@ -1,5 +1,6 @@
 //! What the pages show, and how it is read from YouTube Music.
 
+use crate::artist_names::{learn, shown};
 use crate::client::{ApiClient, Identity};
 use crate::error::CoreError;
 use serde::{Deserialize, Serialize};
@@ -394,7 +395,7 @@ fn runs(v: &Value) -> &[Value] {
     v["runs"].as_array().map_or(&[], Vec::as_slice)
 }
 pub(crate) fn text(v: &Value) -> String {
-    runs(v).iter().filter_map(|r| r["text"].as_str()).collect()
+    runs(v).iter().filter_map(|r| Some(shown(r["text"].as_str()?, browse_id(r).unwrap_or_default()))).collect()
 }
 fn browse_id(v: &Value) -> Option<&str> {
     v.pointer("/navigationEndpoint/browseEndpoint/browseId")?.as_str()
@@ -446,7 +447,7 @@ fn credit(track: &mut Track, line: &[Value]) {
     for run in line {
         let name = run["text"].as_str().unwrap_or("").trim();
         match browse_id(run).and_then(entity) {
-            Some((EntityKind::Artist, uri)) => track.artists.push(ArtistRef { uri, name: name.into() }),
+            Some((EntityKind::Artist, uri)) => track.artists.push(ArtistRef { name: shown(name, &uri), uri }),
             Some((EntityKind::Album, uri)) => track.album = Some(AlbumRef { uri, name: name.into() }),
             _ => {
                 if let Some(ms) = clock(name) {
@@ -486,6 +487,7 @@ fn row(v: &Value) -> Option<Item> {
     let Some(id) = id else {
         let (kind, uri) = entity(browse_id(v)?)?;
         let subtitle = columns[1..].iter().map(|c| text(c)).collect::<Vec<_>>().join(" ");
+        learn(&uri, &title);
         return Some(Item::Card(Card { uri, kind, title, subtitle, art: thumbnail(&v["thumbnail"]), color: None, round: kind == EntityKind::Artist, track: None }));
     };
     let mut t = Track {
@@ -528,6 +530,7 @@ fn tile(v: &Value) -> Option<Card> {
     }
     let list = v.pointer("/navigationEndpoint/watchPlaylistEndpoint/playlistId").and_then(Value::as_str).map(|id| format!("VL{id}"));
     let (kind, uri) = entity(list.as_deref().or_else(|| browse_id(v))?)?;
+    learn(&uri, &title);
     Some(Card { uri, kind, title, subtitle, art, color: None, round: kind == EntityKind::Artist, track: None })
 }
 
@@ -664,9 +667,11 @@ fn top_result(v: &Value) -> Option<TopResult> {
     Some(TopResult::Card(Card { uri, kind, title: t.title, subtitle: text(&card["subtitle"]), art: t.art, color: None, round: kind == EntityKind::Artist, track: None }))
 }
 
+async fn ask_group(api: &ApiClient, query: &str, group: SearchGroup) -> Result<Value, CoreError> {
+    api.call("search", Identity::Web, json!({ "query": query, "params": group.params() })).await
+}
 async fn search_group(api: &ApiClient, query: &str, group: SearchGroup) -> Result<SearchData, CoreError> {
-    let v = api.call("search", Identity::Web, json!({ "query": query, "params": group.params() })).await?;
-    Ok(group_page(&v, group, query))
+    Ok(group_page(&ask_group(api, query, group).await?, group, query))
 }
 
 /// Songs only, without the rest of a search page.
@@ -697,16 +702,20 @@ pub async fn load_suggestions(api: &ApiClient, input: &str) -> Result<Suggestion
 }
 
 pub async fn load_search(api: &ApiClient, query: &str) -> Result<SearchData, CoreError> {
-    let one = |g| search_group(api, query, g);
+    let one = |g| ask_group(api, query, g);
     let (all, tracks, videos, albums, artists, playlists) = tokio::join!(
         api.call("search", Identity::Web, json!({ "query": query })),
         one(SearchGroup::Tracks), one(SearchGroup::Videos), one(SearchGroup::Albums), one(SearchGroup::Artists), one(SearchGroup::Playlists),
     );
+    // Read ahead: they tell how they write their names, and the others are credited to them.
+    if let Ok(v) = &artists {
+        group_page(v, SearchGroup::Artists, query);
+    }
     let mut data = SearchData { query: query.into(), top: all.as_ref().ok().and_then(top_result), ..Default::default() };
     let mut failed = all.err();
     for (group, page) in SearchGroup::ALL.into_iter().zip([tracks, videos, albums, artists, playlists]) {
         match page {
-            Ok(page) => data.extend(group, page),
+            Ok(v) => data.extend(group, group_page(&v, group, query)),
             Err(e) => failed = Some(e),
         }
     }
@@ -781,6 +790,7 @@ pub async fn load_artist(api: &ApiClient, uri: &str) -> Result<ArtistPage, CoreE
 fn parse_artist(v: &Value, uri: &str) -> Option<(ArtistPage, Option<String>)> {
     let header = first(&v["header"], "musicImmersiveHeaderRenderer").or_else(|| first(&v["header"], "musicVisualHeaderRenderer"))?;
     let art = thumbnail(&header["thumbnail"]);
+    learn(uri, &text(&header["title"]));
     let shelf = first(v, "musicShelfRenderer");
     let mut page = ArtistPage {
         uri: uri.into(),
@@ -947,6 +957,20 @@ mod tests {
         let mut t = Track::default();
         credit(&mut t, &[json!({"text": "Nobody Special"}), dot, json!({"text": "2021"})]);
         assert_eq!((t.artist_names.as_str(), t.artists[0].uri.as_str()), ("Nobody Special", ""));
+    }
+
+    #[test]
+    fn songs_are_by_the_name_of_the_artist() {
+        let link = |text: &str, id: &str| json!({"text": text, "navigationEndpoint": {"browseEndpoint": {"browseId": id}}});
+        let column = |runs: Value| json!({"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": runs}}});
+        let artist = json!({"flexColumns": [column(json!([{"text": "Tulus"}])), column(json!([{"text": "Artist"}]))], "navigationEndpoint": {"browseEndpoint": {"browseId": "UC_catalog"}}});
+        let album = json!({"flexColumns": [column(json!([{"text": "Gajah"}])), column(json!([{"text": "Album"}, {"text": " • "}, link("Muhammad Tulus", "UC_catalog")]))], "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_gajah"}}});
+        row(&artist);
+        let Some(Item::Card(card)) = row(&album) else { panic!() };
+        assert_eq!(card.subtitle, "Album • Tulus");
+        let mut t = Track::default();
+        credit(&mut t, &[link("Muhammad Tulus", "UC_catalog")]);
+        assert_eq!((t.artist_names.as_str(), t.artists[0].uri.as_str()), ("Tulus", "wavly:artist:UC_catalog"));
     }
 
     /// Talks to YouTube: `cargo test -p wavly-core -- --ignored`.

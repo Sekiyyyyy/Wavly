@@ -12,7 +12,7 @@ use wavly_audio::{Player as AudioOutput, StreamDecoder};
 pub use wavly_audio::{EQ_BANDS, EQ_FREQUENCIES, EQ_MAX_DB};
 pub use wavly_audio::{eq::{EqConfig, EqEffect, EqShared, BASIC, PRO_FREQ}, Spectrum};
 use wavly_core::catalog::{self, Track};
-use wavly_core::{stream, ApiClient, AudioCache, CoreError};
+use wavly_core::{artist_names, stream, ApiClient, AudioCache, CoreError};
 
 /// How many consecutive license-restricted tracks auto-advance may skip before
 /// stopping with the last error.
@@ -907,6 +907,8 @@ struct Engine {
     automix: Option<u32>,
     mixing: Option<automix::Mixing>,
     shapes: automix::Shapes,
+    /// The names of artists as they were when the queue took them.
+    names: u64,
 }
 
 impl Engine {
@@ -944,6 +946,21 @@ impl Engine {
             automix: None,
             mixing: None,
             shapes: Default::default(),
+            names: 0,
+        }
+    }
+
+    /// The first song of an artist tells how they write their name, and all that is queued takes it.
+    fn take_artist_names(&mut self) {
+        let names = artist_names::revision();
+        if std::mem::replace(&mut self.names, names) == names {
+            return;
+        }
+        let q = &mut self.queue;
+        let queued = q.context_tracks.iter_mut().chain(&mut q.up_next).chain(&mut q.autoplay_tracks).chain(&mut self.state.now_playing);
+        if queued.filter_map(|t| artist_names::rename(t).then_some(())).count() > 0 {
+            self.sync_queue_state();
+            self.publish();
         }
     }
 
@@ -1337,6 +1354,8 @@ impl Engine {
         self.state.format_label.clear();
         self.stop_requested = false;
         self.publish();
+        let (api, asked) = (self.api.clone(), track.clone());
+        self.rt.spawn(async move { artist_names::ask(&api, &asked).await });
         track
     }
 
@@ -1790,6 +1809,7 @@ impl Engine {
             }
             self.absorb_autoplay();
             self.maybe_prefetch_autoplay();
+            self.take_artist_names();
             let Some(player) = self.player.as_ref() else {
                 return;
             };
@@ -2212,5 +2232,22 @@ mod tests {
         assert_eq!(q.current_track().unwrap().title, "y");
         assert_eq!(q.next_track(true).unwrap().title, "z");
         assert_eq!(q.previous_track().unwrap().title, "y");
+    }
+
+    #[tokio::test]
+    async fn the_queue_takes_a_name_that_is_learned_while_it_plays() {
+        use wavly_core::{catalog::ArtistRef, library::Library};
+        let dir = tempfile::tempdir().unwrap();
+        let api = ApiClient::with_library(Arc::new(Library::open(&dir.path().join("l.json"), None)));
+        let (_tx, rx) = mpsc::channel();
+        let shared = Arc::new(Mutex::new(Arc::new(PlayerState::default())));
+        let mut e = Engine::new(shared.clone(), rx, api, AudioCache::new(dir.path(), 1), tokio::runtime::Handle::current(), Default::default());
+        let by = |id: &str| Track { artists: vec![ArtistRef { uri: "wavly:artist:UC_engine".into(), name: "Muhammad Tulus".into() }], ..artist_track(id, "Muhammad Tulus") };
+        e.queue.set_context("Gajah".into(), String::new(), vec![by("a"), by("b")], 0);
+        e.state.now_playing = e.queue.current_track();
+        artist_names::learn("UC_engine", "Tulus");
+        e.take_artist_names();
+        let state = shared.lock().unwrap().clone();
+        assert_eq!((state.now_playing.as_ref().unwrap().artist_names.as_str(), state.upcoming[0].track.artist_names.as_str()), ("Tulus", "Tulus"));
     }
 }

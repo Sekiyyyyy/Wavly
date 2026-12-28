@@ -68,7 +68,11 @@ impl ApiClient {
     /// One client for the whole app, so connections and the visitor id are shared.
     pub fn shared() -> Self {
         static CLIENT: OnceLock<ApiClient> = OnceLock::new();
-        CLIENT.get_or_init(|| Self::with_library(Arc::new(Library::open_default()))).clone()
+        CLIENT.get_or_init(|| {
+            let library = Library::open_default();
+            crate::artist_names::open(&library.file("artist_names.tsv"));
+            Self::with_library(Arc::new(library))
+        }).clone()
     }
 
     pub fn with_library(library: Arc<Library>) -> Self {

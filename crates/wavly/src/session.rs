@@ -715,12 +715,13 @@ impl Desk {
                     .as_millis() as i64
                     - a.position_ms as i64
             };
+            let shown = format!("{}\n{}", t.uri, t.artist_names);
             if self.v.last_presence.as_ref().is_some_and(|(u, paused, s)| {
-                *u == t.uri && *paused == a.paused && (s - stamp).abs() < 1100
+                *u == shown && *paused == a.paused && (s - stamp).abs() < 1100
             }) {
                 return;
             }
-            self.v.last_presence = Some((t.uri.clone(), a.paused, stamp));
+            self.v.last_presence = Some((shown, a.paused, stamp));
             let duration = if a.duration_ms > 0 {
                 a.duration_ms
             } else {
