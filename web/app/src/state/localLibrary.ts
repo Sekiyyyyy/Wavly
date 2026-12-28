@@ -1,3 +1,4 @@
+import { withOwnArtistNames } from '@/data/music/artistNames';
 import { create } from 'zustand';
 import {
   resolveMissingTrackArtists,
@@ -76,9 +77,11 @@ function loadPersisted(): PersistedLibrary {
     if (!raw) return { liked: [], history: [], playlists: [], likedAt: {}, unlikedAt: {}, deletedPlaylistIds: {} };
     const parsed = JSON.parse(raw) as Partial<PersistedLibrary>;
     return {
-      liked: Array.isArray(parsed.liked) ? parsed.liked : [],
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-      playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+      liked: Array.isArray(parsed.liked) ? parsed.liked.map(withOwnArtistNames) : [],
+      history: Array.isArray(parsed.history) ? parsed.history.map(withOwnArtistNames) : [],
+      playlists: Array.isArray(parsed.playlists)
+        ? parsed.playlists.map((p) => ({ ...p, tracks: (p.tracks ?? []).map(withOwnArtistNames) }))
+        : [],
       likedAt: sanitizeTsMap(parsed.likedAt),
       unlikedAt: sanitizeTsMap(parsed.unlikedAt),
       deletedPlaylistIds: sanitizeTsMap(parsed.deletedPlaylistIds),

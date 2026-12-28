@@ -2,6 +2,7 @@ import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+import { knowsArtistName, withOwnArtistNames } from './artistNames';
 import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 import {
   mapAlbum,
@@ -122,6 +123,18 @@ export async function fetchArtist(id: string): Promise<ArtistPage> {
     }
   }
   return page;
+}
+
+/**
+ * Asks once per artist how the artists of [track] write their names (mapArtist keeps the answer).
+ * True when [track] is to be shown differently now.
+ */
+export async function learnArtistNames(track: Track): Promise<boolean> {
+  const unknown = track.artists.flatMap(({ id }) => (id?.startsWith('UC') && !knowsArtistName(id) ? [id] : [])).slice(0, 3);
+  if (!unknown.length) return false;
+  const yt = await getMusicClient();
+  await Promise.allSettled(unknown.map(async (id) => mapArtist(id, await yt.music.getArtist(id))));
+  return withOwnArtistNames(track) !== track;
 }
 
 function playlistTracks(page: YTMusic.Playlist): Paged<Track[]> {

@@ -1,5 +1,6 @@
 import type { DetectedExtension } from '@wavly/shared/bridge';
 import { create } from 'zustand';
+import { withOwnArtistNames } from '@/data/music/artistNames';
 import type { Track } from '@/data/music/types';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
@@ -953,6 +954,26 @@ function afterTrackStarted() {
     });
   }
   void refillAutoplay();
+  void takeArtistNames();
+}
+
+/** The first song of an artist tells how they write their name, and all that is queued takes it. */
+async function takeArtistNames(): Promise<void> {
+  const { queue, index } = usePlayer.getState();
+  const track = queue[index]?.track;
+  if (!track) return;
+  const { learnArtistNames } = await import('@/data/music/api');
+  if (!(await learnArtistNames(track).catch(() => false))) return;
+  const { queue: entries, index: at, nowPlaying } = usePlayer.getState();
+  const named = entries.map((entry) => {
+    const own = withOwnArtistNames(entry.track);
+    return own === entry.track ? entry : { ...entry, track: own };
+  });
+  usePlayer.setState({ queue: named });
+  const playing = named[at]?.track;
+  if (!nowPlaying || playing?.videoId !== nowPlaying.videoId) return;
+  usePlayer.setState({ nowPlaying: { ...nowPlaying, artist: artistNames(playing) } });
+  updateMediaSession(usePlayer.getState().nowPlaying);
 }
 
 // ---- AutoPlay ---------------------------------------------------------------------

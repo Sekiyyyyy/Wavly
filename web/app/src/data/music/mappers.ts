@@ -1,4 +1,5 @@
 import type { YTMusic, YTNodes } from 'youtubei.js/web';
+import { learnArtistName, shownArtistName } from './artistNames';
 import type {
   AlbumPage,
   AlbumRef,
@@ -25,10 +26,16 @@ import type {
 
 type AnyNode = { type: string } & Record<string, unknown>;
 type Thumb = { url: string; width: number; height: number };
-type TextLike = { text?: string; runs?: { text: string; bold?: boolean }[] } | undefined | null;
+type TextLike = { text?: string; runs?: { text: string; bold?: boolean; endpoint?: unknown }[] } | undefined | null;
 
+/** A run that links to an artist says their own name, see artistNames.ts. */
 const text = (value: TextLike | string | undefined): string =>
-  typeof value === 'string' ? value : (value?.text ?? '').trim();
+  typeof value === 'string'
+    ? value
+    : (value?.runs?.some((run) => run.endpoint)
+        ? value.runs.map((run) => shownArtistName(run.text, linkOf(run.endpoint)?.browseId)).join('')
+        : (value?.text ?? '')
+      ).trim();
 
 function largest(thumbs: Thumb[] | undefined | null): string | null {
   if (!thumbs?.length) return null;
@@ -62,7 +69,7 @@ function linkOf(endpoint: unknown): BrowseLink | null {
 function artistsOf(list: { name: string; channel_id?: string | undefined }[] | undefined): ArtistRef[] {
   return (list ?? [])
     .filter((a) => a.name && !isGenericTopicChannel(a.name))
-    .map((a) => ({ name: a.name.trim(), id: a.channel_id ?? null }));
+    .map((a) => ({ name: shownArtistName(a.name.trim(), a.channel_id), id: a.channel_id ?? null }));
 }
 
 const NON_ARTIST_LABEL =
@@ -146,10 +153,8 @@ export function extractArtistsFromRuns(
       const key = cleaned.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({
-        name: cleaned,
-        id: browseId?.startsWith('MPLAUC') ? browseId.slice(4) : browseId?.startsWith('UC') ? browseId : null,
-      });
+      const id = browseId?.startsWith('MPLAUC') ? browseId.slice(4) : browseId?.startsWith('UC') ? browseId : null;
+      out.push({ name: shownArtistName(cleaned, id), id });
     }
     // In YouTube Music's flexColumns[1], the artist(s) always appear before the first album/duration/stats segment.
     if (out.length > 0 && browseId === null && rawText.includes('•')) break;
@@ -262,6 +267,7 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
           title: rawTitle,
           artists: artistsOf(node.artists ?? node.authors ?? (node.author ? [node.author] : undefined)),
         };
+  if (kind === 'artist') learnArtistName(id, rawTitle);
   return {
     kind,
     id,
@@ -288,6 +294,7 @@ export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
           title: rawTitle,
           artists: artistsOf(node.artists ?? (node.author ? [node.author] : undefined)),
         };
+  if (kind === 'artist') learnArtistName(id, rawTitle);
   return {
     kind,
     id,
@@ -402,7 +409,10 @@ function headerInfo(header: YTNodes.MusicResponsiveHeader | null | undefined): H
   const strapline = header?.strapline_text_one as unknown as { text?: string; runs?: { text: string; endpoint?: unknown }[] } | undefined;
   const artists: ArtistRef[] = (strapline?.runs ?? [])
     .filter((run) => run.text.trim() && !/^[•,&]$|^ (•|&) $/.test(run.text.trim()))
-    .map((run) => ({ name: run.text.trim(), id: linkOf(run.endpoint)?.browseId ?? null }))
+    .map((run) => {
+      const id = linkOf(run.endpoint)?.browseId ?? null;
+      return { name: shownArtistName(run.text.trim(), id), id };
+    })
     .filter((a) => a.name !== '•' && a.name !== ',' && a.name !== '&');
   return {
     title: text(header?.title),
@@ -448,6 +458,8 @@ export function mapArtist(id: string, artist: Pick<YTMusic.Artist, 'header' | 's
     | { subscriber_count?: TextLike; short_subscriber_count?: TextLike }
     | null
     | undefined;
+  // Before the songs below, which are credited to it.
+  learnArtistName(id, text(header?.title));
   return {
     id,
     name: text(header?.title),
@@ -480,6 +492,12 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
       : null;
     bucket?.push(item);
   };
+
+  // Read ahead: the artists among the results tell how they write their names, and stand below
+  // the songs credited to them.
+  for (const section of (search.contents ?? []) as AnyNode[]) {
+    for (const node of (section.contents as unknown[] | undefined) ?? []) mapItem(node);
+  }
 
   for (const section of (search.contents ?? []) as AnyNode[]) {
     if (section.type === 'MusicCardShelf') {
