@@ -19,6 +19,7 @@ import okhttp3.OkHttpClient
 import com.wavly.music.auth.AuthStore
 import com.wavly.music.data.DebugLog
 import com.wavly.music.data.YouTubeThumbnailFallback
+import com.wavly.music.data.model.ArtistNames
 import com.wavly.music.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.wavly.music.ui.player.AndroidPlayerHost
@@ -45,6 +46,7 @@ import com.wavly.music.data.stats.ListeningStats
 import com.wavly.music.download.Downloads
 import com.wavly.music.download.PlaylistSync
 import androidx.work.Configuration
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -190,6 +192,8 @@ class WavlyApplication : Application(), SingletonImageLoader.Factory, Configurat
         val recordInit = thread(name = "startup-records") {
             Downloads.init(this)
         }
+        // Before the libraries below, which show songs under these names.
+        ArtistNames.init(File(filesDir, "artist_names.tsv"))
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.

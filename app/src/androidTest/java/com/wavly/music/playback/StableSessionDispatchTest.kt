@@ -7,10 +7,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.wavly.music.data.model.ArtistNames
+import com.wavly.music.data.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -178,5 +181,26 @@ class StableSessionDispatchTest {
         // The facade follows the events of the deck, which arrive after it.
         onMain { facade.pause() }
         assertEquals(listOf(Player.DISCONTINUITY_REASON_INTERNAL to 20_000L), onMain { jumps.toList() })
+    }
+    /** The song that is playing when Wavly learns the artist's name is not queued again for it. */
+    @Test
+    fun thePlayingSongTakesTheNameLearnedForItsArtist() {
+        val song = Song(
+            videoId = "FUjEcpRpHA0", title = "Gajah", artist = "Muhammad Tulus", thumbnailUrl = null, artistId = "UC_test_tulus",
+        )
+        ArtistNames.forget()
+        try {
+            val deck = onMain { ExoPlayer.Builder(InstrumentationRegistry.getInstrumentation().targetContext).build().apply { setMediaItem(song.toMediaItem()) } }
+            val facade = onMain { StableSessionPlayer(deck, Looper.getMainLooper()) }
+            assertEquals("Muhammad Tulus", onMain { facade.mediaMetadata.artist.toString() })
+            ArtistNames.learn("UC_test_tulus", "Tulus")
+            onMain { facade.refresh() }
+            assertEquals("Tulus", onMain { facade.mediaMetadata.artist.toString() })
+            assertEquals("Tulus", onMain { facade.currentMediaItem!!.toSong().artist })
+            assertEquals("Tulus", song.toMediaItem().mediaMetadata.artist.toString())
+            onMain { facade.release() }
+        } finally {
+            ArtistNames.forget()
+        }
     }
 }

@@ -4427,6 +4427,16 @@ class PlaybackService : MediaLibraryService() {
      * @param alreadyAudible whether the track was already sounding when it
      *   became current, which is only true of a crossfade handoff.
      */
+    /** See [com.wavly.music.data.model.ArtistNames]. */
+    private fun learnArtistName(song: Song) {
+        scope.launch {
+            if (YtMusicRepository.learnArtistName(song)) {
+                sessionFacade?.refresh()
+                publishWidgetState()
+            }
+        }
+    }
+
     private fun onTrackBecameCurrent(
         mediaItem: MediaItem?,
         previousEnded: Boolean,
@@ -4444,6 +4454,7 @@ class PlaybackService : MediaLibraryService() {
         // URI, so a size measured for the last track isn't kept past it.
         measuredBitrateCache.clear()
         AudioOutputStatus.onTrackTransition()
+        mediaItem?.toSong()?.let(::learnArtistName)
         // The entry this track is read from now counts as played — the only
         // kind the Cached songs folder lists. See [AudioCache.Origin].
         mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }

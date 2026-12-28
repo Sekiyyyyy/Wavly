@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.wavly.music.data.model.LikeStatus
 import com.wavly.music.data.model.Song
+import com.wavly.music.data.model.withOwnArtistNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -311,7 +312,7 @@ object WavlyAccountLibrary {
                             albumId = obj.optString("albumId", "").takeIf { it.isNotBlank() && it != "null" },
                             albumName = obj.optString("albumName", "").takeIf { it.isNotBlank() && it != "null" },
                             isVideo = obj.optBoolean("isVideo", false),
-                        ),
+                        ).withOwnArtistNames(),
                     )
                 }
             }

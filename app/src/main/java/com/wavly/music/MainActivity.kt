@@ -146,6 +146,7 @@ import com.wavly.music.data.model.BrowseType
 import com.wavly.music.data.model.HomeShelf
 import com.wavly.music.data.model.LikeStatus
 import com.wavly.music.data.model.PlaybackSourceType
+import com.wavly.music.data.model.withOwnArtistNames
 import com.wavly.music.data.model.SearchFilter
 import com.wavly.music.data.model.SearchResult
 import com.wavly.music.data.model.ShelfItem
@@ -2600,7 +2601,7 @@ private fun WavlyApp(
             artistId = current.artistId ?: extra.artistId,
             albumId = current.albumId ?: extra.albumId,
             albumName = current.albumName ?: extra.albumName,
-        )
+        ).withOwnArtistNames()
     }
     // The three-dot menu snapshots the track into songActions when it's opened,
     // so a menu opened before the lookup above resolves would otherwise be

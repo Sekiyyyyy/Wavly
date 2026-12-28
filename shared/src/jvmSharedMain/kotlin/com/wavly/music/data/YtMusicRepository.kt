@@ -8,6 +8,8 @@ import com.wavly.music.data.model.AccountChannel
 import com.wavly.music.data.model.isExactArtistMatch
 import com.wavly.music.data.model.normalizedArtistName
 import com.wavly.music.data.model.ArtistPage
+import com.wavly.music.data.model.ArtistNames
+import com.wavly.music.data.model.withOwnArtistNames
 import com.wavly.music.data.model.BrowseType
 import com.wavly.music.data.model.HomeFeed
 import com.wavly.music.data.model.HomeShelf
@@ -1180,7 +1182,7 @@ object YtMusicRepository {
      * their complete discography.
      */
     suspend fun artistPage(browseId: String): Result<ArtistPage> = call("artist:$browseId") {
-        val page = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
+        val page = readArtistLanding(browseId)
         coroutineScope {
             val fullSongsDeferred = async {
                 page.moreSongsBrowseId?.let { playlistId ->
@@ -1218,7 +1220,21 @@ object YtMusicRepository {
      * shelf.
      */
     suspend fun artistLanding(browseId: String): Result<ArtistPage> = call("artistLanding:$browseId") {
+        readArtistLanding(browseId)
+    }
+
+    private suspend fun readArtistLanding(browseId: String): ArtistPage =
         InnertubeParser.parseArtistPage(Innertube.browse(browseId))
+            .also { page -> page.name?.let { ArtistNames.learn(browseId, it) } }
+
+    /**
+     * Asks once per artist how the artist of [song] writes their name, see [ArtistNames].
+     * True when [song] is to be shown differently now.
+     */
+    suspend fun learnArtistName(song: Song): Boolean {
+        val id = song.artistId?.takeIf { it.startsWith("UC") && !ArtistNames.knows(it) } ?: return false
+        artistLanding(id)
+        return song.withOwnArtistNames() != song
     }
 
     /**

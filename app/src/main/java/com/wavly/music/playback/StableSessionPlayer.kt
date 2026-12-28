@@ -95,6 +95,9 @@ internal class StableSessionPlayer(
         invalidateState()
     }
 
+    /** Reads everything again, for a change the active deck does not report. */
+    fun refresh() = invalidateState()
+
     override fun getState(): State {
         if (released) return State.Builder().build()
         val p = delegate
@@ -132,7 +135,7 @@ internal class StableSessionPlayer(
             .setPlaylist(
                 if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline),
                 p.currentTracks,
-                p.mediaMetadata,
+                p.mediaMetadata.withOwnArtistName(),
             )
             .setPlaylistMetadata(p.playlistMetadata)
             .setCurrentMediaItemIndex(p.currentMediaItemIndex)

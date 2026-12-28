@@ -4,6 +4,7 @@ import com.wavly.music.auth.normalizeDataSyncId
 import com.wavly.music.data.model.Account
 import com.wavly.music.data.model.AccountChannel
 import com.wavly.music.data.model.ArtistNameIndex
+import com.wavly.music.data.model.ArtistNames
 import com.wavly.music.data.model.ArtistPage
 import com.wavly.music.data.model.ArtistRef
 import com.wavly.music.data.model.completeArtistCredits
@@ -57,6 +58,11 @@ object InnertubeParser {
     fun parseSearch(response: JsonObject): List<SearchResult> = parseSearchPage(response).rows
 
     fun parseSearchPage(response: JsonObject, includeVideos: Boolean = false): SearchPage {
+        val rows = collectRenderers(response, "musicResponsiveListItemRenderer")
+        // Read ahead of everything else: the artists among the results tell how
+        // they write their names, and stand below the songs credited to them.
+        rows.forEach(::parseBrowseItem)
+
         // The "All" tab spreads results across several shelf types (card shelf
         // for the top result, then one shelf per category). Its promoted top
         // result lives on the card itself, not in a responsive row, so read it
@@ -68,8 +74,6 @@ object InnertubeParser {
                         ?: parseCardShelfBrowse(card)?.let(SearchResult::Browse)
                 }
         }
-        val rows = collectRenderers(response, "musicResponsiveListItemRenderer")
-
         // The rows tucked inside an artist's promoted card, paired with the
         // credit that card bills them to — see [cardShelfCredit]. Matched by
         // identity below, because these are the same renderer objects the walk
@@ -203,7 +207,7 @@ object InnertubeParser {
                 "PLAYLIST" in pageType -> BrowseType.PLAYLIST
                 else -> BrowseType.OTHER
             },
-        )
+        ).also { if (it.type == BrowseType.ARTIST) ArtistNames.learn(it.browseId, it.title) }
     }
 
     // ---- Home feed ----------------------------------------------------------
@@ -715,7 +719,7 @@ object InnertubeParser {
 
         val subtitleRuns = columns.getOrNull(1)
             .o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs").orEmpty()
-        val subtitle = subtitleRuns.joinToString("") { it.s("text").orEmpty() }
+        val subtitle = subtitleRuns.joinToString("") { it.runText().orEmpty() }
         val parts = subtitle.split(" • ").filter { it.isNotBlank() }
         // A search row states its runtime in the subtitle; an album's own rows
         // do not — the release is billed once in the header and the per-track
@@ -879,7 +883,7 @@ object InnertubeParser {
         if (title.isBlank()) return null
 
         val subtitleRuns = renderer.o("subtitle").a("runs").orEmpty()
-        val subtitle = subtitleRuns.joinToString("") { it.s("text").orEmpty() }
+        val subtitle = subtitleRuns.joinToString("") { it.runText().orEmpty() }
         val parts = subtitle.split(" • ").filter { it.isNotBlank() }
         val duration = parts.lastOrNull()?.takeIf { it.matches(DURATION) }
         val rowType = parts.firstOrNull { it.lowercase(Locale.ROOT) in TYPE_WORDS }
@@ -969,7 +973,7 @@ object InnertubeParser {
                 "PLAYLIST" in pageType -> BrowseType.PLAYLIST
                 else -> BrowseType.OTHER
             },
-        )
+        ).also { if (it.type == BrowseType.ARTIST) ArtistNames.learn(it.browseId, it.title) }
     }
 
     /**
@@ -1042,7 +1046,7 @@ object InnertubeParser {
             val pageType = browse.o("browseEndpointContextSupportedConfigs")
                 .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
             if ("ARTIST" !in pageType && "ALBUM" !in pageType) return@forEach
-            val name = run.s("text").orEmpty()
+            val name = run.runText().orEmpty()
             if ("ARTIST" in pageType) {
                 if (name.isNotBlank()) {
                     artists += ArtistRef(name = name, browseId = id)
@@ -1082,7 +1086,7 @@ object InnertubeParser {
         } ?: return null
         return artistGroup.mapIndexedNotNull { index, run ->
             if (index % 2 != 0) return@mapIndexedNotNull null
-            run.s("text")?.trim()?.takeIf { it.isNotBlank() }
+            run.runText()?.trim()?.takeIf { it.isNotBlank() }
         }.distinct().joinToString(", ").ifBlank { null }
     }
 
@@ -1110,7 +1114,7 @@ object InnertubeParser {
         // separate sentences, and running them together would weld the artist
         // onto the word that says this is a release at all.
         val parts = lines.flatMap { line ->
-            line.joinToString("") { it.s("text").orEmpty() }.split(" • ", " · ").map(String::trim)
+            line.joinToString("") { it.runText().orEmpty() }.split(" • ", " · ").map(String::trim)
         }
         if (parts.none { it.lowercase(Locale.ROOT) in RELEASE_WORDS }) return Credits()
 
@@ -1361,7 +1365,7 @@ object InnertubeParser {
         // The byline packs artist, views and likes into one run list; only
         // the leading runs before the first bullet are the credit.
         val bylineRuns = renderer.o("longBylineText").a("runs").orEmpty()
-        val byline = bylineRuns.map { it.s("text").orEmpty() }
+        val byline = bylineRuns.map { it.runText().orEmpty() }
         val artist = byline.takeWhile { !it.contains("•") }.joinToString("").trim()
         // Those same runs link out to the artist and album pages, which is
         // how a track started from the queue knows where it came from.
@@ -1825,7 +1829,13 @@ private fun JsonObject.isPrivateUpload(): Boolean =
         findString("musicVideoType")?.contains("PRIVATELY_OWNED", ignoreCase = true) == true
 
 private fun JsonElement?.runs(): String =
-    this.a("runs")?.joinToString("") { it.s("text").orEmpty() }.orEmpty()
+    this.a("runs")?.joinToString("") { it.runText().orEmpty() }.orEmpty()
+
+/** What one run says. One that links to an artist says their own name, see [ArtistNames]. */
+private fun JsonElement?.runText(): String? =
+    this.s("text")?.let { text ->
+        ArtistNames.shown(text, this.o("navigationEndpoint").o("browseEndpoint").s("browseId"))
+    }
 
 /** The first run's text alone — for a field that is a count or a label, never a sentence. */
 private fun JsonElement?.firstRunText(): String? =

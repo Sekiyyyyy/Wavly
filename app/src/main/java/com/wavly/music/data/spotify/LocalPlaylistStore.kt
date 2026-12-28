@@ -3,6 +3,7 @@ package com.wavly.music.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import com.wavly.music.data.model.Song
+import com.wavly.music.data.model.withOwnArtistNames
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -80,7 +81,7 @@ object LocalPlaylistStore {
                         albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
                         isVideo = sObj.optBoolean("isVideo", false),
                     )
-                    songs.add(song)
+                    songs.add(song.withOwnArtistNames())
                 }
                 val createdAt = obj.optLong("createdAt", System.currentTimeMillis()).takeIf { it > 0L }
                     ?: System.currentTimeMillis()

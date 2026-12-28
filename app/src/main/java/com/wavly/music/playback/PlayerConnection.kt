@@ -25,6 +25,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.wavly.music.data.model.ArtistNames
 import com.wavly.music.data.model.ArtistRef
 import com.wavly.music.data.model.NOTIFICATION_ART_PX
 import com.wavly.music.data.model.PlaybackSourceType
@@ -33,6 +34,7 @@ import com.wavly.music.data.model.QueueTier
 import com.wavly.music.data.model.Song
 import com.wavly.music.data.model.artworkAt
 import com.wavly.music.data.model.youTubeThumbnailFallback
+import com.wavly.music.data.model.withOwnArtistNames
 import com.wavly.music.data.sources.SourceKind
 import com.wavly.music.data.sources.SourceRegistry
 import com.wavly.music.data.sources.SourceResolver
@@ -594,7 +596,17 @@ fun MediaItem.toSong() = Song(
     playbackSourceId = mediaMetadata.extras?.getString(EXTRA_PLAYBACK_SOURCE_ID),
     localUri = mediaMetadata.extras?.getString(EXTRA_LOCAL_URI),
     localPath = mediaMetadata.extras?.getString(EXTRA_LOCAL_PATH),
-)
+).withOwnArtistNames()
+
+/**
+ * For the song that taught Wavly how its artist writes their name: it was queued before that,
+ * and an item is not replaced while it plays.
+ */
+internal fun MediaMetadata.withOwnArtistName(): MediaMetadata {
+    val credited = artist?.toString() ?: return this
+    val name = ArtistNames.shown(credited, extras?.getString(EXTRA_ARTIST_ID))
+    return if (name == credited) this else buildUpon().setArtist(name).build()
+}
 
 internal val mediaItemTiers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MediaItem, QueueTier>())
 internal val mediaItemEntryIds = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MediaItem, String>())
@@ -777,6 +789,8 @@ private fun Song.pickedMixQuery(configId: String): String {
 }
 
 fun Song.toMediaItem(): MediaItem {
+    val named = withOwnArtistNames()
+    if (named !== this) return named.toMediaItem()
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     // A row from search or a playlist carries no file of its own, but the track
     // may still be on disk from a download — see [Downloads.saved].
